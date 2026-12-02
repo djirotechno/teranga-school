@@ -11,20 +11,13 @@ import {
   AlertCircle,
   Loader2,
 } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
 import { getInitials } from '@/hooks/useCurrentProfile';
-import type { UserRole, AccountStatus, NiveauScolaire } from '@/types/user';
-
-interface AdminUserRow {
-  id: string;
-  full_name: string;
-  email: string | null;
-  phone: string | null;
-  role: UserRole;
-  niveau: NiveauScolaire | null;
-  serie: string | null;
-  statut: AccountStatus;
-}
+import type {
+  AdminUserRow,
+  UserRole,
+  AccountStatus,
+  NiveauScolaire,
+} from '@/types/user';
 
 const ROLE_LABELS: Record<UserRole, string> = {
   eleve: 'Élève',
@@ -63,18 +56,14 @@ export default function AdminUtilisateursPage() {
   const loadUsers = useCallback(async () => {
     setIsLoading(true);
     try {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('id, full_name, email, phone, role, niveau, serie, statut')
-        .order('created_at', { ascending: false });
-
-      if (error) {
-        showToast(error.message, true);
+      const res = await fetch('/api/admin/utilisateurs', { credentials: 'include' });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(json.error ?? 'Erreur lors du chargement.', true);
         return;
       }
 
-      setUsers((data as AdminUserRow[]) ?? []);
+      setUsers((json.users as AdminUserRow[]) ?? []);
     } finally {
       setIsLoading(false);
     }
@@ -113,19 +102,21 @@ export default function AdminUtilisateursPage() {
 
     setSaving(true);
     try {
-      const supabase = createClient();
-      const { error } = await supabase
-        .from('profiles')
-        .update({
+      const res = await fetch(`/api/admin/utilisateurs/${editingUser.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
           full_name: editName.trim(),
           role: editRole,
           statut: editStatus,
           niveau: editNiveau,
-        })
-        .eq('id', editingUser.id);
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
 
-      if (error) {
-        showToast(`Erreur : ${error.message}`, true);
+      if (!res.ok) {
+        showToast(`Erreur : ${json.error ?? 'Mise à jour impossible'}`, true);
         return;
       }
 
@@ -141,10 +132,13 @@ export default function AdminUtilisateursPage() {
     if (!editingUser) return;
     setSaving(true);
     try {
-      const supabase = createClient();
-      const { error } = await supabase.from('profiles').delete().eq('id', editingUser.id);
-      if (error) {
-        showToast(`Suppression impossible : ${error.message}`, true);
+      const res = await fetch(`/api/admin/utilisateurs/${editingUser.id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(`Suppression impossible : ${json.error ?? 'Erreur serveur'}`, true);
         return;
       }
       const deletedName = editingUser.full_name;

@@ -1,25 +1,34 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Lock, Eye, EyeOff, ArrowLeft } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
-import { getHomePathForRole, type UserRole } from '@/types/user';
+import { authClient } from '@/lib/auth-client';
 
-export default function ReinitialiserMotDePassePage() {
+function ReinitialiserMotDePasseForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const token = searchParams.get('token');
+
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(
+    !token ? 'Lien de réinitialisation invalide ou manquant.' : null
+  );
   const [success, setSuccess] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+
+    if (!token) {
+      setErrorMsg('Lien de réinitialisation invalide ou expiré.');
+      return;
+    }
 
     if (password.length < 8) {
       setErrorMsg('Le mot de passe doit contenir au moins 8 caractères.');
@@ -33,8 +42,10 @@ export default function ReinitialiserMotDePassePage() {
 
     setIsLoading(true);
     try {
-      const supabase = createClient();
-      const { error } = await supabase.auth.updateUser({ password });
+      const { error } = await authClient.resetPassword({
+        newPassword: password,
+        token,
+      });
 
       if (error) {
         setErrorMsg(
@@ -43,20 +54,9 @@ export default function ReinitialiserMotDePassePage() {
         return;
       }
 
-      const { data: userData } = await supabase.auth.getUser();
-      let target = '/accueil';
-      if (userData.user) {
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('role')
-          .eq('id', userData.user.id)
-          .single();
-        target = getHomePathForRole(profile?.role as UserRole | undefined);
-      }
-
       setSuccess(true);
       setTimeout(() => {
-        router.push(target);
+        router.push('/connexion');
         router.refresh();
       }, 1500);
     } catch {
@@ -95,7 +95,7 @@ export default function ReinitialiserMotDePassePage() {
           </div>
           <h3 className="font-bold text-stone-900">Mot de passe mis à jour !</h3>
           <p className="text-xs text-stone-600">
-            Redirection vers ton espace en cours...
+            Redirection vers la page de connexion...
           </p>
         </div>
       ) : (
@@ -156,7 +156,7 @@ export default function ReinitialiserMotDePassePage() {
 
           <button
             type="submit"
-            disabled={isLoading}
+            disabled={isLoading || !token}
             className="w-full mt-2 py-3 px-4 rounded-xl font-bold text-sm bg-[#E75A24] hover:bg-[#D04D1B] active:bg-[#B83E12] text-white text-center shadow-xs hover:shadow-md transition-all duration-200 flex items-center justify-center cursor-pointer disabled:opacity-70"
           >
             {isLoading && (
@@ -177,5 +177,13 @@ export default function ReinitialiserMotDePassePage() {
         </form>
       )}
     </div>
+  );
+}
+
+export default function ReinitialiserMotDePassePage() {
+  return (
+    <Suspense fallback={<div className="w-full py-12 text-center text-sm text-stone-500">Chargement...</div>}>
+      <ReinitialiserMotDePasseForm />
+    </Suspense>
   );
 }

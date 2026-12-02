@@ -1,0 +1,154 @@
+import { NextResponse } from "next/server";
+import { asc, desc, eq } from "drizzle-orm";
+import { z } from "zod";
+import { db } from "@/db";
+import { chapitres, cours, enseignantMatieres, matieres } from "@/db/schema";
+import { requireApiAuth } from "@/lib/auth-guard";
+
+export const dynamic = "force-dynamic";
+
+const createCoursSchema = z.object({
+  chapitre_id: z.string().uuid("Chapitre invalide."),
+  titre: z.string().trim().min(3, "Le titre doit comporter au moins 3 caractères.").max(200),
+  description: z.string().trim().max(2000).optional().default(""),
+  type: z.enum(["video", "document"]).default("video"),
+  media_url: z.string().trim().max(500).nullable().optional(),
+  thumbnail_url: z.string().trim().max(500).nullable().optional(),
+  duree_secondes: z.number().int().min(0).max(86400).optional().default(0),
+  statut: z.enum(["brouillon", "publie", "archive"]).optional().default("publie"),
+});
+
+export async function GET() {
+  const { profile, errorResponse } = await requireApiAuth(["enseignant", "admin"]);
+  if (errorResponse) return errorResponse;
+
+  const baseCoursQuery = db
+    .select({
+      id: cours.id,
+      titre: cours.titre,
+      description: cours.description,
+      type: cours.type,
+      mediaUrl: cours.mediaUrl,
+      thumbnailUrl: cours.thumbnailUrl,
+      dureeSecondes: cours.dureeSecondes,
+      vuesCount: cours.vuesCount,
+      statut: cours.statut,
+      createdAt: cours.createdAt,
+      chapitreTitre: chapitres.titre,
+      chapitreNiveau: chapitres.niveau,
+      chapitreSerie: chapitres.serie,
+      matiereNom: matieres.nom,
+      matiereBg: matieres.couleurBg,
+      matiereText: matieres.couleurText,
+    })
+    .from(cours)
+    .leftJoin(chapitres, eq(cours.chapitreId, chapitres.id))
+    .leftJoin(matieres, eq(chapitres.matiereId, matieres.id));
+
+  const coursRows =
+    profile.role === "admin"
+      ? await baseCoursQuery.orderBy(desc(cours.createdAt))
+      : await baseCoursQuery
+          .where(eq(cours.enseignantId, profile.id))
+          .orderBy(desc(cours.createdAt));
+
+  let allowedMatieres = await db
+    .select({ id: matieres.id, nom: matieres.nom, slug: matieres.slug })
+    .from(matieres)
+    .orderBy(asc(matieres.ordre));
+
+  if (profile.role !== "admin") {
+    const teacherMats = await db
+      .select({ id: matieres.id, nom: matieres.nom, slug: matieres.slug })
+      .from(enseignantMatieres)
+      .innerJoin(matieres, eq(enseignantMatieres.matiereId, matieres.id))
+      .where(eq(enseignantMatieres.enseignantId, profile.id))
+      .orderBy(asc(matieres.ordre));
+
+    if (teacherMats.length > 0) {
+      allowedMatieres = teacherMats;
+    }
+  }
+
+  const allChapitres = await db
+    .select({
+      id: chapitres.id,
+      matiere_id: chapitres.matiereId,
+      numero: chapitres.numero,
+      titre: chapitres.titre,
+      slug: chapitres.slug,
+    })
+    .from(chapitres)
+    .orderBy(asc(chapitres.ordre));
+
+  return NextResponse.json({
+    cours: coursRows.map((row) => ({
+      id: row.id,
+      titre: row.titre,
+      description: row.description,
+      type: row.type,
+      media_url: row.mediaUrl,
+      thumbnail_url: row.thumbnailUrl,
+      duree_secondes: row.dureeSecondes,
+      vues_count: row.vuesCount,
+      statut: row.statut,
+      created_at: row.createdAt.toISOString(),
+      chapitres: row.chapitreTitre
+        ? {
+            titre: row.chapitreTitre,
+            niveau: row.chapitreNiveau ?? "Terminale",
+            serie: row.chapitreSerie,
+            matieres: row.matiereNom
+              ? {
+                  nom: row.matiereNom,
+                  couleur_bg: row.matiereBg ?? "#FBECE2",
+                  couleur_text: row.matiereText ?? "#C85A2B",
+                }
+              : null,
+          }
+        : null,
+    })),
+    matieres: allowedMatieres,
+    chapitres: allChapitres,
+  });
+}
+
+export async function POST(request: Request) {
+  const { profile, errorResponse } = await requireApiAuth(["enseignant", "admin"]);
+  if (errorResponse) return errorResponse;
+
+  try {
+    const body = await request.json();
+    const parsed = createCoursSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "Données de cours invalides." },
+        { status: 400 }
+      );
+    }
+
+    const d = parsed.data;
+    const [created] = await db
+      .insert(cours)
+      .values({
+        chapitreId: d.chapitre_id,
+        enseignantId: profile.id,
+        titre: d.titre,
+        description: d.description,
+        type: d.type,
+        mediaUrl: d.media_url ?? null,
+        thumbnailUrl: d.thumbnail_url ?? "/images/course-thumbnail.png",
+        dureeSecondes: d.type === "video" ? d.duree_secondes : 0,
+        statut: d.statut,
+      })
+      .returning();
+
+    return NextResponse.json({ id: created.id }, { status: 201 });
+  } catch (err) {
+    console.error("[POST /api/cours]", err);
+    return NextResponse.json(
+      { error: "Erreur lors de la publication du cours." },
+      { status: 500 }
+    );
+  }
+}

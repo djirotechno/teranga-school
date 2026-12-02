@@ -22,12 +22,13 @@ import {
   Clock,
 } from 'lucide-react';
 import Avatar from '@/components/ui/Avatar';
-import { createClient } from '@/lib/supabase/client';
 import { useCurrentProfile, getInitials } from '@/hooks/useCurrentProfile';
-import { getHomePathForRole, type NiveauScolaire, type SerieScolaire } from '@/types/user';
-import type { Tables } from '@/types/database';
-
-type AbonnementRow = Tables<'abonnements'>;
+import {
+  getHomePathForRole,
+  type Abonnement,
+  type NiveauScolaire,
+  type SerieScolaire,
+} from '@/types/user';
 
 const NIVEAU_OPTIONS: NiveauScolaire[] = [
   'Terminale',
@@ -104,13 +105,14 @@ function CompteContent() {
   const [savingSettings, setSavingSettings] = useState(false);
 
   // Password State
+  const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [savingPassword, setSavingPassword] = useState(false);
   const [passwordMsg, setPasswordMsg] = useState<{ text: string; error: boolean } | null>(null);
 
   // Abonnement State
-  const [abonnement, setAbonnement] = useState<AbonnementRow | null>(null);
+  const [abonnement, setAbonnement] = useState<Abonnement | null>(null);
   const [loadingAbo, setLoadingAbo] = useState(true);
   const [creatingAbo, setCreatingAbo] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<'mensuel' | 'annuel'>('annuel');
@@ -126,7 +128,7 @@ function CompteContent() {
     }, 3500);
   };
 
-  // Hydrate form from live Supabase profile
+  // Hydrate form from live user profile
   useEffect(() => {
     if (!profile) return;
     const { prenom: p, nom: n } = splitFullName(profile.full_name);
@@ -146,23 +148,18 @@ function CompteContent() {
     setNotifRappels(profile.preferences?.notif_rappels ?? true);
   }, [profile]);
 
-  // Load latest subscription from public.abonnements
+  // Load latest subscription from /api/compte
   useEffect(() => {
     if (!profile?.id) return;
     let active = true;
     (async () => {
       setLoadingAbo(true);
       try {
-        const supabase = createClient();
-        const { data } = await supabase
-          .from('abonnements')
-          .select('*')
-          .eq('eleve_id', profile.id)
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-
-        if (active) setAbonnement(data ?? null);
+        const res = await fetch('/api/compte', { credentials: 'include' });
+        if (res.ok) {
+          const data = await res.json();
+          if (active) setAbonnement(data.abonnement ?? null);
+        }
       } finally {
         if (active) setLoadingAbo(false);
       }
@@ -183,29 +180,31 @@ function CompteContent() {
 
     setUploadingAvatar(true);
     try {
-      const supabase = createClient();
-      const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
-      const path = `${profile.id}/avatar.${ext}`;
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('bucket', 'avatars');
 
-      const { error: uploadError } = await supabase.storage
-        .from('avatars')
-        .upload(path, file, { upsert: true });
-
-      if (uploadError) {
-        showToast(`Échec de l'envoi : ${uploadError.message}`, true);
+      const uploadRes = await fetch('/api/uploads', {
+        method: 'POST',
+        body: formData,
+        credentials: 'include',
+      });
+      const uploadJson = await uploadRes.json().catch(() => ({}));
+      if (!uploadRes.ok) {
+        showToast(`Échec de l'envoi : ${uploadJson.error ?? 'Erreur réseau'}`, true);
         return;
       }
 
-      const { data: urlData } = supabase.storage.from('avatars').getPublicUrl(path);
-      const publicUrl = `${urlData.publicUrl}?t=${Date.now()}`;
-
-      const { error: updateError } = await supabase
-        .from('profiles')
-        .update({ avatar_url: publicUrl })
-        .eq('id', profile.id);
-
-      if (updateError) {
-        showToast(updateError.message, true);
+      const publicUrl = `${uploadJson.url}?t=${Date.now()}`;
+      const patchRes = await fetch('/api/compte', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ avatar_url: publicUrl }),
+      });
+      const patchJson = await patchRes.json().catch(() => ({}));
+      if (!patchRes.ok) {
+        showToast(patchJson.error ?? 'Erreur lors de la mise à jour.', true);
         return;
       }
 
@@ -229,21 +228,23 @@ function CompteContent() {
 
     setSavingProfile(true);
     try {
-      const supabase = createClient();
-      const { error } = await supabase
-        .from('profiles')
-        .update({
+      const res = await fetch('/api/compte', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
           full_name: fullName,
           phone: telephone.trim() || null,
           ville: ville.trim() || null,
           etablissement: etablissement.trim() || null,
           niveau,
           serie,
-        })
-        .eq('id', profile.id);
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
 
-      if (error) {
-        showToast(`Erreur lors de l'enregistrement : ${error.message}`, true);
+      if (!res.ok) {
+        showToast(`Erreur lors de l'enregistrement : ${json.error ?? 'Erreur serveur'}`, true);
         return;
       }
 
@@ -260,21 +261,23 @@ function CompteContent() {
 
     setSavingSettings(true);
     try {
-      const supabase = createClient();
-      const { error } = await supabase
-        .from('profiles')
-        .update({
+      const res = await fetch('/api/compte', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
           preferences: {
             wolof_support: langueWolof,
             notif_forum: notifForum,
             notif_cours: notifCours,
             notif_rappels: notifRappels,
           },
-        })
-        .eq('id', profile.id);
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
 
-      if (error) {
-        showToast(`Erreur : ${error.message}`, true);
+      if (!res.ok) {
+        showToast(`Erreur : ${json.error ?? 'Erreur serveur'}`, true);
         return;
       }
 
@@ -289,7 +292,7 @@ function CompteContent() {
     e.preventDefault();
     setPasswordMsg(null);
 
-    if (!newPassword || !confirmPassword) {
+    if (!currentPassword || !newPassword || !confirmPassword) {
       setPasswordMsg({ text: 'Veuillez remplir tous les champs du mot de passe.', error: true });
       return;
     }
@@ -304,15 +307,21 @@ function CompteContent() {
 
     setSavingPassword(true);
     try {
-      const supabase = createClient();
-      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      const res = await fetch('/api/compte/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const json = await res.json().catch(() => ({}));
 
-      if (error) {
-        setPasswordMsg({ text: error.message, error: true });
+      if (!res.ok) {
+        setPasswordMsg({ text: json.error ?? 'Erreur lors de la mise à jour.', error: true });
         return;
       }
 
       setPasswordMsg({ text: 'Mot de passe modifié avec succès !', error: false });
+      setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
       showToast('Votre mot de passe a été mis à jour.');
@@ -325,31 +334,23 @@ function CompteContent() {
     if (!profile) return;
     setCreatingAbo(true);
     try {
-      const supabase = createClient();
-      const planNom =
-        selectedPlan === 'annuel' ? 'Pack Terminale Annuel' : 'Pack Terminale Mensuel';
-      const montant = selectedPlan === 'annuel' ? 15000 : 2500;
-      const ref = `PT-SN-${Date.now().toString().slice(-6)}`;
-
-      const { data, error } = await supabase
-        .from('abonnements')
-        .insert({
-          eleve_id: profile.id,
-          plan_nom: planNom,
-          statut: 'en_attente',
-          montant_xof: montant,
+      const res = await fetch('/api/abonnements', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          plan: selectedPlan,
           methode_paiement: selectedMethod,
-          paytech_ref: ref,
-        })
-        .select('*')
-        .single();
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
 
-      if (error) {
-        showToast(`Impossible d'initier la demande : ${error.message}`, true);
+      if (!res.ok) {
+        showToast(`Impossible d'initier la demande : ${json.error ?? 'Erreur serveur'}`, true);
         return;
       }
 
-      setAbonnement(data);
+      setAbonnement(json.abonnement);
       showToast('Demande d’abonnement enregistrée ! Un administrateur va valider votre accès.');
     } finally {
       setCreatingAbo(false);
@@ -854,6 +855,19 @@ function CompteContent() {
             )}
 
             <div className="flex flex-col gap-3 max-w-md">
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-bold uppercase tracking-wider text-stone-700">
+                  Mot de passe actuel
+                </label>
+                <input
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="Saisis ton mot de passe actuel"
+                  className="px-4 py-2.5 bg-[#F8F5EE] focus:bg-white text-stone-900 text-sm rounded-xl border border-stone-200 focus:border-[#E75A24] focus:outline-none transition-all"
+                />
+              </div>
+
               <div className="flex flex-col gap-1">
                 <label className="text-xs font-bold uppercase tracking-wider text-stone-700">
                   Nouveau mot de passe

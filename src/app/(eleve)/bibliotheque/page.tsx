@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import {
   Search,
@@ -17,8 +17,17 @@ import {
   BookMarked
 } from 'lucide-react';
 import { BIBLIOTHEQUE_DOCUMENTS, DocumentItem } from '@/lib/constants/bibliotheque';
+import { normalizeMatiereTag } from '@/lib/utils/formatters';
+import type { BibliothequeApiDoc } from '@/types/pedagogie';
+
+function formatFileSize(bytes: number): string {
+  if (!bytes || bytes <= 0) return '1,2 Mo';
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} Mo`;
+  return `${Math.max(1, Math.round(bytes / 1024))} Ko`;
+}
 
 export default function BibliothequePage() {
+  const [documents, setDocuments] = useState<DocumentItem[]>(BIBLIOTHEQUE_DOCUMENTS);
   const [activeMatiere, setActiveMatiere] = useState<'Tout' | 'Français' | 'Histoire-Géo' | 'Philosophie'>('Tout');
   const [searchQuery, setSearchQuery] = useState('');
   const [readingDoc, setReadingDoc] = useState<DocumentItem | null>(null);
@@ -26,9 +35,53 @@ export default function BibliothequePage() {
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [downloadToast, setDownloadToast] = useState<string | null>(null);
 
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch('/api/bibliotheque', { credentials: 'include' });
+        if (!res.ok) return;
+        const json = await res.json();
+        const rows: BibliothequeApiDoc[] = json.documents ?? [];
+        if (!active || rows.length === 0) return;
+
+        const mapped: DocumentItem[] = rows.map((row) => {
+          const fallback = BIBLIOTHEQUE_DOCUMENTS.find((d) => d.id === row.slug);
+          return {
+            id: row.id,
+            title: row.titre,
+            matiere: normalizeMatiereTag(row.matiere_nom),
+            format: row.categorie.toUpperCase() === 'PDF' ? 'PDF' : row.categorie,
+            size: formatFileSize(row.taille_octets),
+            pagesCount: row.nombre_pages ?? fallback?.pagesCount ?? 1,
+            description: row.description,
+            content: fallback?.content ?? {
+              title: row.titre,
+              level: 'Terminale',
+              intro: row.description || 'Support pédagogique officiel Téranga S’cool.',
+              sections: [
+                {
+                  heading: 'Aperçu du document',
+                  points: [row.description || 'Téléchargez le PDF pour consulter l’intégralité du fascicule.'],
+                },
+              ],
+              retainedPoints: ['Disponible en téléchargement PDF pour réviser hors ligne.'],
+            },
+          };
+        });
+        setDocuments(mapped);
+      } catch {
+        // garde la liste de référence
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Filtered documents according to selected filter tab and search bar
   const filteredDocuments = useMemo(() => {
-    return BIBLIOTHEQUE_DOCUMENTS.filter((doc) => {
+    return documents.filter((doc) => {
       const matchMatiere =
         activeMatiere === 'Tout' || doc.matiere === activeMatiere;
       const matchSearch =
@@ -38,7 +91,7 @@ export default function BibliothequePage() {
         doc.description.toLowerCase().includes(searchQuery.toLowerCase());
       return matchMatiere && matchSearch;
     });
-  }, [activeMatiere, searchQuery]);
+  }, [documents, activeMatiere, searchQuery]);
 
   const handleOpenReader = (doc: DocumentItem) => {
     setReadingDoc(doc);
@@ -50,7 +103,13 @@ export default function BibliothequePage() {
     setReadingDoc(null);
   };
 
-  const handleDownload = (doc: DocumentItem) => {
+  const handleDownload = async (doc: DocumentItem) => {
+    if (/^[0-9a-f-]{36}$/i.test(doc.id)) {
+      await fetch(`/api/bibliotheque/${doc.id}/download`, {
+        method: 'POST',
+        credentials: 'include',
+      }).catch(() => {});
+    }
     setDownloadToast(`Téléchargement lancé : ${doc.title}.pdf (${doc.size})`);
     setTimeout(() => {
       setDownloadToast(null);

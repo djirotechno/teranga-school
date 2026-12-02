@@ -15,34 +15,10 @@ import {
   CheckCircle2,
   AlertCircle,
 } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
-import type { Enums } from '@/types/database';
+import type { CoursItem, CoursType, PublicationStatus } from '@/types/pedagogie';
 
-type PublicationStatus = Enums<'publication_status'>;
-
-interface CoursItem {
-  id: string;
-  titre: string;
-  description: string;
-  type: Enums<'cours_type'>;
-  duree_secondes: number;
-  vues_count: number;
-  statut: PublicationStatus;
-  created_at: string;
-  chapitres: {
-    titre: string;
-    niveau: string;
-    serie: string | null;
-    matieres: {
-      nom: string;
-      couleur_bg: string;
-      couleur_text: string;
-    } | null;
-  } | null;
-}
-
-function formatDuration(seconds: number, type: Enums<'cours_type'>): string {
+function formatDuration(seconds: number, type: CoursType): string {
   if (type === 'document') return 'Document PDF';
   if (!seconds || seconds <= 0) return 'Vidéo';
   const mins = Math.max(1, Math.round(seconds / 60));
@@ -86,44 +62,14 @@ export default function MesCoursPage() {
     setIsLoading(true);
     setErrorMsg(null);
     try {
-      const supabase = createClient();
-      let query = supabase
-        .from('cours')
-        .select(
-          `
-          id,
-          titre,
-          description,
-          type,
-          duree_secondes,
-          vues_count,
-          statut,
-          created_at,
-          chapitres (
-            titre,
-            niveau,
-            serie,
-            matieres (
-              nom,
-              couleur_bg,
-              couleur_text
-            )
-          )
-        `
-        )
-        .order('created_at', { ascending: false });
-
-      if (profile.role !== 'admin') {
-        query = query.eq('enseignant_id', profile.id);
-      }
-
-      const { data, error } = await query;
-      if (error) {
-        setErrorMsg(error.message);
+      const res = await fetch('/api/cours', { credentials: 'include' });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorMsg(json.error ?? 'Erreur lors du chargement des cours.');
         return;
       }
 
-      setCoursList((data as unknown as CoursItem[]) ?? []);
+      setCoursList((json.cours as CoursItem[]) ?? []);
     } finally {
       setIsLoading(false);
     }
@@ -146,19 +92,21 @@ export default function MesCoursPage() {
     if (!editing) return;
     setSavingEdit(true);
     try {
-      const supabase = createClient();
-      const { error } = await supabase
-        .from('cours')
-        .update({
+      const res = await fetch(`/api/cours/${editing.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
           titre: editTitre.trim(),
           description: editDesc.trim(),
           duree_secondes: Math.max(0, Number(editMinutes) * 60),
           statut: editStatut,
-        })
-        .eq('id', editing.id);
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
 
-      if (error) {
-        showToast(`Erreur lors de la modification : ${error.message}`, true);
+      if (!res.ok) {
+        showToast(`Erreur lors de la modification : ${json.error ?? 'Erreur serveur'}`, true);
         return;
       }
 
@@ -188,10 +136,13 @@ export default function MesCoursPage() {
     }
     setDeletingId(item.id);
     try {
-      const supabase = createClient();
-      const { error } = await supabase.from('cours').delete().eq('id', item.id);
-      if (error) {
-        showToast(`Impossible de supprimer : ${error.message}`, true);
+      const res = await fetch(`/api/cours/${item.id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(`Impossible de supprimer : ${json.error ?? 'Erreur serveur'}`, true);
         return;
       }
       setCoursList((prev) => prev.filter((c) => c.id !== item.id));

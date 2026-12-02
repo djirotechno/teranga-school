@@ -5,16 +5,8 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { User, Lock, Eye, EyeOff } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
+import { signIn } from '@/lib/auth-client';
 import { getHomePathForRole, type UserRole } from '@/types/user';
-
-function formatSenegalPhone(raw: string): string {
-  const digits = raw.replace(/[\s\-().]/g, '');
-  if (digits.startsWith('+')) return digits;
-  if (digits.startsWith('00221')) return `+${digits.slice(2)}`;
-  if (digits.startsWith('221')) return `+${digits}`;
-  return `+221${digits}`;
-}
 
 function ConnexionForm() {
   const router = useRouter();
@@ -41,24 +33,24 @@ function ConnexionForm() {
     setIsLoading(true);
 
     try {
-      const supabase = createClient();
       const trimmed = identifier.trim();
       const isEmail = trimmed.includes('@');
 
-      const credentials = isEmail
-        ? { email: trimmed.toLowerCase(), password }
-        : { phone: formatSenegalPhone(trimmed), password };
+      if (!isEmail) {
+        setErrorMsg(
+          'Merci d\'utiliser ton adresse e-mail pour te connecter.'
+        );
+        return;
+      }
 
-      const { data, error } = await supabase.auth.signInWithPassword(credentials);
+      const { data, error } = await signIn.email({
+        email: trimmed.toLowerCase(),
+        password,
+        rememberMe,
+      });
 
-      if (error || !data.user) {
-        if (error?.message?.toLowerCase().includes('email not confirmed')) {
-          setErrorMsg(
-            'Ton adresse e-mail n\'est pas encore confirmée. Vérifie ta boîte de réception.'
-          );
-        } else {
-          setErrorMsg('Identifiant ou mot de passe incorrect.');
-        }
+      if (error || !data?.user) {
+        setErrorMsg('Identifiant ou mot de passe incorrect.');
         return;
       }
 
@@ -69,13 +61,8 @@ function ConnexionForm() {
         return;
       }
 
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', data.user.id)
-        .single();
-
-      const target = getHomePathForRole(profile?.role as UserRole | undefined);
+      const userRole = (data.user as { role?: UserRole }).role;
+      const target = getHomePathForRole(userRole);
       router.push(target);
       router.refresh();
     } catch {

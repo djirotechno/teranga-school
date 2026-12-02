@@ -4,15 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Lock, Eye, EyeOff, ChevronDown } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
-
-function formatSenegalPhone(raw: string): string {
-  const digits = raw.replace(/[\s\-().]/g, '');
-  if (digits.startsWith('+')) return digits;
-  if (digits.startsWith('00221')) return `+${digits.slice(2)}`;
-  if (digits.startsWith('221')) return `+${digits}`;
-  return `+221${digits}`;
-}
+import { signUp } from '@/lib/auth-client';
 
 export default function InscriptionPage() {
   const router = useRouter();
@@ -42,52 +34,37 @@ export default function InscriptionPage() {
 
     setIsLoading(true);
     try {
-      const supabase = createClient();
       const trimmed = identifier.trim();
       const isEmail = trimmed.includes('@');
-      const origin = typeof window !== 'undefined' ? window.location.origin : '';
 
-      const metadata = {
-        full_name: fullName.trim(),
+      if (!isEmail) {
+        setErrorMsg('Merci de saisir une adresse e-mail valide pour créer ton compte.');
+        return;
+      }
+
+      const { data, error } = await signUp.email({
+        email: trimmed.toLowerCase(),
+        password,
+        name: fullName.trim(),
         niveau,
         serie: 'L',
-        phone: isEmail ? null : formatSenegalPhone(trimmed),
-      };
-
-      const { data, error } = isEmail
-        ? await supabase.auth.signUp({
-            email: trimmed.toLowerCase(),
-            password,
-            options: {
-              data: metadata,
-              emailRedirectTo: `${origin}/auth/callback`,
-            },
-          })
-        : await supabase.auth.signUp({
-            phone: formatSenegalPhone(trimmed),
-            password,
-            options: {
-              data: metadata,
-            },
-          });
+      });
 
       if (error) {
-        if (error.message.toLowerCase().includes('already registered')) {
-          setErrorMsg('Un compte existe déjà avec cet identifiant. Essaie de te connecter.');
+        if (error.message?.toLowerCase().includes('already') || error.code === 'USER_ALREADY_EXISTS') {
+          setErrorMsg('Un compte existe déjà avec cette adresse e-mail. Essaie de te connecter.');
         } else {
           setErrorMsg(error.message || 'Erreur lors de la création du compte.');
         }
         return;
       }
 
-      // Si une session est immédiatement active (confirmation e-mail désactivée), redirection directe
-      if (data.session) {
+      if (data?.user) {
         router.push('/accueil');
         router.refresh();
         return;
       }
 
-      // Sinon, afficher l'écran de confirmation e-mail
       setConfirmationEmail(trimmed);
     } catch {
       setErrorMsg('Une erreur réseau est survenue. Réessaie dans un instant.');

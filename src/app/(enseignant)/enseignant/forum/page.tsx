@@ -9,8 +9,7 @@ import {
   Loader2,
   AlertCircle,
 } from 'lucide-react';
-import type { ForumTopic, ForumReply } from '@/lib/constants/forum';
-import { createClient } from '@/lib/supabase/client';
+import type { ForumTopic, ForumReply } from '@/types/communication';
 import { useCurrentProfile, getInitials } from '@/hooks/useCurrentProfile';
 import {
   formatRelativeTime,
@@ -36,80 +35,65 @@ export default function EnseignantForumPage() {
   const loadTopics = useCallback(async () => {
     setIsLoading(true);
     try {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from('forum_discussions')
-        .select(
-          `
-          id,
-          titre,
-          contenu,
-          audio_url,
-          audio_duration,
-          is_resolved,
-          created_at,
-          matieres ( nom ),
-          chapitres ( titre ),
-          profiles!forum_discussions_author_id_fkey ( full_name, role ),
-          forum_reponses (
-            id,
-            contenu,
-            audio_url,
-            audio_duration,
-            is_teacher_reply,
-            created_at,
-            profiles!forum_reponses_author_id_fkey ( full_name, role )
-          )
-        `
-        )
-        .order('created_at', { ascending: false });
+      const res = await fetch('/api/forum', { credentials: 'include' });
+      const json = await res.json().catch(() => ({}));
 
-      if (error) {
-        showToast(error.message, true);
+      if (!res.ok) {
+        showToast(json.error ?? 'Erreur chargement du forum.', true);
         return;
       }
 
-      const mapped: ForumTopic[] = (data ?? []).map((row) => {
-        const author = row.profiles as unknown as { full_name: string; role: string } | null;
-        const mat = row.matieres as unknown as { nom: string } | null;
-        const chap = row.chapitres as unknown as { titre: string } | null;
-        const rawReplies = (row.forum_reponses as unknown as Array<{
+      const discData: Array<{
+        id: string;
+        titre: string;
+        contenu: string | null;
+        audio_url: string | null;
+        audio_duration: number | null;
+        is_resolved: boolean;
+        created_at: string;
+        matiere_nom: string | null;
+        chapitre_titre: string | null;
+        author_name: string;
+        author_role: string;
+        reponses: Array<{
           id: string;
           contenu: string | null;
           audio_url: string | null;
           audio_duration: number | null;
           is_teacher_reply: boolean;
           created_at: string;
-          profiles: { full_name: string; role: string } | null;
-        }>) ?? [];
+          author_name: string;
+          author_role: string;
+        }>;
+      }> = json.discussions ?? [];
 
-        const replies: ForumReply[] = [...rawReplies]
-          .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
-          .map((r) => ({
-            id: r.id,
-            authorName: r.profiles?.full_name ?? 'Utilisateur',
-            authorRole:
-              r.is_teacher_reply ||
-              r.profiles?.role === 'enseignant' ||
-              r.profiles?.role === 'admin'
-                ? 'Enseignant'
-                : 'Élève',
-            avatarInitials: getInitials(r.profiles?.full_name),
-            time: formatRelativeTime(r.created_at),
-            content: r.contenu ?? '',
-            hasAudio: Boolean(r.audio_url),
-            audioDuration: formatAudioSeconds(r.audio_duration),
-          }));
+      const mapped: ForumTopic[] = discData.map((row) => {
+        const replies: ForumReply[] = (row.reponses ?? []).map((r) => ({
+          id: r.id,
+          authorName: r.author_name ?? 'Utilisateur',
+          authorRole:
+            r.is_teacher_reply || r.author_role === 'enseignant' || r.author_role === 'admin'
+              ? 'Enseignant'
+              : 'Élève',
+          avatarInitials: getInitials(r.author_name),
+          time: formatRelativeTime(r.created_at),
+          content: r.contenu ?? '',
+          hasAudio: Boolean(r.audio_url),
+          audioDuration: formatAudioSeconds(r.audio_duration),
+        }));
 
         return {
           id: row.id,
           title: row.titre,
-          author: author?.full_name ?? 'Élève',
-          authorRole: author?.role === 'enseignant' || author?.role === 'admin' ? 'Enseignant' : 'Élève',
-          avatarInitials: getInitials(author?.full_name),
+          author: row.author_name ?? 'Élève',
+          authorRole:
+            row.author_role === 'enseignant' || row.author_role === 'admin'
+              ? 'Enseignant'
+              : 'Élève',
+          avatarInitials: getInitials(row.author_name),
           time: formatRelativeTime(row.created_at),
-          tag: normalizeMatiereTag(mat?.nom),
-          chapter: chap?.titre ?? undefined,
+          tag: normalizeMatiereTag(row.matiere_nom),
+          chapter: row.chapitre_titre ?? undefined,
           content: row.contenu ?? '',
           answers: replies.length,
           isSolved: row.is_resolved,
@@ -140,16 +124,16 @@ export default function EnseignantForumPage() {
 
     setSending(true);
     try {
-      const supabase = createClient();
-      const { error } = await supabase.from('forum_reponses').insert({
-        discussion_id: activeTopic.id,
-        author_id: profile.id,
-        contenu: replyText.trim(),
-        is_validated: true,
+      const res = await fetch(`/api/forum/${activeTopic.id}/reponses`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ contenu: replyText.trim() }),
       });
+      const json = await res.json().catch(() => ({}));
 
-      if (error) {
-        showToast(`Erreur : ${error.message}`, true);
+      if (!res.ok) {
+        showToast(`Erreur : ${json.error ?? 'Envoi impossible'}`, true);
         return;
       }
 
@@ -162,14 +146,16 @@ export default function EnseignantForumPage() {
   };
 
   const handleToggleResolved = async (topic: ForumTopic) => {
-    const supabase = createClient();
-    const { error } = await supabase
-      .from('forum_discussions')
-      .update({ is_resolved: !topic.isSolved })
-      .eq('id', topic.id);
+    const res = await fetch(`/api/forum/${topic.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ is_resolved: !topic.isSolved }),
+    });
+    const json = await res.json().catch(() => ({}));
 
-    if (error) {
-      showToast(error.message, true);
+    if (!res.ok) {
+      showToast(json.error ?? 'Action non autorisée.', true);
       return;
     }
     await loadTopics();
@@ -180,9 +166,8 @@ export default function EnseignantForumPage() {
     <div className="max-w-6xl mx-auto space-y-6">
       {toast && (
         <div
-          className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 text-white text-sm rounded-2xl shadow-xl border border-white/10 ${
-            toast.error ? 'bg-red-700' : 'bg-[#0F3833]'
-          }`}
+          className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 text-white text-sm rounded-2xl shadow-xl border border-white/10 ${toast.error ? 'bg-red-700' : 'bg-[#0F3833]'
+            }`}
         >
           {toast.error ? (
             <AlertCircle className="w-5 h-5 text-red-200 shrink-0" />
@@ -206,21 +191,19 @@ export default function EnseignantForumPage() {
       <div className="flex items-center gap-2">
         <button
           onClick={() => setFilter('all')}
-          className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${
-            filter === 'all'
-              ? 'bg-[#0F3833] text-white'
-              : 'bg-white text-stone-600 border border-stone-200 hover:bg-stone-50'
-          }`}
+          className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${filter === 'all'
+            ? 'bg-[#0F3833] text-white'
+            : 'bg-white text-stone-600 border border-stone-200 hover:bg-stone-50'
+            }`}
         >
           Toutes les questions ({topics.length})
         </button>
         <button
           onClick={() => setFilter('unsolved')}
-          className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${
-            filter === 'unsolved'
-              ? 'bg-[#E75A24] text-white'
-              : 'bg-white text-stone-600 border border-stone-200 hover:bg-stone-50'
-          }`}
+          className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${filter === 'unsolved'
+            ? 'bg-[#E75A24] text-white'
+            : 'bg-white text-stone-600 border border-stone-200 hover:bg-stone-50'
+            }`}
         >
           À traiter en priorité ({topics.filter((t) => !t.isSolved).length})
         </button>
@@ -241,11 +224,10 @@ export default function EnseignantForumPage() {
                 <div
                   key={topic.id}
                   onClick={() => setActiveTopic(topic)}
-                  className={`bg-white rounded-2xl p-5 border transition-all cursor-pointer ${
-                    isSelected
-                      ? 'border-[#E75A24] ring-2 ring-[#E75A24]/20 shadow-md'
-                      : 'border-[#EAE3D6] hover:border-stone-300 shadow-xs'
-                  }`}
+                  className={`bg-white rounded-2xl p-5 border transition-all cursor-pointer ${isSelected
+                    ? 'border-[#E75A24] ring-2 ring-[#E75A24]/20 shadow-md'
+                    : 'border-[#EAE3D6] hover:border-stone-300 shadow-xs'
+                    }`}
                 >
                   <div className="flex items-center justify-between gap-2 mb-2">
                     <div className="flex items-center gap-2">
@@ -310,11 +292,10 @@ export default function EnseignantForumPage() {
                   <button
                     type="button"
                     onClick={() => handleToggleResolved(activeTopic)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 cursor-pointer transition-colors ${
-                      activeTopic.isSolved
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                        : 'bg-stone-100 text-stone-700 hover:bg-emerald-50 hover:text-emerald-700'
-                    }`}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 cursor-pointer transition-colors ${activeTopic.isSolved
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : 'bg-stone-100 text-stone-700 hover:bg-emerald-50 hover:text-emerald-700'
+                      }`}
                   >
                     {activeTopic.isSolved ? '✓ Résolue' : 'Marquer résolue'}
                   </button>

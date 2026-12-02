@@ -2,27 +2,9 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { Send, Loader2, MessageSquare } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
 import { useCurrentProfile, getInitials } from '@/hooks/useCurrentProfile';
 import { formatTimeShort } from '@/lib/utils/formatters';
-
-interface TeacherConvMessage {
-  id: string;
-  sender: 'teacher' | 'student';
-  text: string;
-  time: string;
-}
-
-interface TeacherConv {
-  id: string;
-  studentName: string;
-  studentClass: string;
-  initials: string;
-  unread: boolean;
-  lastMessage: string;
-  time: string;
-  messages: TeacherConvMessage[];
-}
+import type { TeacherConv, TeacherConvMessage } from '@/types/communication';
 
 export default function EnseignantMessagesPage() {
   const { profile } = useCurrentProfile();
@@ -36,42 +18,21 @@ export default function EnseignantMessagesPage() {
     if (!profile) return;
     setIsLoading(true);
     try {
-      const supabase = createClient();
-      let query = supabase
-        .from('conversations')
-        .select(
-          `
-          id,
-          eleve_id,
-          enseignant_id,
-          last_message_at,
-          eleve:profiles!conversations_eleve_id_fkey ( id, full_name, niveau, serie ),
-          messages (
-            id,
-            sender_id,
-            contenu,
-            audio_url,
-            attachment_name,
-            is_read,
-            created_at
-          )
-        `
-        )
-        .order('last_message_at', { ascending: false });
+      const res = await fetch('/api/messages', { credentials: 'include' });
+      if (!res.ok) return;
+      const json = await res.json();
 
-      if (profile.role !== 'admin') {
-        query = query.eq('enseignant_id', profile.id);
-      }
-
-      const { data } = await query;
-      const mapped: TeacherConv[] = (data ?? []).map((c) => {
-        const student = c.eleve as unknown as {
+      const convData: Array<{
+        id: string;
+        eleve_id: string;
+        last_message_at: string;
+        eleve: {
           id: string;
           full_name: string;
           niveau: string | null;
           serie: string | null;
         } | null;
-        const rawMsgs = (c.messages as unknown as Array<{
+        messages: Array<{
           id: string;
           sender_id: string;
           contenu: string | null;
@@ -79,9 +40,11 @@ export default function EnseignantMessagesPage() {
           attachment_name: string | null;
           is_read: boolean;
           created_at: string;
-        }>) ?? [];
+        }>;
+      }> = json.conversations ?? [];
 
-        const sorted = [...rawMsgs].sort(
+      const mapped: TeacherConv[] = convData.map((c) => {
+        const sorted = [...(c.messages ?? [])].sort(
           (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
         );
 
@@ -96,13 +59,14 @@ export default function EnseignantMessagesPage() {
 
         const last = sorted[sorted.length - 1];
         const unread = sorted.some((m) => m.sender_id !== profile.id && !m.is_read);
-        const studentClass = [student?.niveau, student?.serie].filter(Boolean).join(' ') || 'Élève';
+        const studentClass =
+          [c.eleve?.niveau, c.eleve?.serie].filter(Boolean).join(' ') || 'Élève';
 
         return {
           id: c.id,
-          studentName: student?.full_name ?? 'Élève',
+          studentName: c.eleve?.full_name ?? 'Élève',
           studentClass,
-          initials: getInitials(student?.full_name),
+          initials: getInitials(c.eleve?.full_name),
           unread,
           lastMessage: last?.contenu || (last?.audio_url ? '🎤 Note vocale' : 'Aucun message'),
           time: formatTimeShort(last?.created_at ?? c.last_message_at),
@@ -121,23 +85,16 @@ export default function EnseignantMessagesPage() {
     loadConversations();
   }, [loadConversations]);
 
-  // Realtime subscription
+  // SSE Temps réel pour les nouveaux messages
   useEffect(() => {
     if (!profile) return;
-    const supabase = createClient();
-    const channel = supabase
-      .channel('enseignant-messages-realtime')
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'messages' },
-        () => {
-          loadConversations();
-        }
-      )
-      .subscribe();
+    const eventSource = new EventSource('/api/messages/stream', { withCredentials: true });
+    eventSource.addEventListener('new_message', () => {
+      loadConversations();
+    });
 
     return () => {
-      supabase.removeChannel(channel);
+      eventSource.close();
     };
   }, [profile, loadConversations]);
 
@@ -148,8 +105,10 @@ export default function EnseignantMessagesPage() {
     setConversations((prev) =>
       prev.map((c) => (c.id === id ? { ...c, unread: false } : c))
     );
-    const supabase = createClient();
-    await supabase.rpc('mark_conversation_as_read', { p_conversation_id: id });
+    await fetch(`/api/messages/${id}`, {
+      method: 'PATCH',
+      credentials: 'include',
+    });
   };
 
   const handleSend = async (e: React.FormEvent) => {
@@ -159,14 +118,14 @@ export default function EnseignantMessagesPage() {
     const text = inputText.trim();
     setSending(true);
     try {
-      const supabase = createClient();
-      const { error } = await supabase.from('messages').insert({
-        conversation_id: activeConv.id,
-        sender_id: profile.id,
-        contenu: text,
+      const res = await fetch(`/api/messages/${activeConv.id}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ contenu: text }),
       });
 
-      if (!error) {
+      if (res.ok) {
         setInputText('');
         await loadConversations();
       }
@@ -210,11 +169,10 @@ export default function EnseignantMessagesPage() {
                 <div
                   key={c.id}
                   onClick={() => handleSelectConv(c.id)}
-                  className={`flex items-start gap-3 p-3.5 rounded-2xl cursor-pointer transition-colors ${
-                    isSelected
-                      ? 'bg-[#E8F1EE] text-stone-900'
-                      : 'hover:bg-stone-50 text-stone-700'
-                  }`}
+                  className={`flex items-start gap-3 p-3.5 rounded-2xl cursor-pointer transition-colors ${isSelected
+                    ? 'bg-[#E8F1EE] text-stone-900'
+                    : 'hover:bg-stone-50 text-stone-700'
+                    }`}
                 >
                   <div className="w-10 h-10 rounded-full bg-[#0F3833] text-white font-bold text-sm flex items-center justify-center shrink-0">
                     {c.initials}
@@ -267,11 +225,10 @@ export default function EnseignantMessagesPage() {
                       className={`flex flex-col ${isTeacher ? 'items-end' : 'items-start'}`}
                     >
                       <div
-                        className={`max-w-md p-3.5 rounded-2xl text-sm leading-relaxed ${
-                          isTeacher
-                            ? 'bg-[#0F3833] text-white rounded-br-xs'
-                            : 'bg-white border border-stone-200 text-stone-900 rounded-bl-xs shadow-xs'
-                        }`}
+                        className={`max-w-md p-3.5 rounded-2xl text-sm leading-relaxed ${isTeacher
+                          ? 'bg-[#0F3833] text-white rounded-br-xs'
+                          : 'bg-white border border-stone-200 text-stone-900 rounded-bl-xs shadow-xs'
+                          }`}
                       >
                         {msg.text}
                       </div>

@@ -16,7 +16,6 @@ import {
   Loader2,
   AlertCircle,
 } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
 import { formatRelativeTime } from '@/lib/utils/formatters';
 
@@ -50,74 +49,30 @@ export default function DashboardEnseignantPage() {
     if (!profile) return;
     setIsLoading(true);
     try {
-      const supabase = createClient();
-      const [
-        { data: forumRows },
-        { data: soumRows },
-        { count: coursCount },
-        { data: convRows },
-      ] = await Promise.all([
-        supabase
-          .from('forum_discussions')
-          .select('id, titre, contenu, audio_url, created_at, profiles!forum_discussions_author_id_fkey ( full_name )')
-          .eq('is_resolved', false)
-          .order('created_at', { ascending: false })
-          .limit(5),
-        supabase
-          .from('soumissions_exercices')
-          .select(
-            `
-            id,
-            commentaire_eleve,
-            fichier_rendu_url,
-            soumis_at,
-            exercices ( titre ),
-            eleve:profiles!soumissions_exercices_eleve_id_fkey ( full_name )
-          `
-          )
-          .eq('statut', 'envoye')
-          .order('soumis_at', { ascending: false })
-          .limit(5),
-        profile.role === 'admin'
-          ? supabase.from('cours').select('id', { count: 'exact', head: true })
-          : supabase
-              .from('cours')
-              .select('id', { count: 'exact', head: true })
-              .eq('enseignant_id', profile.id),
-        supabase
-          .from('conversations')
-          .select(
-            `
-            id,
-            last_message_at,
-            eleve:profiles!conversations_eleve_id_fkey ( full_name ),
-            messages ( id, sender_id, contenu, is_read, created_at )
-          `
-          )
-          .eq('enseignant_id', profile.id)
-          .order('last_message_at', { ascending: false })
-          .limit(5),
-      ]);
+      const res = await fetch('/api/enseignant/dashboard', { credentials: 'include' });
+      if (!res.ok) return;
+      const json = await res.json();
 
-      setKpi({
-        questions: (forumRows ?? []).length,
-        exercices: (soumRows ?? []).length,
-        cours: coursCount ?? 0,
-      });
+      setKpi(json.kpi ?? { questions: 0, exercices: 0, cours: 0 });
 
       const items: PriorityItem[] = [];
 
-      for (const s of soumRows ?? []) {
-        const exoTitle = (s.exercices as unknown as { titre: string } | null)?.titre ?? 'Exercice';
-        const eleveName = (s.eleve as unknown as { full_name: string } | null)?.full_name ?? 'Élève';
+      for (const s of (json.soumissions ?? []) as Array<{
+        id: string;
+        exercice_titre: string;
+        eleve_name: string;
+        commentaire_eleve: string | null;
+        fichier_rendu_url: string | null;
+        soumis_at: string | null;
+      }>) {
         items.push({
           id: `exo-${s.id}`,
           targetId: s.id,
           type: 'exercice',
           icon: FileText,
-          title: exoTitle,
-          subtitle: `Exercice reçu · ${eleveName}`,
-          author: eleveName,
+          title: s.exercice_titre,
+          subtitle: `Exercice reçu · ${s.eleve_name}`,
+          author: s.eleve_name,
           time: formatRelativeTime(s.soumis_at),
           badge: 'À corriger',
           previewText:
@@ -128,49 +83,47 @@ export default function DashboardEnseignantPage() {
         });
       }
 
-      for (const f of forumRows ?? []) {
-        const authorName =
-          (f.profiles as unknown as { full_name: string } | null)?.full_name ?? 'Élève';
+      for (const f of (json.forum ?? []) as Array<{
+        id: string;
+        titre: string;
+        contenu: string | null;
+        audio_url: string | null;
+        author_name: string;
+        created_at: string;
+      }>) {
         items.push({
           id: `forum-${f.id}`,
           targetId: f.id,
           type: 'forum',
           icon: Mic,
           title: f.titre,
-          subtitle: `Forum · ${authorName}`,
-          author: authorName,
+          subtitle: `Forum · ${f.author_name}`,
+          author: f.author_name,
           time: formatRelativeTime(f.created_at),
           badge: f.audio_url ? 'Vocal + Texte' : 'Question forum',
           previewText: f.contenu ?? 'Question vocale.',
         });
       }
 
-      for (const c of convRows ?? []) {
-        const eleveName =
-          (c.eleve as unknown as { full_name: string } | null)?.full_name ?? 'Élève';
-        const rawMsgs = (c.messages as unknown as Array<{
-          id: string;
-          sender_id: string;
-          contenu: string | null;
-          is_read: boolean;
-          created_at: string;
-        }>) ?? [];
-        const unreadMsgs = rawMsgs.filter((m) => m.sender_id !== profile.id && !m.is_read);
-        if (unreadMsgs.length > 0) {
-          const latest = unreadMsgs[unreadMsgs.length - 1];
-          items.push({
-            id: `msg-${c.id}`,
-            targetId: c.id,
-            type: 'message',
-            icon: MessageCircle,
-            title: `Message de ${eleveName}`,
-            subtitle: `Messages · ${unreadMsgs.length} non lu${unreadMsgs.length > 1 ? 's' : ''}`,
-            author: eleveName,
-            time: formatRelativeTime(latest.created_at),
-            badge: `${unreadMsgs.length} non lu${unreadMsgs.length > 1 ? 's' : ''}`,
-            previewText: latest.contenu ?? 'Note vocale reçue.',
-          });
-        }
+      for (const c of (json.unreadConversations ?? []) as Array<{
+        id: string;
+        eleveName: string;
+        unreadCount: number;
+        latestContenu: string | null;
+        latestCreatedAt: string;
+      }>) {
+        items.push({
+          id: `msg-${c.id}`,
+          targetId: c.id,
+          type: 'message',
+          icon: MessageCircle,
+          title: `Message de ${c.eleveName}`,
+          subtitle: `Messages · ${c.unreadCount} non lu${c.unreadCount > 1 ? 's' : ''}`,
+          author: c.eleveName,
+          time: formatRelativeTime(c.latestCreatedAt),
+          badge: `${c.unreadCount} non lu${c.unreadCount > 1 ? 's' : ''}`,
+          previewText: c.latestContenu ?? 'Note vocale reçue.',
+        });
       }
 
       setPriorityItems(items);
@@ -204,48 +157,49 @@ export default function DashboardEnseignantPage() {
     setSubmitting(true);
     setErrorMsg(null);
     try {
-      const supabase = createClient();
-
       if (activeModalItem.type === 'exercice') {
         const numericGrade = Math.min(20, Math.max(0, Number(grade)));
-        const { error } = await supabase
-          .from('soumissions_exercices')
-          .update({
-            statut: 'corrige',
+        const res = await fetch(`/api/exercices/${activeModalItem.targetId}/soumissions`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
             note: numericGrade,
             feedback_texte: replyText.trim(),
-            corrige_par: profile.id,
-            corrige_at: new Date().toISOString(),
-          })
-          .eq('id', activeModalItem.targetId);
-
-        if (error) {
-          setErrorMsg(error.message);
+          }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setErrorMsg(json.error ?? 'Erreur lors de la correction.');
           return;
         }
       } else if (activeModalItem.type === 'forum') {
-        const { error } = await supabase.from('forum_reponses').insert({
-          discussion_id: activeModalItem.targetId,
-          author_id: profile.id,
-          contenu: replyText.trim(),
-          is_validated: true,
+        const res = await fetch(`/api/forum/${activeModalItem.targetId}/reponses`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ contenu: replyText.trim() }),
         });
-        if (error) {
-          setErrorMsg(error.message);
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setErrorMsg(json.error ?? 'Erreur lors de l’envoi.');
           return;
         }
       } else if (activeModalItem.type === 'message') {
-        const { error } = await supabase.from('messages').insert({
-          conversation_id: activeModalItem.targetId,
-          sender_id: profile.id,
-          contenu: replyText.trim(),
+        const res = await fetch(`/api/messages/${activeModalItem.targetId}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ contenu: replyText.trim() }),
         });
-        if (error) {
-          setErrorMsg(error.message);
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setErrorMsg(json.error ?? 'Erreur lors de l’envoi.');
           return;
         }
-        await supabase.rpc('mark_conversation_as_read', {
-          p_conversation_id: activeModalItem.targetId,
+        await fetch(`/api/messages/${activeModalItem.targetId}`, {
+          method: 'PATCH',
+          credentials: 'include',
         });
       }
 

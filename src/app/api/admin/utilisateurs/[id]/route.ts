@@ -1,0 +1,104 @@
+import { NextResponse } from "next/server";
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import { db } from "@/db";
+import { profiles, user } from "@/db/schema";
+import { requireApiAuth } from "@/lib/auth-guard";
+
+export const dynamic = "force-dynamic";
+
+const updateUserSchema = z.object({
+  full_name: z.string().trim().min(2, "Le nom complet est requis.").max(120),
+  role: z.enum(["eleve", "enseignant", "admin"]),
+  statut: z.enum(["actif", "en_attente", "suspendu"]),
+  niveau: z.enum(["Terminale", "Première", "Seconde", "Troisième", "Autre"]),
+});
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const { errorResponse } = await requireApiAuth(["admin"]);
+  if (errorResponse) return errorResponse;
+
+  const { id } = await context.params;
+  if (!z.string().uuid().safeParse(id).success) {
+    return NextResponse.json({ error: "Identifiant utilisateur invalide." }, { status: 400 });
+  }
+
+  try {
+    const body = await request.json();
+    const parsed = updateUserSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "Données invalides." },
+        { status: 400 }
+      );
+    }
+
+    const d = parsed.data;
+    const [updated] = await db
+      .update(profiles)
+      .set({
+        fullName: d.full_name,
+        role: d.role,
+        statut: d.statut,
+        niveau: d.niveau,
+      })
+      .where(eq(profiles.id, id))
+      .returning({ id: profiles.id });
+
+    if (!updated) {
+      return NextResponse.json({ error: "Utilisateur introuvable." }, { status: 404 });
+    }
+
+    await db
+      .update(user)
+      .set({
+        name: d.full_name,
+        role: d.role,
+        niveau: d.niveau,
+      })
+      .where(eq(user.id, id));
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("[PATCH /api/admin/utilisateurs/[id]]", err);
+    return NextResponse.json(
+      { error: "Impossible de mettre à jour cet utilisateur." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(
+  _request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const { profile, errorResponse } = await requireApiAuth(["admin"]);
+  if (errorResponse) return errorResponse;
+
+  const { id } = await context.params;
+  if (!z.string().uuid().safeParse(id).success) {
+    return NextResponse.json({ error: "Identifiant utilisateur invalide." }, { status: 400 });
+  }
+
+  if (id === profile.id) {
+    return NextResponse.json(
+      { error: "Vous ne pouvez pas supprimer votre propre compte administrateur." },
+      { status: 400 }
+    );
+  }
+
+  // Supprimer dans "user" (cascade sur profiles, session, account)
+  const deleted = await db
+    .delete(user)
+    .where(eq(user.id, id))
+    .returning({ id: user.id });
+
+  if (deleted.length === 0) {
+    await db.delete(profiles).where(eq(profiles.id, id));
+  }
+
+  return NextResponse.json({ ok: true });
+}

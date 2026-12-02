@@ -1,0 +1,47 @@
+{
+    email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+    encode zstd gzip
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "SAMEORIGIN"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+
+    request_body {
+        max_size 100MB
+    }
+
+    # SSE temps réel (messagerie) : désactive le buffering
+    handle /api/messages/stream* {
+        reverse_proxy app:3000 {
+            flush_interval -1
+        }
+    }
+
+    handle {
+        reverse_proxy app:3000
+    }
+}
+
+www.{$DOMAIN} {
+    redir https://{$DOMAIN}{uri} permanent
+}
+
+{$MEDIA_DOMAIN} {
+    header {
+        X-Content-Type-Options "nosniff"
+        -Server
+    }
+
+    request_body {
+        max_size 500MB
+    }
+
+    reverse_proxy rustfs:9000
+}

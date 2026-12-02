@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import {
   BookOpen,
@@ -21,6 +21,7 @@ import {
   FileText,
   Video,
 } from 'lucide-react';
+import type { MatiereCatalogItem } from '@/types/pedagogie';
 
 interface MatiereItem {
   id: string;
@@ -38,14 +39,16 @@ interface MatiereItem {
   previewChapters?: string[];
 }
 
-export default function MatieresPage() {
-  const [activeFilter, setActiveFilter] = useState<'all' | 'available' | 'coming_soon'>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedComingSoon, setSelectedComingSoon] = useState<MatiereItem | null>(null);
-  const [notifiedSubjects, setNotifiedSubjects] = useState<Record<string, boolean>>({});
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+const ICON_BY_SLUG: Record<string, React.ComponentType<{ className?: string; strokeWidth?: number }>> = {
+  francais: BookOpen,
+  'histoire-geo': Globe,
+  philosophie: Landmark,
+  mathematiques: Calculator,
+  'sciences-physiques': Atom,
+  svt: Dna,
+};
 
-  const matieres: MatiereItem[] = [
+const FALLBACK_MATIERES: MatiereItem[] = [
     {
       id: 'francais',
       name: 'Français',
@@ -136,7 +139,62 @@ export default function MatieresPage() {
       videosCount: 33,
       previewChapters: ['Brassages génétiques et méiose', 'Le système immunitaire et ses dysfonctionnements', 'Tectonique des plaques et géologie locale'],
     },
-  ];
+];
+
+export default function MatieresPage() {
+  const [matieres, setMatieres] = useState<MatiereItem[]>(FALLBACK_MATIERES);
+  const [activeFilter, setActiveFilter] = useState<'all' | 'available' | 'coming_soon'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedComingSoon, setSelectedComingSoon] = useState<MatiereItem | null>(null);
+  const [notifiedSubjects, setNotifiedSubjects] = useState<Record<string, boolean>>({});
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch('/api/matieres', { credentials: 'include' });
+        if (!res.ok) return;
+        const json = await res.json();
+        const rows: MatiereCatalogItem[] = json.matieres ?? [];
+        if (!active || rows.length === 0) return;
+
+        const mapped: MatiereItem[] = rows.map((m) => {
+          const fallback = FALLBACK_MATIERES.find((f) => f.slug === m.slug);
+          return {
+            id: m.id,
+            name: m.nom,
+            slug: m.slug,
+            desc: m.description || fallback?.desc || '',
+            icon: ICON_BY_SLUG[m.slug] ?? BookOpen,
+            bg: fallback?.bg ?? 'bg-[#FBECE2]',
+            text: fallback?.text ?? 'text-[#C85A2B]',
+            border: fallback?.border ?? 'border-[#F4DACB]',
+            isAvailable: m.statut === 'disponible',
+            level: m.niveau_cible,
+            chaptersCount: m.chaptersCount || fallback?.chaptersCount || 0,
+            videosCount: m.videosCount || fallback?.videosCount || 0,
+            previewChapters:
+              m.previewChapters.length > 0
+                ? m.previewChapters
+                : fallback?.previewChapters ?? [],
+          };
+        });
+
+        setMatieres(mapped);
+        const notifMap: Record<string, boolean> = {};
+        for (const m of rows) {
+          if (m.isNotified) notifMap[m.id] = true;
+        }
+        setNotifiedSubjects(notifMap);
+      } catch {
+        // garde le catalogue par défaut
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const filteredMatieres = useMemo(() => {
     return matieres.filter((m) => {
@@ -155,14 +213,26 @@ export default function MatieresPage() {
       }
       return true;
     });
-  }, [activeFilter, searchQuery]);
+  }, [matieres, activeFilter, searchQuery]);
 
   const availableCount = matieres.filter((m) => m.isAvailable).length;
   const comingSoonCount = matieres.filter((m) => !m.isAvailable).length;
 
-  const handleToggleNotify = (matiereId: string, matiereName: string) => {
+  const handleToggleNotify = async (matiereId: string, matiereName: string) => {
     const isCurrentlyNotified = !!notifiedSubjects[matiereId];
-    const newStatus = !isCurrentlyNotified;
+    let newStatus = !isCurrentlyNotified;
+
+    // Persiste en base si l'identifiant est un UUID issu de PostgreSQL
+    if (/^[0-9a-f-]{36}$/i.test(matiereId)) {
+      const res = await fetch(`/api/matieres/${matiereId}/notify`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+      if (res.ok) {
+        const json = await res.json();
+        newStatus = Boolean(json.notified);
+      }
+    }
 
     setNotifiedSubjects((prev) => ({
       ...prev,

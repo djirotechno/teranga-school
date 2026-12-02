@@ -10,28 +10,14 @@ import {
   Loader2,
   AlertCircle,
 } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
-import type { Enums } from '@/types/database';
+import type {
+  AbonnementStatus,
+  AdminSubscriptionRow,
+  StudentOption,
+} from '@/types/user';
 
-interface SubscriptionRow {
-  id: string;
-  eleve_id: string;
-  eleveName: string;
-  plan_nom: string;
-  statut: Enums<'abonnement_status'>;
-  date_fin: string | null;
-  montant_xof: number;
-  methode_paiement: Enums<'paiement_methode'>;
-  paytech_ref: string | null;
-}
-
-interface StudentOption {
-  id: string;
-  full_name: string;
-}
-
-const STATUS_LABEL: Record<Enums<'abonnement_status'>, string> = {
+const STATUS_LABEL: Record<AbonnementStatus, string> = {
   actif: 'Actif',
   en_attente: 'En attente',
   a_renouveler: 'À renouveler',
@@ -45,10 +31,10 @@ function formatDateFr(iso?: string | null): string {
 
 export default function AdminAbonnementsPage() {
   const { profile } = useCurrentProfile();
-  const [subscriptions, setSubscriptions] = useState<SubscriptionRow[]>([]);
+  const [subscriptions, setSubscriptions] = useState<AdminSubscriptionRow[]>([]);
   const [students, setStudents] = useState<StudentOption[]>([]);
   const [selectedEleveId, setSelectedEleveId] = useState('');
-  const [selectedDetailModal, setSelectedDetailModal] = useState<SubscriptionRow | null>(null);
+  const [selectedDetailModal, setSelectedDetailModal] = useState<AdminSubscriptionRow | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -61,45 +47,17 @@ export default function AdminAbonnementsPage() {
   const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const supabase = createClient();
-      const [{ data: aboData }, { data: eleveData }] = await Promise.all([
-        supabase
-          .from('abonnements')
-          .select(
-            `
-            id,
-            eleve_id,
-            plan_nom,
-            statut,
-            date_fin,
-            montant_xof,
-            methode_paiement,
-            paytech_ref,
-            eleve:profiles!abonnements_eleve_id_fkey ( full_name )
-          `
-          )
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('profiles')
-          .select('id, full_name')
-          .eq('role', 'eleve')
-          .order('full_name', { ascending: true }),
-      ]);
+      const res = await fetch('/api/admin/abonnements', { credentials: 'include' });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(json.error ?? 'Erreur chargement abonnements.', true);
+        return;
+      }
 
-      const mapped: SubscriptionRow[] = (aboData ?? []).map((a) => ({
-        id: a.id,
-        eleve_id: a.eleve_id,
-        eleveName: (a.eleve as unknown as { full_name: string } | null)?.full_name ?? 'Élève',
-        plan_nom: a.plan_nom,
-        statut: a.statut,
-        date_fin: a.date_fin,
-        montant_xof: a.montant_xof,
-        methode_paiement: a.methode_paiement,
-        paytech_ref: a.paytech_ref,
-      }));
+      const mapped: AdminSubscriptionRow[] = json.abonnements ?? [];
+      const stuList: StudentOption[] = json.students ?? [];
 
       setSubscriptions(mapped);
-      const stuList = eleveData ?? [];
       setStudents(stuList);
       if (stuList.length > 0 && !selectedEleveId) {
         const pending = mapped.find((m) => m.statut === 'en_attente');
@@ -121,47 +79,17 @@ export default function AdminAbonnementsPage() {
     if (!profile || !eleveId) return;
     setSaving(true);
     try {
-      const supabase = createClient();
-      const now = new Date();
-      const nextYear = new Date(now);
-      nextYear.setFullYear(nextYear.getFullYear() + 1);
+      const res = await fetch('/api/admin/abonnements', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ eleve_id: eleveId }),
+      });
+      const json = await res.json().catch(() => ({}));
 
-      const existing = subscriptions.find((s) => s.eleve_id === eleveId);
-
-      if (existing) {
-        const { error } = await supabase
-          .from('abonnements')
-          .update({
-            statut: 'actif',
-            date_debut: now.toISOString(),
-            date_fin: nextYear.toISOString(),
-            validated_by: profile.id,
-            validated_at: now.toISOString(),
-          })
-          .eq('id', existing.id);
-
-        if (error) {
-          showToast(`Erreur : ${error.message}`, true);
-          return;
-        }
-      } else {
-        const { error } = await supabase.from('abonnements').insert({
-          eleve_id: eleveId,
-          plan_nom: 'Pack Terminale Annuel',
-          statut: 'actif',
-          date_debut: now.toISOString(),
-          date_fin: nextYear.toISOString(),
-          montant_xof: 15000,
-          methode_paiement: 'manuel',
-          paytech_ref: `MAN-${Date.now().toString().slice(-6)}`,
-          validated_by: profile.id,
-          validated_at: now.toISOString(),
-        });
-
-        if (error) {
-          showToast(`Erreur : ${error.message}`, true);
-          return;
-        }
+      if (!res.ok) {
+        showToast(`Erreur : ${json.error ?? 'Validation impossible'}`, true);
+        return;
       }
 
       const name = students.find((s) => s.id === eleveId)?.full_name ?? 'l’élève';

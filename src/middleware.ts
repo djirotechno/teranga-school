@@ -1,18 +1,112 @@
-import { type NextRequest } from 'next/server';
-import { updateSession } from '@/lib/supabase/middleware';
+import { NextResponse, type NextRequest } from "next/server";
+import { getSessionCookie } from "better-auth/cookies";
+import { getHomePathForRole, type UserRole } from "@/types/user";
+
+const PUBLIC_AUTH_ROUTES = [
+  "/connexion",
+  "/inscription",
+  "/mot-de-passe-oublie",
+];
+
+const PUBLIC_UTILITY_ROUTES = ["/reinitialiser-mot-de-passe"];
+
+function isRouteMatch(pathname: string, prefixes: string[]): boolean {
+  return prefixes.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+}
 
 export async function middleware(request: NextRequest) {
-  return await updateSession(request);
+  const { pathname } = request.nextUrl;
+  const isAuthPage = isRouteMatch(pathname, PUBLIC_AUTH_ROUTES);
+  const isPublicUtility = isRouteMatch(pathname, PUBLIC_UTILITY_ROUTES);
+  const isApiRoute = pathname.startsWith("/api/");
+
+  if (isPublicUtility || isApiRoute) {
+    return NextResponse.next();
+  }
+
+  const sessionCookie = getSessionCookie(request);
+
+  // Aucune session présente
+  if (!sessionCookie) {
+    if (isAuthPage || pathname === "/") {
+      return NextResponse.next();
+    }
+
+    const redirectUrl = request.nextUrl.clone();
+    redirectUrl.pathname = "/connexion";
+    redirectUrl.searchParams.set("next", pathname);
+    return NextResponse.redirect(redirectUrl);
+  }
+
+  // Validation de la session + récupération du rôle via /api/me (évite pg dans Edge Runtime)
+  try {
+    const internalOrigin =
+      process.env.INTERNAL_APP_URL ?? request.nextUrl.origin;
+    const meResponse = await fetch(`${internalOrigin}/api/me`, {
+      headers: {
+        cookie: request.headers.get("cookie") ?? "",
+      },
+      cache: "no-store",
+    });
+
+    if (meResponse.status === 401) {
+      if (isAuthPage || pathname === "/") {
+        return NextResponse.next();
+      }
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = "/connexion";
+      redirectUrl.searchParams.set("next", pathname);
+      return NextResponse.redirect(redirectUrl);
+    }
+
+    if (meResponse.status === 403) {
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = "/connexion";
+      redirectUrl.searchParams.set("error", "compte_suspendu");
+      return NextResponse.redirect(redirectUrl);
+    }
+
+    if (meResponse.ok) {
+      const data = (await meResponse.json()) as {
+        profile?: { role?: UserRole; statut?: string };
+      };
+      const role: UserRole = data.profile?.role ?? "eleve";
+      const roleHome = getHomePathForRole(role);
+
+      if (pathname === "/" || isAuthPage) {
+        const redirectUrl = request.nextUrl.clone();
+        redirectUrl.pathname = roleHome;
+        redirectUrl.search = "";
+        return NextResponse.redirect(redirectUrl);
+      }
+
+      if (pathname.startsWith("/admin") && role !== "admin") {
+        const redirectUrl = request.nextUrl.clone();
+        redirectUrl.pathname = roleHome;
+        return NextResponse.redirect(redirectUrl);
+      }
+
+      if (
+        pathname.startsWith("/enseignant") &&
+        role !== "enseignant" &&
+        role !== "admin"
+      ) {
+        const redirectUrl = request.nextUrl.clone();
+        redirectUrl.pathname = roleHome;
+        return NextResponse.redirect(redirectUrl);
+      }
+    }
+  } catch {
+    // En cas d'erreur réseau transitoire, laisser les Route Handlers re-vérifier l'auth
+  }
+
+  return NextResponse.next();
 }
 
 export const config = {
   matcher: [
-    /*
-     * Applique le middleware à toutes les routes sauf :
-     * - _next/static (fichiers statiques)
-     * - _next/image (optimisation d'images)
-     * - favicon.ico et ressources médias publiques (svg, png, jpg, jpeg, gif, webp, ico)
-     */
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)',
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

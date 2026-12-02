@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Mail, ArrowLeft } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
+import { authClient } from '@/lib/auth-client';
 
 export default function MotDePasseOubliePage() {
   const [email, setEmail] = useState('');
@@ -24,11 +24,11 @@ export default function MotDePasseOubliePage() {
 
     setIsLoading(true);
     try {
-      const supabase = createClient();
       const origin = typeof window !== 'undefined' ? window.location.origin : '';
 
-      const { error } = await supabase.auth.resetPasswordForEmail(trimmed, {
-        redirectTo: `${origin}/auth/callback?next=/reinitialiser-mot-de-passe`,
+      const { error } = await authClient.requestPasswordReset({
+        email: trimmed,
+        redirectTo: `${origin}/reinitialiser-mot-de-passe`,
       });
 
       if (error) {

@@ -10,87 +10,55 @@
 
 Slogan : *« Bien plus que des cours. Un espace pour comprendre, échanger et réussir. »*
 
-L'application réunit **3 espaces utilisateurs distincts** (plus un parcours d'authentification) :
+L'application réunit **3 espaces utilisateurs distincts** (plus un parcours d'authentification complet) :
 - **Espace Élève** : suivre des cours vidéo structurés par matière et chapitre, consulter et télécharger des fascicules/fiches PDF, poser des questions (texte et **notes vocales**) sur le forum, échanger en direct avec ses enseignants, rendre ses exercices et suivre sa progression.
-- **Espace Enseignant** : consulter un tableau de bord des tâches prioritaires, publier des cours (vidéos ou documents PDF), répondre aux questions du forum et aux messages privés, suivre les élèves et corriger leurs devoirs.
-- **Espace Administrateur** : superviser les indicateurs clés de la plateforme, gérer les comptes utilisateurs (élèves/enseignants), vérifier et valider les abonnements/accès, et modérer les contenus signalés.
+- **Espace Enseignant** : consulter un tableau de bord des tâches prioritaires, publier/modifier/supprimer des cours (vidéos ou documents PDF), répondre aux questions du forum et aux messages privés, suivre les élèves et corriger/noter (`/20`) leurs devoirs.
+- **Espace Administrateur** : superviser les indicateurs clés de la plateforme, gérer les comptes utilisateurs (rôles/statuts), vérifier et valider les abonnements/accès (Wave / Orange Money), et modérer les contenus signalés.
 
-> **État actuel du projet :** Prototype front-end complet, interactif et responsive, alimenté par des données mockées (`src/lib/constants/` et états locaux React `useState`). L'infrastructure back-end (API routes, authentification réelle, base de données, paiements) est structurée mais non encore connectée.
+> **État actuel du projet (100 % Fullstack — VPS Autonome, sans Supabase) :**
+> - L'application est **100 % autonome** sur la stack VPS : **Next.js 15 App Router** + **Better Auth** + **Drizzle ORM** + **PostgreSQL 16** + **Nodemailer SMTP** + **SSE temps réel** + **Docker / Caddy / RustFS (S3)**.
+> - **Supabase a été totalement retiré** (`@supabase/ssr`, `@supabase/supabase-js`, `src/lib/supabase/`, `src/app/auth/callback/`, `src/types/database.ts`). Le dossier `supabase/` est conservé uniquement à titre d'archive historique des migrations initiales.
+> - **Sécurité API** : le navigateur ne parle jamais directement à PostgreSQL. Toutes les opérations passent par les **22 Route Handlers sécurisés** (`src/app/api/*`) avec `requireApiAuth(...)`, contrôle strict des rôles/propriétés et validation **Zod v4**.
 
 ---
 
-## 2. Toutes les fonctionnalités implémentées
+## 2. Fonctionnalités implémentées
 
-### 🔐 Authentification (`(auth)`)
-- **Redirection racine (`/`)** : redirige automatiquement vers `/connexion`.
-- **Connexion (`/connexion`)** : formulaire téléphone ou e-mail + mot de passe (avec affichage/masquage), case *« Se souvenir de moi »*, lien mot de passe oublié et redirection vers `/accueil`.
-- **Inscription (`/inscription`)** : création de compte avec nom complet, téléphone/e-mail, sélection du niveau (`Terminale`, `Première`, `Seconde`, `Troisième`, `Autre / Enseignant`), mot de passe (min. 8 caractères) et acceptation des conditions.
-- **Mot de passe oublié (`/mot-de-passe-oublie`)** : saisie de l'identifiant avec écran de confirmation d'envoi.
+### 🔐 Authentification & RBAC (`(auth)`, `src/middleware.ts`, `/api/auth`, `/api/me`)
+- **Authentification réelle (Better Auth + Drizzle)** :
+  - **Connexion (`/connexion`)**, **Inscription (`/inscription`)**, **Mot de passe oublié (`/mot-de-passe-oublie`)** et **Réinitialisation (`/reinitialiser-mot-de-passe`)** branchés sur `src/lib/auth-client.ts` et `src/app/api/auth/[...all]/route.ts`.
+  - Envoi d'e-mails transactionnels via **Nodemailer** (`src/lib/email.ts`).
+  - **Protection des routes (`src/middleware.ts`)** : valide le cookie de session via `/api/me`, bloque les comptes `suspendu`, redirige les utilisateurs connectés vers leur accueil par rôle (`/accueil`, `/enseignant`, `/admin`) et protège `/admin/*` et `/enseignant/*`.
+  - **Profil connecté temps réel (`src/hooks/useCurrentProfile.ts`)** : hydrate automatiquement `TopBar`, `ProfileDropdown` (avec déconnexion réelle) et les 3 sidebars (`SidebarEleve`, `SidebarEnseignant`, `SidebarAdmin`).
 
 ### 🎓 Espace Élève (`(eleve)`)
-- **Tableau de bord (`/accueil`)** :
-  - Salutation personnalisée (*Awa Diop*, Terminale L).
-  - Accès rapide aux **3 matières principales** (*Français*, *Histoire-Géo*, *Philosophie*) + bouton interactif *« Voir tout / Voir moins »* révélant les autres matières (*Mathématiques*, *Sciences Physiques*, *SVT*, *Anglais*).
-  - Carte **« Reprendre mon cours »** avec miniature vidéo, badge matière, durée, barre de progression (68 %) et bouton d'accès direct au lecteur.
-  - Raccourcis vers les 4 espaces : *Bibliothèque*, *Forum*, *Messages*, *Mon suivi*.
-- **Catalogue des matières & Cours (`/matieres`, `/matieres/[matiere]`, `/matieres/[matiere]/[chapitre]`, `/matieres/[matiere]/[chapitre]/cours/[videoId]`)** :
-  - Filtrage par disponibilité (*Toutes*, *Disponibles*, *Bientôt disponibles*) et recherche instantanée.
-  - Modale d'aperçu et inscription aux notifications pour les matières *« Bientôt disponibles »*.
-  - Page matière listant les chapitres du programme (avec fallback dynamique si un slug n'est pas dans les constantes).
-  - Page chapitre et page lecteur vidéo avec 4 onglets : **Cours**, **Exercices**, **Ressources** (visionneuse PDF intégrée avec zoom/pagination et téléchargement simulé), **Discussions** (commentaires texte et audio sous le cours).
-  - Lecteur vidéo personnalisé (`VideoPlayer`) et liste de leçons interactive (`ChapitreItem`).
-- **Bibliothèque (`/bibliotheque` et `/bibliotheque/[documentId]`)** :
-  - Recherche temps réel et filtres par matière (*Tout*, *Français*, *Histoire-Géo*, *Philosophie*).
-  - Aperçu/lecteur PDF intégré (`PdfViewer` / modale de lecture avec zoom et navigation de pages) et téléchargement avec notification toast.
-- **Forum d'entraide (`/forum`, `/forum/nouveau`, `/forum/[discussionId]`)** :
-  - Liste des discussions avec recherche, filtres par matière et statut *« Résolu »*.
-  - Création de nouvelles questions via modale (`NewQuestionModal`) ou page dédiée (`/forum/nouveau`), avec support **texte + enregistrement vocal simulé** (`AudioRecorder`).
-  - Consultation détaillée (`TopicDetailModal` et page `[discussionId]`), ajout de réponses (texte ou vocal) et bascule du statut résolu.
-- **Messagerie directe (`/messages` et `/messages/[conversationId]`)** :
-  - Liste des conversations avec les enseignants, recherche et indicateur de messages non lus.
-  - Vue chat complète (`ChatConversationView`) prenant en charge messages texte, **notes vocales** (`AudioPlayer` / `AudioRecorder`) et pièces jointes.
-- **Mon suivi (`/mon-suivi`)** :
-  - Statistiques globales (cours suivis, temps passé, exercices réussis) et progression par matière avec barres dégradées.
-  - Suivi des exercices filtrable par statut (*À faire*, *Envoyé*, *Corrigé*), consultation des consignes, notes et retours enseignants.
-  - Modale de dépôt de devoir (sélection matière, titre, fichier, commentaire).
-- **Mon compte (`/compte`, `/compte/parametres`, `/compte/abonnement`)** :
-  - Interface à 3 onglets synchronisée par query param (`?tab=profil|parametres|abonnement`) :
-    - **Profil** : édition des informations personnelles (nom, e-mail, téléphone, ville, établissement, série).
-    - **Paramètres** : préférences (ex. support/explications en Wolof, notifications forum/cours/rappels) et changement de mot de passe avec validation.
-    - **Abonnement** : gestion et aperçu du statut d'abonnement.
+- **Tableau de bord (`/accueil`)** : **fullstack** — salutation personnalisée, matières principales + *« Voir tout / Voir moins »*, carte *« Reprendre mon cours »* branchée sur `/api/progression`, raccourcis vers *Bibliothèque*, *Forum*, *Messages* et *Mon suivi*.
+- **Catalogue & Lecteur (`/matieres`, `/matieres/[matiere]`, `/matieres/[matiere]/[chapitre]`, `/matieres/[matiere]/[chapitre]/cours/[videoId]`)** : `/matieres` branché sur `/api/matieres` et `/api/matieres/[id]/notify` (alertes *« Bientôt disponibles »*), lecteur `VideoPlayer` et 4 onglets (*Cours*, *Exercices*, *Ressources*, *Discussions*).
+- **Bibliothèque (`/bibliotheque` et `/bibliotheque/[documentId]`)** : `/bibliotheque` branchée sur `/api/bibliotheque` et `/api/bibliotheque/[id]/download`, recherche, filtres par matière, visionneuse `PdfViewer` et téléchargement.
+- **Forum d'entraide (`/forum`, `/forum/nouveau`, `/forum/[discussionId]`)** : **fullstack** (`/api/forum`, `/api/forum/[id]`, `/api/forum/[id]/reponses`) — chargement des discussions/réponses, création de question (`NewQuestionModal`), ajout de réponse (`TopicDetailModal`) et bascule du statut *« Résolue »*.
+- **Messagerie directe (`/messages` et `/messages/[conversationId]`)** : **fullstack temps réel (SSE)** (`/api/messages`, `/api/messages/[conversationId]`, `/api/messages/stream`) — liste des conversations, démarrage d'une conversation avec un enseignant vérifié, envoi de messages, marquage lu et réception temps réel via `EventSource`.
+- **Mon suivi (`/mon-suivi`)** : **fullstack** (`/api/exercices`, `/api/exercices/[id]/soumissions`, `/api/uploads`) — exercices filtrables (*À faire*, *Envoyés*, *Corrigés*), dépôt de copie sécurisé (`devoirs-eleves`) + commentaire, consultation des notes `/20` et retours enseignants, statistiques et progression par matière calculées en direct.
+- **Mon compte (`/compte`, `/compte/parametres`, `/compte/abonnement`)** : **fullstack** (`/api/compte`, `/api/compte/password`, `/api/abonnements`, `/api/uploads`) — édition du profil (`full_name`, téléphone, ville, établissement, niveau, série), upload d'avatar, préférences JSONB (**support Wolof**, notifications), changement de mot de passe (avec vérification du mot de passe actuel), statut d'abonnement réel et demande d'activation (Wave / Orange Money).
 
 ### 👨‍🏫 Espace Enseignant (`(enseignant)`)
-- **Tableau de bord (`/enseignant`)** :
-  - KPIs cliquables (*Questions à traiter*, *Exercices reçus*, *Cours publiés*).
-  - Liste des **tâches prioritaires** (question forum, exercice à corriger, message privé) avec modale de traitement rapide (réponse, notation `/20` et envoi de feedback).
-- **Mes cours (`/enseignant/cours` et `/enseignant/cours/publier`)** :
-  - Liste des cours publiés (vidéos et documents PDF) avec vues, durée, niveau et date.
-  - Formulaire de publication de nouveau cours (titre, matière, niveau, type vidéo/document, description) avec confirmation.
-- **Suivi des élèves (`/enseignant/eleves`)** :
-  - Liste des élèves de la classe avec recherche, statut (*Exercice à corriger* / *À jour*), moyenne et progression.
-- **Forum enseignant (`/enseignant/forum`)** :
-  - Filtrage des questions (*Toutes* / *Non résolues*) et réponse directe en tant qu'enseignant.
-- **Messagerie enseignant (`/enseignant/messages`)** :
-  - Interface de discussion à deux colonnes avec les élèves et envoi de réponses en temps réel (état local).
+- **Tableau de bord (`/enseignant`)** : **fullstack** (`/api/enseignant/dashboard`) — KPIs temps réel (*Questions à traiter*, *Exercices à corriger*, *Cours publiés*), tâches prioritaires dynamiques et traitement direct depuis la modale (**notation `/20` + feedback**, réponse forum ou message privé).
+- **Mes cours (`/enseignant/cours` et `/enseignant/cours/publier`)** : **CRUD complet** (`/api/cours`, `/api/cours/[id]`, `/api/uploads`) — liste des cours publiés, publication avec sélection dynamique matière/chapitre et upload vers `cours-videos` ou `bibliotheque-pdf`, modale de modification (`titre`, `description`, durée, statut `publie`/`brouillon`/`archive`) et suppression (contrôle propriétaire/admin).
+- **Suivi des élèves (`/enseignant/eleves`)** : **fullstack** (`/api/enseignant/eleves`) — liste, recherche, statut des devoirs, moyenne et progression des élèves calculés en direct.
+- **Forum enseignant (`/enseignant/forum`)** : **fullstack** — filtrage (*Toutes* / *À traiter en priorité*), réponse pédagogique validée et marquage *« Résolue »*.
+- **Messagerie enseignant (`/enseignant/messages`)** : **fullstack temps réel (SSE)** — conversations avec les élèves, marquage lu et envoi immuable en direct.
 
 ### 🛡️ Espace Administrateur (`(admin)`)
-- **Tableau de bord (`/admin`)** :
-  - KPIs globaux (*Élèves inscrits*, *Enseignants*, *Accès actifs*) et cartes d'accès rapide vers la gestion.
-- **Gestion des utilisateurs (`/admin/utilisateurs`)** :
-  - Liste complète avec recherche, filtrage par rôle (*Élève*, *Enseignant*), ajout, modification, suppression et gestion du statut (*Actif* / *En attente*).
-- **Gestion des abonnements (`/admin/abonnements`)** :
-  - Compteurs d'abonnements actifs / à renouveler, liste des comptes, modale de détail et outil de **validation rapide d'accès** (activation d'un paiement en attente avec mise à jour des compteurs et toast).
-- **Modération (`/admin/moderation`)** :
-  - Liste des signalements (Forum, Bibliothèque), consultation d'extrait de contenu, modale de règles de la communauté et actions de traitement (*Traité*) avec feedback toast.
+- **Tableau de bord (`/admin`)** : **fullstack** (`/api/admin/dashboard`) — KPIs globaux en direct (*Élèves inscrits*, *Enseignants*, *Accès actifs*, *Signalements en attente*).
+- **Gestion des utilisateurs (`/admin/utilisateurs`)** : **fullstack** (`/api/admin/utilisateurs`, `/api/admin/utilisateurs/[id]`) — recherche, filtrage par rôle, modification (`full_name`, `role`, `statut`, `niveau`) et suppression de profils (protection contre l'auto-suppression).
+- **Gestion des abonnements (`/admin/abonnements`)** : **fullstack** (`/api/admin/abonnements`) — compteurs réels, consultation de détail et validation/prolongation manuelle d'accès d'un an.
+- **Modération (`/admin/moderation`)** : **fullstack** (`/api/admin/moderation`, `/api/admin/moderation/[id]`) — liste des signalements, consultation d'extrait, règles de modération et consignation des décisions (`traite` / `rejete`).
 
-### 🚧 Routes & Fichiers préparés (stubs / à compléter)
-- **Pages placeholders (4 à 14 lignes)** :
-  - `src/app/(admin)/admin/contenus/page.tsx`
-  - `src/app/(eleve)/mon-suivi/exercices/page.tsx`
-  - `src/app/(enseignant)/enseignant/eleves/[eleveId]/page.tsx`
-  - `src/app/(eleve)/compte/abonnement/page.tsx` et `parametres/page.tsx` (redirections/wrappers vers `/compte?tab=...`)
-- **Dossiers API créés mais vides** : `src/app/api/{abonnements,auth,cours,exercices,vocaux}/`
-- **Fichiers squelettes (`export {};`)** : `src/types/{user,pedagogie,communication}.ts`, `src/hooks/{useAudioRecorder,useCourseProgress}.ts`, `src/lib/utils/formatters.ts`, `src/lib/validators/`.
+### 🚧 Pages stubs / à compléter (Phase 4)
+- `src/app/(admin)/admin/contenus/page.tsx`
+- `src/app/(eleve)/mon-suivi/exercices/page.tsx`
+- `src/app/(enseignant)/enseignant/eleves/[eleveId]/page.tsx`
+- Sous-pages de détail catalogue encore sur constantes locales : `/matieres/[matiere]`, `/matieres/[matiere]/[chapitre]`, `/matieres/[matiere]/[chapitre]/cours/[videoId]`, `/bibliotheque/[documentId]`.
+- Hooks squelettes à finaliser : `src/hooks/useAudioRecorder.ts` (API `MediaRecorder` réelle) et `src/hooks/useCourseProgress.ts` (sync `POST /api/progression`).
 
 ---
 
@@ -98,109 +66,91 @@ L'application réunit **3 espaces utilisateurs distincts** (plus un parcours d'a
 
 ```text
 teranga-scool/
-├── .env.example                    # Modèle des variables d'environnement (App, NextAuth, DB, Supabase, PayTech)
+├── .env.example                    # Variables d'environnement (PostgreSQL 16, Better Auth, RustFS S3, SMTP, Caddy, PayTech)
+├── Dockerfile                      # Build Docker production (Next.js standalone)
+├── docker-compose.dev.yml          # Stack dev locale (PostgreSQL 16 + RustFS S3)
+├── docker-compose.prod.yml         # Stack production VPS (App, PostgreSQL 16, RustFS S3, Caddy)
+├── Caddyfile                       # Reverse proxy, HTTPS auto, SSE sans buffering & proxy RustFS
+├── drizzle.config.ts               # Configuration Drizzle Kit
 ├── GEMINI.md                       # Ce fichier de documentation
-├── next.config.ts                  # Configuration Next.js (reactStrictMode: true)
+├── next.config.ts                  # Configuration Next.js
 ├── package.json                    # Dépendances et scripts (dev, build, start, lint)
-├── tailwind.config.ts              # Palette de couleurs custom `teranga.*` et border-radius
+├── tailwind.config.ts              # Palette de couleurs custom `teranga.*`
 ├── tsconfig.json                   # TypeScript strict + alias `@/*` -> `./src/*`
+├── db/
+│   └── init/
+│       └── 001_standalone_schema.sql  # Schéma SQL initial + triggers PostgreSQL 16 autonome
+├── scripts/
+│   └── vps-backup.sh               # Script de sauvegarde quotidienne PostgreSQL (+ rclone optionnel)
 ├── public/
-│   └── images/                     # Logos (logo-teranga.jpeg, logo-teranga-scool.svg, logo-badge.png) & miniatures
+│   └── images/                     # Logos & miniatures
 └── src/
+    ├── middleware.ts               # Protection des routes & RBAC (Better Auth + /api/me)
+    ├── db/
+    │   ├── index.ts                # Pool PostgreSQL (`pg`) + instance Drizzle
+    │   └── schema.ts               # Schéma Drizzle ORM (Better Auth + 17 tables métier)
     ├── app/
-    │   ├── globals.css             # Directives Tailwind et variables CSS (--background, --foreground)
-    │   ├── layout.tsx              # Layout racine (lang="fr", métadonnées, fond crème #F8F5EE)
+    │   ├── globals.css
+    │   ├── layout.tsx              # Layout racine (lang="fr", fond crème #F8F5EE)
     │   ├── page.tsx                # Redirige vers /connexion
-    │   ├── not-found.tsx           # Page 404 personnalisée
-    │   ├── (auth)/                 # Route group Authentification (layout split-screen 2 colonnes)
-    │   │   ├── layout.tsx
-    │   │   ├── connexion/page.tsx
-    │   │   ├── inscription/page.tsx
-    │   │   └── mot-de-passe-oublie/page.tsx
-    │   ├── (eleve)/                # Route group Élève (SidebarEleve + TopBar)
-    │   │   ├── layout.tsx
-    │   │   ├── accueil/page.tsx
-    │   │   ├── matieres/
-    │   │   │   ├── page.tsx
-    │   │   │   └── [matiere]/
-    │   │   │       ├── page.tsx
-    │   │   │       └── [chapitre]/
-    │   │   │           ├── page.tsx
-    │   │   │           └── cours/[videoId]/page.tsx
-    │   │   ├── bibliotheque/
-    │   │   │   ├── page.tsx
-    │   │   │   └── [documentId]/page.tsx
-    │   │   ├── forum/
-    │   │   │   ├── page.tsx
-    │   │   │   ├── nouveau/page.tsx
-    │   │   │   └── [discussionId]/page.tsx
-    │   │   ├── messages/
-    │   │   │   ├── page.tsx
-    │   │   │   └── [conversationId]/page.tsx
-    │   │   ├── mon-suivi/
-    │   │   │   ├── page.tsx
-    │   │   │   └── exercices/page.tsx          # Stub
-    │   │   └── compte/
-    │   │       ├── page.tsx
-    │   │       ├── abonnement/page.tsx
-    │   │       └── parametres/page.tsx
-    │   ├── (enseignant)/           # Route group Enseignant (SidebarEnseignant + TopBar)
-    │   │   ├── layout.tsx
-    │   │   └── enseignant/
-    │   │       ├── page.tsx
-    │   │       ├── cours/
-    │   │       │   ├── page.tsx
-    │   │       │   └── publier/page.tsx
-    │   │       ├── eleves/
-    │   │       │   ├── page.tsx
-    │   │       │   └── [eleveId]/page.tsx      # Stub
-    │   │       ├── forum/page.tsx
-    │   │       └── messages/page.tsx
-    │   ├── (admin)/                # Route group Administrateur (SidebarAdmin + TopBar)
-    │   │   ├── layout.tsx
-    │   │   └── admin/
-    │   │       ├── page.tsx
-    │   │       ├── utilisateurs/page.tsx
-    │   │       ├── abonnements/page.tsx
-    │   │       ├── contenus/page.tsx           # Stub
-    │   │       └── moderation/page.tsx
-    │   └── api/                    # Emplacements préparés pour les Route Handlers (vides pour l'instant)
-    │       ├── abonnements/
-    │       ├── auth/
-    │       ├── cours/
-    │       ├── exercices/
-    │       └── vocaux/
+    │   ├── not-found.tsx
+    │   ├── (auth)/                 # connexion, inscription, mot-de-passe-oublie, reinitialiser-mot-de-passe
+    │   ├── (eleve)/                # accueil, matieres, bibliotheque, forum, messages, mon-suivi, compte
+    │   ├── (enseignant)/           # enseignant, cours, eleves, forum, messages
+    │   ├── (admin)/                # admin, utilisateurs, abonnements, contenus, moderation
+    │   └── api/
+    │       ├── auth/[...all]/route.ts          # Handler Better Auth
+    │       ├── me/route.ts                     # Session & profil courant (utilisé par le middleware)
+    │       ├── health/route.ts                 # Healthcheck Docker / VPS
+    │       ├── uploads/                        # POST upload sécurisé + GET [...path] avec contrôle d'accès
+    │       ├── compte/                         # GET/PATCH profil & préférences + POST /password
+    │       ├── abonnements/route.ts            # POST demande d'abonnement élève
+    │       ├── matieres/                       # GET catalogue + POST /[id]/notify
+    │       ├── bibliotheque/                   # GET documents + POST /[id]/download
+    │       ├── cours/                          # GET/POST + PATCH/DELETE /[id] (enseignant/admin)
+    │       ├── exercices/                      # GET + POST/PATCH /[id]/soumissions
+    │       ├── progression/route.ts            # GET/POST suivi vidéo
+    │       ├── forum/                          # GET/POST + PATCH /[id] + POST /[id]/reponses
+    │       ├── messages/                       # GET/POST + GET/POST/PATCH /[conversationId] + GET /stream (SSE)
+    │       ├── enseignant/                     # GET /dashboard + GET /eleves
+    │       └── admin/                          # GET /dashboard + CRUD /utilisateurs, /abonnements, /moderation
     ├── components/
     │   ├── layout/                 # TopBar, ProfileDropdown, SidebarEleve, SidebarEnseignant, SidebarAdmin
     │   ├── media/                  # VideoPlayer, PdfViewer, AudioPlayer, AudioRecorder
     │   ├── metier/                 # MatiereCard, ChapitreItem, CourseComments, ChatConversationView,
     │   │                           # NewQuestionModal, TopicDetailModal
     │   └── ui/                     # Avatar, Badge, Button, Card, Logo, ProgressBar, SearchBar
-    ├── hooks/                      # Hooks personnalisés (squelettes : useAudioRecorder, useCourseProgress)
+    ├── hooks/                      # useCurrentProfile.ts (actif), useAudioRecorder.ts, useCourseProgress.ts
     ├── lib/
-    │   ├── constants/              # Données mockées structurées (matieres.ts, bibliotheque.ts, forum.ts, messages.ts)
-    │   ├── utils/                  # Utilitaires (formatters.ts - squelette)
-    │   └── validators/             # Schémas de validation (dossier vide)
-    └── types/                      # Définitions TypeScript globales (squelettes : user, pedagogie, communication)
+    │   ├── auth.ts                 # Configuration serveur Better Auth + Drizzle + Nodemailer
+    │   ├── auth-client.ts          # Client React Better Auth
+    │   ├── auth-guard.ts           # Helpers serveur `requireApiAuth` & contrôle RBAC
+    │   ├── email.ts                # Envoi d'e-mails SMTP (Nodemailer)
+    │   ├── realtime.ts             # Bus d'événements temps réel SSE pour la messagerie
+    │   ├── storage.ts              # Client S3 RustFS (`@aws-sdk/client-s3`) + fallback disque local sécurisé
+    │   ├── constants/              # Données de référence (matieres, bibliotheque, forum, messages)
+    │   ├── utils/                  # formatters.ts (dates relatives, durées audio, tags matières)
+    │   └── validators/
+    └── types/                      # user.ts, pedagogie.ts, communication.ts (types centralisés)
 ```
 
 ---
 
 ## 4. Technologies utilisées
 
-### Stack actuelle (installée dans `package.json`)
+### Stack installée (`package.json`)
 - **Framework** : **Next.js `^15.1.0`** (App Router, Route Groups, dynamic routes).
 - **UI Library** : **React `^19.0.0`** & **React DOM `^19.0.0`**.
-- **Langage** : **TypeScript `^5.7.2`** (mode `strict: true`, alias `@/*`).
-- **Styling** : **Tailwind CSS `^3.4.16`**, **PostCSS `^8.4.49`**, **Autoprefixer `^10.4.20`**.
-- **Icônes** : **Lucide React `^0.468.0`**.
-- **Utilitaires CSS** : **`clsx` `^2.1.1`** et **`tailwind-merge` `^2.5.5`**.
-
-### Intégrations prévues (préparées dans `.env.example`)
-- **Authentification** : NextAuth (`NEXTAUTH_URL`, `NEXTAUTH_SECRET`).
-- **Base de données** : `DATABASE_URL` (PostgreSQL / ORM à définir).
-- **Stockage média (vidéos, PDF, vocaux)** : Supabase Storage (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`).
-- **Paiements locaux** : Wave / Orange Money via **PayTech** (`PAYTECH_API_KEY`, `PAYTECH_API_SECRET`).
+- **Langage** : **TypeScript `^5.7.2`** (`strict: true`, alias `@/*`), **`tsx`** pour les scripts.
+- **Styling & UI** : **Tailwind CSS `^3.4.16`**, **Lucide React `^0.468.0`**, **`clsx`**, **`tailwind-merge`**.
+- **Validation** : **Zod `^4.6.7`**.
+- **Authentification & Base de données (VPS Autonome)** :
+  - **Better Auth `^1.7.29`** (sessions cookies sécurisées, email/mot de passe, changement & reset password).
+  - **Drizzle ORM `^0.45.4`** + **Drizzle Kit `^0.31.11`** + **`pg` `^8.23.1`** (PostgreSQL 16).
+  - **Nodemailer `^10.6.2`** (SMTP Brevo / Resend).
+- **Temps réel** : **Server-Sent Events (SSE)** natif (`/api/messages/stream` + `src/lib/realtime.ts` + `flush_interval -1` dans Caddy).
+- **Infrastructure & Déploiement** : **Docker / Docker Compose**, **Caddy** (reverse proxy + SSL auto), **RustFS** (`rustfs/rustfs:latest`, stockage objet compatible S3 Apache 2.0, remplaçant MinIO OSS archivé).
+- **Paiements locaux (préparés)** : Wave / Orange Money via **PayTech** (`PAYTECH_API_KEY`, `PAYTECH_API_SECRET`).
 
 ---
 
@@ -221,7 +171,6 @@ L'interface adopte une esthétique chaleureuse, académique et rassurante, éloi
 - **Textes** : `stone-900` / `#1F2937` (`teranga.charcoal`) et `stone-500` / `#6B7280` (`teranga.muted`).
 
 ### Code couleur sémantique par matière
-Chaque matière possède sa propre teinte pastel (fond, texte, bordure) pour une reconnaissance visuelle immédiate :
 - **Français** : Pêche / Terracotta (`#FBECE2` / `#C85A2B`)
 - **Histoire-Géo** : Vert sauge (`#EBF4EE` / `#236B48`)
 - **Philosophie** : Lavande (`#F0EDFA` / `#6644B8`)
@@ -232,8 +181,8 @@ Chaque matière possède sa propre teinte pastel (fond, texte, bordure) pour une
 - **Architecture par Route Groups** : `(auth)`, `(eleve)`, `(enseignant)` et `(admin)` isolent proprement les layouts et sidebars de chaque rôle sans polluer les URLs.
 - **Responsive Mobile-First** : sidebars rétractables avec backdrop flouté sur mobile (`lg:hidden`), grilles adaptatives et zones tactiles confortables.
 - **Formes douces** : cartes très arrondies (`rounded-2xl`, `rounded-3xl`), ombres légères (`shadow-xs`, `shadow-[0_2px_10px_rgba(0,0,0,0.03)]`) et bordures subtiles `border-stone-200/70`.
-- **Approche « Audio-First » (Notes vocales)** : l'enregistrement et la lecture de vocaux sont intégrés au cœur du Forum, des Messages et des Commentaires de cours, pour lever la barrière de l'écrit et coller aux usages des élèves sénégalais (incluant la possibilité de support en Wolof dans les paramètres).
-- **Feedback utilisateur immédiat** : notifications *toast* vert foncé (`#0F3833`) en bas à droite pour confirmer chaque action (téléchargement, publication, sauvegarde, validation d'abonnement).
+- **Approche « Audio-First » (Notes vocales)** : l'enregistrement et la lecture de vocaux sont intégrés au cœur du Forum, des Messages et des Commentaires de cours, pour lever la barrière de l'écrit et coller aux usages des élèves sénégalais (incluant le support d'explications en Wolof dans les paramètres).
+- **Feedback utilisateur immédiat** : notifications *toast* vert foncé (`#0F3833`) en bas à droite pour confirmer chaque action.
 
 ---
 
@@ -242,22 +191,20 @@ Chaque matière possède sa propre teinte pastel (fond, texte, bordure) pour une
 Si tu reprends le développement de **Téranga S'cool**, respecte impérativement les directives suivantes :
 
 1. **Respecte strictement le Design System** :
-   - Utilise les couleurs de la marque (`#0F3833`, `#E75A24`, `#F8F5EE`, gamme `stone-*`) et les composants UI existants dans `src/components/ui/` (`Button`, `Badge`, `Card`, `Avatar`, `ProgressBar`, `SearchBar`, `Logo`) avant d'en créer de nouveaux.
+   - Utilise les couleurs de la marque (`#0F3833`, `#E75A24`, `#F8F5EE`, gamme `stone-*`) et les composants UI existants dans `src/components/ui/` avant d'en créer de nouveaux.
    - Conserve les coins arrondis (`rounded-xl`, `rounded-2xl`, `rounded-3xl`) et les animations subtiles.
 2. **Langue et contexte culturel** :
    - Toute l'interface utilisateur, les libellés, les messages d'erreur et les données d'exemple doivent être en **français** naturel, cohérent avec le système éducatif sénégalais (Terminale L/S, Baccalauréat, noms locaux, opérateurs Wave/Orange Money, mention du Wolof).
-3. **Architecture Next.js App Router** :
+3. **Architecture Next.js App Router & Sécurité API** :
    - Ne mélange pas les rôles : chaque espace possède son propre Route Group (`(auth)`, `(eleve)`, `(enseignant)`, `(admin)`) et sa propre sidebar.
-   - Les pages interactives utilisent `'use client'`. Lors du branchement back-end, privilégie les Server Components pour le chargement initial des données et isole l'interactivité dans des Client Components.
-4. **Attention à l'état actuel (100 % mocké)** :
-   - Les données proviennent actuellement de `src/lib/constants/` (`matieres.ts`, `bibliotheque.ts`, `forum.ts`, `messages.ts`) ou sont codées en dur dans les composants.
-   - `AudioRecorder.tsx` simule actuellement un chronomètre sans utiliser l'API navigateur `MediaRecorder`. Le futur enregistrement réel devra être implémenté dans `src/hooks/useAudioRecorder.ts`.
-   - `src/app/(enseignant)/enseignant/messages/page.tsx` mute directement `activeConv.messages.push(...)` : à refactoriser avec une mise à jour immuable d'état lors de l'évolution de la messagerie.
-5. **Priorités pour passer en production (Back-end)** :
-   - Centraliser les interfaces TypeScript actuellement dispersées dans les pages vers `src/types/{user,pedagogie,communication}.ts`.
-   - Implémenter les Route Handlers dans les dossiers déjà prévus sous `src/app/api/`.
-   - Compléter les 3 pages stubs restantes : `/admin/contenus`, `/mon-suivi/exercices` et `/enseignant/eleves/[eleveId]`.
-   - Ajouter un middleware de protection des routes par rôle (`eleve`, `enseignant`, `admin`) une fois l'authentification branchée.
-6. **Sécurité & Hygiène** :
-   - Ne jamais commiter ni exposer le contenu de `.env.local` ; documenter toute nouvelle variable dans `.env.example`.
-   - Vérifier que `npm run build` et `npm run lint` passent sans erreur TypeScript après chaque modification majeure.
+   - **Sécurité côté serveur obligatoire** : tout nouvel endpoint dans `src/app/api/*` doit appeler `requireApiAuth(...)`, valider ses entrées avec **Zod**, et vérifier la propriété/le rôle avant toute lecture ou mutation Drizzle. Ne jamais réintroduire de client base de données côté navigateur.
+   - Centralise les types partagés dans `src/types/{user,pedagogie,communication}.ts`.
+4. **Chantiers prioritaires restants (Phase 4 produit & Déploiement)** :
+   - Brancher les sous-pages de détail catalogue (`/matieres/[matiere]/*`, `/bibliotheque/[documentId]`) sur PostgreSQL via API.
+   - Implémenter l'enregistrement audio réel (`MediaRecorder` + upload bucket `vocaux` sur RustFS) dans `src/hooks/useAudioRecorder.ts` et le suivi de lecture vidéo (`POST /api/progression`) dans `src/hooks/useCourseProgress.ts`.
+   - Compléter les 3 pages stubs : `/admin/contenus`, `/mon-suivi/exercices` et `/enseignant/eleves/[eleveId]`.
+   - Brancher les webhooks de paiement **PayTech** (Wave / Orange Money).
+5. **Sécurité & Hygiène** :
+   - Ne jamais commiter ni exposer le contenu de `.env.local` ou `.env.production` ; documenter toute nouvelle variable dans `.env.example` (penser à définir un `BETTER_AUTH_SECRET` de 32+ caractères).
+   - Éviter de lancer `npm run build` en même temps que `npm run dev` (conflit de cache `.next/` pouvant provoquer `TypeError: a[d] is not a function` ; supprimer `.next/` si cela arrive).
+   - Vérifier que `npx tsc --noEmit` et `npm run build` passent sans erreur TypeScript après chaque modification majeure.

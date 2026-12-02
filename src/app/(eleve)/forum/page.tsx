@@ -14,10 +14,9 @@ import {
   Loader2,
   AlertCircle,
 } from 'lucide-react';
-import type { ForumTopic, ForumReply } from '@/lib/constants/forum';
+import type { ForumTopic, ForumReply } from '@/types/communication';
 import NewQuestionModal, { NewQuestionData } from '@/components/metier/NewQuestionModal';
 import TopicDetailModal from '@/components/metier/TopicDetailModal';
-import { createClient } from '@/lib/supabase/client';
 import { useCurrentProfile, getInitials } from '@/hooks/useCurrentProfile';
 import {
   formatRelativeTime,
@@ -49,87 +48,70 @@ export default function ForumPage() {
   const loadForum = useCallback(async () => {
     setIsLoading(true);
     try {
-      const supabase = createClient();
-      const [{ data: matData }, { data: discData, error }] = await Promise.all([
-        supabase.from('matieres').select('id, nom').order('ordre', { ascending: true }),
-        supabase
-          .from('forum_discussions')
-          .select(
-            `
-            id,
-            titre,
-            contenu,
-            audio_url,
-            audio_duration,
-            is_resolved,
-            reponses_count,
-            created_at,
-            matieres ( nom ),
-            chapitres ( titre ),
-            profiles!forum_discussions_author_id_fkey ( full_name, role ),
-            forum_reponses (
-              id,
-              contenu,
-              audio_url,
-              audio_duration,
-              is_teacher_reply,
-              created_at,
-              profiles!forum_reponses_author_id_fkey ( full_name, role )
-            )
-          `
-          )
-          .order('created_at', { ascending: false }),
-      ]);
+      const res = await fetch('/api/forum', { credentials: 'include' });
+      const json = await res.json().catch(() => ({}));
 
-      if (matData) setMatieres(matData);
-      if (error) {
-        showToast(`Erreur chargement forum : ${error.message}`, true);
+      if (!res.ok) {
+        showToast(`Erreur chargement forum : ${json.error ?? 'Erreur serveur'}`, true);
         return;
       }
 
-      const mapped: ForumTopic[] = (discData ?? []).map((row) => {
-        const author = row.profiles as unknown as { full_name: string; role: string } | null;
-        const mat = row.matieres as unknown as { nom: string } | null;
-        const chap = row.chapitres as unknown as { titre: string } | null;
-        const rawReplies = (row.forum_reponses as unknown as Array<{
+      setMatieres(json.matieres ?? []);
+
+      const discData: Array<{
+        id: string;
+        titre: string;
+        contenu: string | null;
+        audio_url: string | null;
+        audio_duration: number | null;
+        is_resolved: boolean;
+        created_at: string;
+        matiere_nom: string | null;
+        chapitre_titre: string | null;
+        author_name: string;
+        author_role: string;
+        reponses: Array<{
           id: string;
           contenu: string | null;
           audio_url: string | null;
           audio_duration: number | null;
           is_teacher_reply: boolean;
           created_at: string;
-          profiles: { full_name: string; role: string } | null;
-        }>) ?? [];
+          author_name: string;
+          author_role: string;
+        }>;
+      }> = json.discussions ?? [];
 
-        const replies: ForumReply[] = [...rawReplies]
-          .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
-          .map((r) => {
-            const rAuthor = r.profiles;
-            const roleLabel: 'Élève' | 'Enseignant' =
-              r.is_teacher_reply || rAuthor?.role === 'enseignant' || rAuthor?.role === 'admin'
-                ? 'Enseignant'
-                : 'Élève';
-            return {
-              id: r.id,
-              authorName: rAuthor?.full_name ?? 'Utilisateur',
-              authorRole: roleLabel,
-              avatarInitials: getInitials(rAuthor?.full_name),
-              time: formatRelativeTime(r.created_at),
-              content: r.contenu ?? '',
-              hasAudio: Boolean(r.audio_url),
-              audioDuration: formatAudioSeconds(r.audio_duration),
-            };
-          });
+      const mapped: ForumTopic[] = discData.map((row) => {
+        const replies: ForumReply[] = (row.reponses ?? []).map((r) => {
+          const roleLabel: 'Élève' | 'Enseignant' =
+            r.is_teacher_reply || r.author_role === 'enseignant' || r.author_role === 'admin'
+              ? 'Enseignant'
+              : 'Élève';
+          return {
+            id: r.id,
+            authorName: r.author_name ?? 'Utilisateur',
+            authorRole: roleLabel,
+            avatarInitials: getInitials(r.author_name),
+            time: formatRelativeTime(r.created_at),
+            content: r.contenu ?? '',
+            hasAudio: Boolean(r.audio_url),
+            audioDuration: formatAudioSeconds(r.audio_duration),
+          };
+        });
 
         return {
           id: row.id,
           title: row.titre,
-          author: author?.full_name ?? 'Utilisateur',
-          authorRole: author?.role === 'enseignant' || author?.role === 'admin' ? 'Enseignant' : 'Élève',
-          avatarInitials: getInitials(author?.full_name),
+          author: row.author_name ?? 'Utilisateur',
+          authorRole:
+            row.author_role === 'enseignant' || row.author_role === 'admin'
+              ? 'Enseignant'
+              : 'Élève',
+          avatarInitials: getInitials(row.author_name),
           time: formatRelativeTime(row.created_at),
-          tag: normalizeMatiereTag(mat?.nom),
-          chapter: chap?.titre ?? undefined,
+          tag: normalizeMatiereTag(row.matiere_nom),
+          chapter: row.chapitre_titre ?? undefined,
           content: row.contenu ?? '',
           answers: replies.length,
           isSolved: row.is_resolved,
@@ -166,21 +148,25 @@ export default function ForumPage() {
 
   const handleCreateQuestion = async (data: NewQuestionData) => {
     if (!profile) return;
-    const supabase = createClient();
 
     const matchedMatiere = matieres.find(
       (m) => normalizeMatiereTag(m.nom) === data.tag
     );
 
-    const { error } = await supabase.from('forum_discussions').insert({
-      author_id: profile.id,
-      matiere_id: matchedMatiere?.id ?? null,
-      titre: data.title.trim(),
-      contenu: data.content.trim() || (data.hasAudio ? 'Question vocale' : null),
+    const res = await fetch('/api/forum', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({
+        matiere_id: matchedMatiere?.id ?? null,
+        titre: data.title.trim(),
+        contenu: data.content.trim() || (data.hasAudio ? 'Question vocale' : null),
+      }),
     });
+    const json = await res.json().catch(() => ({}));
 
-    if (error) {
-      showToast(`Impossible de publier : ${error.message}`, true);
+    if (!res.ok) {
+      showToast(`Impossible de publier : ${json.error ?? 'Erreur serveur'}`, true);
       return;
     }
 
@@ -193,16 +179,19 @@ export default function ForumPage() {
     replyData: { content: string; hasAudio?: boolean; audioDuration?: string }
   ) => {
     if (!profile) return;
-    const supabase = createClient();
 
-    const { error } = await supabase.from('forum_reponses').insert({
-      discussion_id: topicId,
-      author_id: profile.id,
-      contenu: replyData.content.trim() || (replyData.hasAudio ? 'Réponse vocale' : null),
+    const res = await fetch(`/api/forum/${topicId}/reponses`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({
+        contenu: replyData.content.trim() || (replyData.hasAudio ? 'Réponse vocale' : null),
+      }),
     });
+    const json = await res.json().catch(() => ({}));
 
-    if (error) {
-      showToast(`Erreur lors de l'envoi : ${error.message}`, true);
+    if (!res.ok) {
+      showToast(`Erreur lors de l'envoi : ${json.error ?? 'Erreur serveur'}`, true);
       return;
     }
 
@@ -214,15 +203,17 @@ export default function ForumPage() {
     const target = topics.find((t) => t.id === topicId);
     if (!target) return;
 
-    const supabase = createClient();
     const nextSolved = !target.isSolved;
-    const { error } = await supabase
-      .from('forum_discussions')
-      .update({ is_resolved: nextSolved })
-      .eq('id', topicId);
+    const res = await fetch(`/api/forum/${topicId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ is_resolved: nextSolved }),
+    });
+    const json = await res.json().catch(() => ({}));
 
-    if (error) {
-      showToast(`Action non autorisée : ${error.message}`, true);
+    if (!res.ok) {
+      showToast(`Action non autorisée : ${json.error ?? 'Erreur serveur'}`, true);
       return;
     }
 

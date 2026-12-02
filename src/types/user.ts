@@ -8,6 +8,9 @@ export type NiveauScolaire =
   | 'Autre';
 export type SerieScolaire = 'L' | 'L1' | 'L2' | 'S' | 'S1' | 'S2' | 'G' | 'Autre';
 
+export type AbonnementStatus = 'actif' | 'en_attente' | 'a_renouveler' | 'expire';
+export type PaiementMethode = 'wave' | 'orange_money' | 'manuel';
+
 export interface UserPreferences {
   wolof_support: boolean;
   notif_forum: boolean;
@@ -30,6 +33,50 @@ export interface Profile {
   preferences: UserPreferences;
   created_at: string;
   updated_at: string;
+}
+
+export interface Abonnement {
+  id: string;
+  eleve_id: string;
+  plan_nom: string;
+  statut: AbonnementStatus;
+  date_debut: string | null;
+  date_fin: string | null;
+  montant_xof: number;
+  methode_paiement: PaiementMethode;
+  paytech_ref: string | null;
+  validated_by: string | null;
+  validated_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminUserRow {
+  id: string;
+  full_name: string;
+  email: string | null;
+  phone: string | null;
+  role: UserRole;
+  niveau: NiveauScolaire | null;
+  serie: SerieScolaire | null;
+  statut: AccountStatus;
+}
+
+export interface AdminSubscriptionRow {
+  id: string;
+  eleve_id: string;
+  eleveName: string;
+  plan_nom: string;
+  statut: AbonnementStatus;
+  date_fin: string | null;
+  montant_xof: number;
+  methode_paiement: PaiementMethode;
+  paytech_ref: string | null;
+}
+
+export interface StudentOption {
+  id: string;
+  full_name: string;
 }
 
 export function getHomePathForRole(role?: UserRole | null): string {

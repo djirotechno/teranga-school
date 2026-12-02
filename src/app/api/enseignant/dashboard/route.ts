@@ -1,0 +1,120 @@
+import { NextResponse } from "next/server";
+import { count, desc, eq, inArray } from "drizzle-orm";
+import { db } from "@/db";
+import {
+  conversations,
+  cours,
+  exercices,
+  forumDiscussions,
+  messages,
+  profiles,
+  soumissionsExercices,
+} from "@/db/schema";
+import { requireApiAuth } from "@/lib/auth-guard";
+
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  const { profile, errorResponse } = await requireApiAuth(["enseignant", "admin"]);
+  if (errorResponse) return errorResponse;
+
+  const [forumRows, soumRows, coursCountRes, convRows] = await Promise.all([
+    db
+      .select({
+        id: forumDiscussions.id,
+        titre: forumDiscussions.titre,
+        contenu: forumDiscussions.contenu,
+        audioUrl: forumDiscussions.audioUrl,
+        createdAt: forumDiscussions.createdAt,
+        authorName: profiles.fullName,
+      })
+      .from(forumDiscussions)
+      .leftJoin(profiles, eq(forumDiscussions.authorId, profiles.id))
+      .where(eq(forumDiscussions.isResolved, false))
+      .orderBy(desc(forumDiscussions.createdAt))
+      .limit(5),
+    db
+      .select({
+        id: soumissionsExercices.id,
+        commentaireEleve: soumissionsExercices.commentaireEleve,
+        fichierRenduUrl: soumissionsExercices.fichierRenduUrl,
+        soumisAt: soumissionsExercices.soumisAt,
+        exerciceTitre: exercices.titre,
+        eleveName: profiles.fullName,
+      })
+      .from(soumissionsExercices)
+      .leftJoin(exercices, eq(soumissionsExercices.exerciceId, exercices.id))
+      .leftJoin(profiles, eq(soumissionsExercices.eleveId, profiles.id))
+      .where(eq(soumissionsExercices.statut, "envoye"))
+      .orderBy(desc(soumissionsExercices.soumisAt))
+      .limit(5),
+    profile.role === "admin"
+      ? db.select({ value: count() }).from(cours)
+      : db
+          .select({ value: count() })
+          .from(cours)
+          .where(eq(cours.enseignantId, profile.id)),
+    db
+      .select({
+        id: conversations.id,
+        lastMessageAt: conversations.lastMessageAt,
+        eleveName: profiles.fullName,
+      })
+      .from(conversations)
+      .leftJoin(profiles, eq(conversations.eleveId, profiles.id))
+      .where(eq(conversations.enseignantId, profile.id))
+      .orderBy(desc(conversations.lastMessageAt))
+      .limit(5),
+  ]);
+
+  const convIds = convRows.map((c) => c.id);
+  const convMsgs =
+    convIds.length > 0
+      ? await db
+          .select()
+          .from(messages)
+          .where(inArray(messages.conversationId, convIds))
+      : [];
+
+  const unreadItems = convRows
+    .map((c) => {
+      const unread = convMsgs.filter(
+        (m) => m.conversationId === c.id && m.senderId !== profile.id && !m.isRead
+      );
+      if (unread.length === 0) return null;
+      const latest = unread[unread.length - 1];
+      return {
+        id: c.id,
+        eleveName: c.eleveName ?? "Élève",
+        unreadCount: unread.length,
+        latestContenu: latest.contenu,
+        latestCreatedAt: latest.createdAt.toISOString(),
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+
+  return NextResponse.json({
+    kpi: {
+      questions: forumRows.length,
+      exercices: soumRows.length,
+      cours: Number(coursCountRes[0]?.value ?? 0),
+    },
+    soumissions: soumRows.map((s) => ({
+      id: s.id,
+      exercice_titre: s.exerciceTitre ?? "Exercice",
+      eleve_name: s.eleveName ?? "Élève",
+      commentaire_eleve: s.commentaireEleve,
+      fichier_rendu_url: s.fichierRenduUrl,
+      soumis_at: s.soumisAt?.toISOString() ?? null,
+    })),
+    forum: forumRows.map((f) => ({
+      id: f.id,
+      titre: f.titre,
+      contenu: f.contenu,
+      audio_url: f.audioUrl,
+      author_name: f.authorName ?? "Élève",
+      created_at: f.createdAt.toISOString(),
+    })),
+    unreadConversations: unreadItems,
+  });
+}

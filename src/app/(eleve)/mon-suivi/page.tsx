@@ -19,35 +19,8 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import ProgressBar from '@/components/ui/ProgressBar';
-import { createClient } from '@/lib/supabase/client';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
-
-interface ExerciseItem {
-  exerciceId: string;
-  soumissionId?: string;
-  title: string;
-  subject: string;
-  subtitle: string;
-  status: 'todo' | 'submitted' | 'corrected';
-  statusLabel: string;
-  deadline?: string;
-  iconBg: string;
-  iconColor: string;
-  iconType: 'file' | 'check';
-  teacher?: string;
-  instructions?: string;
-  grade?: string;
-  teacherFeedback?: string;
-  submittedFile?: string;
-}
-
-interface SubjectProgress {
-  name: string;
-  progress: number;
-  hours: string;
-  gradient: string;
-  dotColor: string;
-}
+import type { ExerciseItem, SubjectProgress } from '@/types/pedagogie';
 
 const SUBJECT_STYLES: Record<string, { iconBg: string; iconColor: string; gradient: string; dotColor: string }> = {
   Français: {
@@ -102,46 +75,36 @@ export default function MonSuiviPage() {
     if (!profile) return;
     setIsLoading(true);
     try {
-      const supabase = createClient();
-      const [{ data: exos }, { data: soums }, { data: progs }] = await Promise.all([
-        supabase
-          .from('exercices')
-          .select(
-            `
-            id,
-            titre,
-            consignes,
-            date_limite,
-            matieres ( nom ),
-            profiles!exercices_enseignant_id_fkey ( full_name )
-          `
-          )
-          .eq('statut', 'publie')
-          .order('created_at', { ascending: false }),
-        supabase.from('soumissions_exercices').select('*').eq('eleve_id', profile.id),
-        supabase
-          .from('progression_cours')
-          .select(
-            `
-            pourcentage,
-            temps_passe_secondes,
-            cours (
-              chapitres (
-                matieres ( nom )
-              )
-            )
-          `
-          )
-          .eq('eleve_id', profile.id),
-      ]);
+      const res = await fetch('/api/exercices', { credentials: 'include' });
+      if (!res.ok) return;
+      const json = await res.json();
 
-      const soumByExo = new Map((soums ?? []).map((s) => [s.exercice_id, s]));
+      const rawExos: Array<{
+        id: string;
+        titre: string;
+        consignes: string;
+        date_limite: string | null;
+        matiere_nom: string;
+        enseignant_nom: string;
+        soumission: {
+          id: string;
+          statut: 'a_faire' | 'envoye' | 'corrige';
+          note: number | null;
+          feedback_texte: string | null;
+          fichier_rendu_url: string | null;
+        } | null;
+      }> = json.exercices ?? [];
 
-      const mappedExos: ExerciseItem[] = (exos ?? []).map((e) => {
-        const mat = (e.matieres as unknown as { nom: string } | null)?.nom ?? 'Matière';
-        const teacher =
-          (e.profiles as unknown as { full_name: string } | null)?.full_name ?? 'Enseignant';
-        const s = soumByExo.get(e.id);
+      const rawProgs: Array<{
+        pourcentage: number;
+        temps_passe_secondes: number;
+        matiere_nom: string;
+      }> = json.progressions ?? [];
+
+      const mappedExos: ExerciseItem[] = rawExos.map((e) => {
+        const mat = e.matiere_nom ?? 'Matière';
+        const teacher = e.enseignant_nom ?? 'Enseignant';
+        const s = e.soumission;
         const style = SUBJECT_STYLES[mat] ?? {
           iconBg: 'bg-stone-100',
           iconColor: 'text-[#0F3833]',
@@ -194,11 +157,9 @@ export default function MonSuiviPage() {
 
       const bySubject = new Map<string, { sumPct: number; count: number; secs: number }>();
       let totalSecs = 0;
-      for (const p of progs ?? []) {
+      for (const p of rawProgs) {
         totalSecs += p.temps_passe_secondes ?? 0;
-        const matNom =
-          (p.cours as unknown as { chapitres?: { matieres?: { nom?: string } } })?.chapitres
-            ?.matieres?.nom ?? 'Général';
+        const matNom = p.matiere_nom ?? 'Général';
         const cur = bySubject.get(matNom) ?? { sumPct: 0, count: 0, secs: 0 };
         cur.sumPct += p.pourcentage;
         cur.count += 1;
@@ -223,7 +184,7 @@ export default function MonSuiviPage() {
 
       setSubjectsProgress(progressList);
       setStatsData({
-        coursSuivis: (progs ?? []).length,
+        coursSuivis: rawProgs.length,
         heures: Math.max(1, Math.round(totalSecs / 3600)),
         corriges: mappedExos.filter((x) => x.status === 'corrected').length,
       });
@@ -246,37 +207,41 @@ export default function MonSuiviPage() {
 
     setSubmitting(true);
     try {
-      const supabase = createClient();
       let filePath: string | null = null;
 
       if (uploadFile) {
-        const safeName = uploadFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-        const path = `${profile.id}/${targetExerciceId}/${Date.now()}-${safeName}`;
-        const { error: upErr } = await supabase.storage
-          .from('devoirs-eleves')
-          .upload(path, uploadFile, { upsert: true });
+        const formData = new FormData();
+        formData.append('file', uploadFile);
+        formData.append('bucket', 'devoirs-eleves');
+        formData.append('prefix', `${profile.id}/${targetExerciceId}`);
 
-        if (upErr) {
-          showToast(`Échec de l'envoi du fichier : ${upErr.message}`, true);
+        const upRes = await fetch('/api/uploads', {
+          method: 'POST',
+          body: formData,
+          credentials: 'include',
+        });
+        const upJson = await upRes.json().catch(() => ({}));
+
+        if (!upRes.ok) {
+          showToast(`Échec de l'envoi du fichier : ${upJson.error ?? 'Erreur réseau'}`, true);
           return;
         }
-        filePath = `devoirs-eleves/${path}`;
+        filePath = upJson.url ?? upJson.path ?? null;
       }
 
-      const { error } = await supabase.from('soumissions_exercices').upsert(
-        {
-          exercice_id: targetExerciceId,
-          eleve_id: profile.id,
+      const res = await fetch(`/api/exercices/${targetExerciceId}/soumissions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
           fichier_rendu_url: filePath,
           commentaire_eleve: uploadComment.trim() || null,
-          statut: 'envoye',
-          soumis_at: new Date().toISOString(),
-        },
-        { onConflict: 'exercice_id,eleve_id' }
-      );
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
 
-      if (error) {
-        showToast(`Impossible d'enregistrer le rendu : ${error.message}`, true);
+      if (!res.ok) {
+        showToast(`Impossible d'enregistrer le rendu : ${json.error ?? 'Erreur serveur'}`, true);
         return;
       }
 

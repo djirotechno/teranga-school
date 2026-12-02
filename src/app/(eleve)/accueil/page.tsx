@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -15,14 +15,21 @@ import {
   Mic,
   MessageCircle,
   BarChart2,
-  ChevronDown,
   ChevronUp,
   Sparkles,
 } from 'lucide-react';
 import MatiereCard, { MatiereVariant } from '@/components/metier/MatiereCard';
 import Badge from '@/components/ui/Badge';
-import ProgressBar from '@/components/ui/ProgressBar';
 import Button from '@/components/ui/Button';
+import { useCurrentProfile } from '@/hooks/useCurrentProfile';
+import type { ProgressionResumeItem } from '@/types/pedagogie';
+
+function formatSecondsToMmSs(secs: number): string {
+  if (!secs || secs <= 0) return '18:24';
+  const m = Math.floor(secs / 60);
+  const s = secs % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
 
 interface MatiereItem {
   title: string;
@@ -34,7 +41,29 @@ interface MatiereItem {
 }
 
 export default function AccueilElevePage() {
+  const { profile } = useCurrentProfile();
   const [showAllMatieres, setShowAllMatieres] = useState(false);
+  const [resumeCourse, setResumeCourse] = useState<ProgressionResumeItem | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch('/api/progression', { credentials: 'include' });
+        if (!res.ok) return;
+        const json = await res.json();
+        const first: ProgressionResumeItem | undefined = json.progressions?.[0];
+        if (active && first) setResumeCourse(first);
+      } catch {
+        // fallback statique
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const firstName = profile?.full_name?.trim().split(/\s+/)[0] || 'Élève';
 
   // The 3 primary subjects for Terminale L
   const matieresPrincipales: MatiereItem[] = [
@@ -133,10 +162,10 @@ export default function AccueilElevePage() {
       {/* 1. Header Greeting */}
       <section className="flex flex-col gap-1">
         <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-stone-900 tracking-tight">
-          Bonjour Awa !
+          Bonjour {firstName} !
         </h1>
         <p className="text-xs sm:text-sm text-stone-600 font-normal">
-          Prête à apprendre et à progresser aujourd'hui ?
+          Prêt(e) à apprendre et à progresser aujourd&apos;hui ?
         </p>
       </section>
 
@@ -217,15 +246,19 @@ export default function AccueilElevePage() {
           {/* Thumbnail with Teacher & Blackboard */}
           <div className="relative group w-full md:w-[320px] lg:w-[360px] h-[190px] shrink-0 rounded-xl overflow-hidden shadow-sm bg-stone-900">
             <Image
-              src="/images/course-thumbnail.png"
-              alt="L'argumentation : méthodes et exemples"
+              src={resumeCourse?.thumbnail_url || '/images/course-thumbnail.png'}
+              alt={resumeCourse?.cours_titre || "L'argumentation : méthodes et exemples"}
               fill
               className="object-cover group-hover:scale-105 transition-transform duration-300"
               priority
             />
             {/* Play Button Overlay (Centered) */}
             <Link
-              href="/matieres/francais/argumentation/cours/1"
+              href={
+                resumeCourse
+                  ? `/matieres/${resumeCourse.matiere_slug}/${resumeCourse.chapitre_slug}/cours/${resumeCourse.cours_id}`
+                  : '/matieres/francais/argumentation/cours/1'
+              }
               className="absolute inset-0 flex items-center justify-center bg-black/10 group-hover:bg-black/20 transition-colors"
               aria-label="Lire la vidéo"
             >
@@ -236,7 +269,7 @@ export default function AccueilElevePage() {
 
             {/* Duration Badge (Bottom Right) */}
             <div className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/80 backdrop-blur-sm text-white text-[11px] font-semibold tracking-wide">
-              18:24
+              {formatSecondsToMmSs(resumeCourse?.duree_secondes ?? 0)}
             </div>
           </div>
 
@@ -245,31 +278,37 @@ export default function AccueilElevePage() {
             <div className="flex flex-col gap-2">
               <div>
                 <Badge variant="peach" size="md">
-                  Français
+                  {resumeCourse?.matiere_nom || 'Français'}
                 </Badge>
               </div>
 
               <h3 className="text-lg sm:text-xl font-bold text-stone-900 tracking-tight leading-snug">
-                L'argumentation : méthodes et exemples
+                {resumeCourse?.cours_titre || "L'argumentation : méthodes et exemples"}
               </h3>
             </div>
 
             {/* Progress Section */}
             <div className="flex flex-col gap-1.5 w-full max-w-xl">
               <span className="text-xs text-stone-500 font-medium">
-                68 % visionné
+                {resumeCourse ? resumeCourse.pourcentage : 68} % visionné
               </span>
               <div className="w-full bg-[#EAE3D6] h-2 rounded-full overflow-hidden">
                 <div
                   className="h-full bg-[#E75A24] rounded-full transition-all duration-300"
-                  style={{ width: '68%' }}
+                  style={{ width: `${resumeCourse ? resumeCourse.pourcentage : 68}%` }}
                 />
               </div>
             </div>
 
             {/* CTA Button */}
             <div>
-              <Link href="/matieres/francais/argumentation/cours/1">
+              <Link
+                href={
+                  resumeCourse
+                    ? `/matieres/${resumeCourse.matiere_slug}/${resumeCourse.chapitre_slug}/cours/${resumeCourse.cours_id}`
+                    : '/matieres/francais/argumentation/cours/1'
+                }
+              >
                 <Button
                   variant="primary"
                   size="md"

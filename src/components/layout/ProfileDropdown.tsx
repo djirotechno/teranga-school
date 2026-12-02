@@ -10,7 +10,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import Avatar from '../ui/Avatar';
-import { createClient } from '@/lib/supabase/client';
+import { signOut } from '@/lib/auth-client';
 
 interface ProfileDropdownProps {
   userName?: string;
@@ -35,10 +35,9 @@ export function ProfileDropdown({
   const handleSignOut = async () => {
     setIsSigningOut(true);
     try {
-      const supabase = createClient();
-      await supabase.auth.signOut();
+      await signOut();
     } catch {
-      // Redirection vers /connexion même si les variables Supabase ne sont pas configurées
+      // Redirection vers /connexion même en cas d'erreur réseau
     } finally {
       setIsOpen(false);
       setIsSigningOut(false);

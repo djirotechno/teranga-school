@@ -13,29 +13,22 @@ import {
   Loader2,
   AlertCircle,
 } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
 import { formatRelativeTime } from '@/lib/utils/formatters';
-import type { Enums } from '@/types/database';
+import type {
+  SignalementItem,
+  SignalementStatus,
+  SignalementTargetType,
+} from '@/types/communication';
 
-interface ReportRow {
-  id: string;
-  target_type: Enums<'signalement_target_type'>;
-  motif: string;
-  extrait: string | null;
-  statut: Enums<'signalement_status'>;
-  reporterName: string;
-  created_at: string;
-}
-
-const TARGET_LABELS: Record<Enums<'signalement_target_type'>, string> = {
+const TARGET_LABELS: Record<SignalementTargetType, string> = {
   forum_discussion: 'Forum (Discussion)',
   forum_reponse: 'Forum (Réponse)',
   bibliotheque: 'Bibliothèque',
   commentaire: 'Commentaire de cours',
 };
 
-const STATUS_LABELS: Record<Enums<'signalement_status'>, string> = {
+const STATUS_LABELS: Record<SignalementStatus, string> = {
   en_attente: 'En attente',
   traite: 'Traité',
   rejete: 'Rejeté',
@@ -43,9 +36,9 @@ const STATUS_LABELS: Record<Enums<'signalement_status'>, string> = {
 
 export default function AdminModerationPage() {
   const { profile } = useCurrentProfile();
-  const [reports, setReports] = useState<ReportRow[]>([]);
+  const [reports, setReports] = useState<SignalementItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [selectedReport, setSelectedReport] = useState<ReportRow | null>(null);
+  const [selectedReport, setSelectedReport] = useState<SignalementItem | null>(null);
   const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
@@ -58,38 +51,15 @@ export default function AdminModerationPage() {
   const loadReports = useCallback(async () => {
     setIsLoading(true);
     try {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from('signalements')
-        .select(
-          `
-          id,
-          target_type,
-          motif,
-          extrait,
-          statut,
-          created_at,
-          reporter:profiles!signalements_reporter_id_fkey ( full_name )
-        `
-        )
-        .order('created_at', { ascending: false });
+      const res = await fetch('/api/admin/moderation', { credentials: 'include' });
+      const json = await res.json().catch(() => ({}));
 
-      if (error) {
-        showToast(error.message, true);
+      if (!res.ok) {
+        showToast(json.error ?? 'Erreur chargement signalements.', true);
         return;
       }
 
-      const mapped: ReportRow[] = (data ?? []).map((r) => ({
-        id: r.id,
-        target_type: r.target_type,
-        motif: r.motif,
-        extrait: r.extrait,
-        statut: r.statut,
-        reporterName:
-          (r.reporter as unknown as { full_name: string } | null)?.full_name ?? 'Système',
-        created_at: r.created_at,
-      }));
-      setReports(mapped);
+      setReports((json.signalements as SignalementItem[]) ?? []);
     } finally {
       setIsLoading(false);
     }
@@ -107,19 +77,19 @@ export default function AdminModerationPage() {
     if (!profile) return;
     setSaving(true);
     try {
-      const supabase = createClient();
-      const { error } = await supabase
-        .from('signalements')
-        .update({
+      const res = await fetch(`/api/admin/moderation/${reportId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
           statut: newStatut,
-          treated_by: profile.id,
-          treated_at: new Date().toISOString(),
           notes_moderation: notes,
-        })
-        .eq('id', reportId);
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
 
-      if (error) {
-        showToast(`Erreur : ${error.message}`, true);
+      if (!res.ok) {
+        showToast(`Erreur : ${json.error ?? 'Action impossible'}`, true);
         return;
       }
 

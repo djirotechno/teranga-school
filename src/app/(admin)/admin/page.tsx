@@ -1,4 +1,6 @@
-import React from 'react';
+'use client';
+
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   User,
@@ -8,17 +10,47 @@ import {
 } from 'lucide-react';
 
 export default function AdminDashboardPage() {
+  const [kpis, setKpis] = useState({
+    elevesCount: 0,
+    enseignantsCount: 0,
+    abonnementsActifsCount: 0,
+    signalementsEnAttenteCount: 0,
+  });
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch('/api/admin/dashboard', { credentials: 'include' });
+        if (res.ok && active) {
+          const data = await res.json();
+          setKpis({
+            elevesCount: data.elevesCount ?? 0,
+            enseignantsCount: data.enseignantsCount ?? 0,
+            abonnementsActifsCount: data.abonnementsActifsCount ?? 0,
+            signalementsEnAttenteCount: data.signalementsEnAttenteCount ?? 0,
+          });
+        }
+      } catch {
+        // fallback 0
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const stats = [
     {
-      value: '128',
+      value: String(kpis.elevesCount),
       label: 'Élèves inscrits',
     },
     {
-      value: '3',
+      value: String(kpis.enseignantsCount),
       label: 'Enseignants',
     },
     {
-      value: '106',
+      value: String(kpis.abonnementsActifsCount),
       label: 'Accès actifs',
     },
   ];
@@ -38,7 +70,7 @@ export default function AdminDashboardPage() {
     },
     {
       title: 'Modération',
-      subtitle: '2 signalements à examiner',
+      subtitle: `${kpis.signalementsEnAttenteCount} signalement${kpis.signalementsEnAttenteCount > 1 ? 's' : ''} à examiner`,
       href: '/admin/moderation',
       icon: ShieldCheck,
     },
@@ -46,7 +78,6 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
-      {/* Page Header */}
       <div>
         <h1 className="text-3xl sm:text-4xl font-extrabold text-[#111827] tracking-tight">
           Administration
@@ -56,7 +87,6 @@ export default function AdminDashboardPage() {
         </p>
       </div>
 
-      {/* KPI Stats Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 sm:gap-6">
         {stats.map((stat, idx) => (
           <div
@@ -73,7 +103,6 @@ export default function AdminDashboardPage() {
         ))}
       </div>
 
-      {/* Management Actions Section */}
       <div className="pt-2">
         <h2 className="text-xl sm:text-2xl font-bold text-[#111827] tracking-tight mb-4">
           Actions de gestion
@@ -89,12 +118,10 @@ export default function AdminDashboardPage() {
                 className="group flex items-center justify-between p-4 sm:p-5 bg-white rounded-2xl border border-stone-200/70 shadow-xs hover:border-stone-300 hover:shadow-sm hover:bg-[#FAF8F5]/60 transition-all duration-150 cursor-pointer"
               >
                 <div className="flex items-center gap-4">
-                  {/* Action Icon Badge */}
                   <div className="w-12 h-12 rounded-2xl bg-[#E8F1EE] text-[#0F3833] flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
                     <Icon className="w-6 h-6" strokeWidth={1.8} />
                   </div>
 
-                  {/* Texts */}
                   <div className="flex flex-col">
                     <span className="font-bold text-[#111827] text-base group-hover:text-[#0F3833] transition-colors">
                       {action.title}
@@ -105,7 +132,6 @@ export default function AdminDashboardPage() {
                   </div>
                 </div>
 
-                {/* Right Arrow */}
                 <div className="text-stone-400 group-hover:text-stone-600 transition-colors pl-2">
                   <ChevronRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
                 </div>

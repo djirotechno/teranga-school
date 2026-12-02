@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { createClient } from '@/lib/supabase/client';
+import { useSession } from '@/lib/auth-client';
 import type { Profile, UserPreferences } from '@/types/user';
 
 const DEFAULT_PREFERENCES: UserPreferences = {
@@ -31,35 +31,29 @@ export function formatRoleLabel(profile?: Profile | null): string {
 }
 
 export function useCurrentProfile() {
+  const { data: sessionData, isPending: isSessionPending } = useSession();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const loadProfile = useCallback(async () => {
     try {
-      const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (!user) {
+      const res = await fetch('/api/me', { cache: 'no-store' });
+      if (!res.ok) {
         setProfile(null);
         return;
       }
 
-      const { data } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', user.id)
-        .single();
-
-      if (data) {
+      const payload = (await res.json()) as { profile?: Profile };
+      if (payload.profile) {
         const rawPrefs =
-          data.preferences && typeof data.preferences === 'object' && !Array.isArray(data.preferences)
-            ? (data.preferences as Partial<UserPreferences>)
+          payload.profile.preferences &&
+          typeof payload.profile.preferences === 'object' &&
+          !Array.isArray(payload.profile.preferences)
+            ? (payload.profile.preferences as Partial<UserPreferences>)
             : {};
 
         setProfile({
-          ...data,
+          ...payload.profile,
           preferences: {
             ...DEFAULT_PREFERENCES,
             ...rawPrefs,
@@ -74,35 +68,18 @@ export function useCurrentProfile() {
   }, []);
 
   useEffect(() => {
-    loadProfile();
-
-    let subscription: { unsubscribe: () => void } | null = null;
-    try {
-      const supabase = createClient();
-      const { data } = supabase.auth.onAuthStateChange((event) => {
-        if (event === 'SIGNED_OUT') {
-          setProfile(null);
-        } else if (
-          event === 'SIGNED_IN' ||
-          event === 'USER_UPDATED' ||
-          event === 'TOKEN_REFRESHED'
-        ) {
-          loadProfile();
-        }
-      });
-      subscription = data.subscription;
-    } catch {
-      // ignore
+    if (isSessionPending) return;
+    if (!sessionData?.user) {
+      setProfile(null);
+      setIsLoading(false);
+      return;
     }
-
-    return () => {
-      subscription?.unsubscribe();
-    };
-  }, [loadProfile]);
+    loadProfile();
+  }, [sessionData?.user, isSessionPending, loadProfile]);
 
   return {
     profile,
-    isLoading,
+    isLoading: isSessionPending || isLoading,
     initials: getInitials(profile?.full_name),
     roleLabel: formatRoleLabel(profile),
     refreshProfile: loadProfile,

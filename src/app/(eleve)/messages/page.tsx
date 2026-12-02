@@ -3,18 +3,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, MessageSquare, Search, Plus, Loader2 } from 'lucide-react';
-import type { Conversation, ChatMessage } from '@/lib/constants/messages';
+import type { Conversation, ChatMessage, TeacherOption } from '@/types/communication';
 import ChatConversationView from '@/components/metier/ChatConversationView';
-import { createClient } from '@/lib/supabase/client';
 import { useCurrentProfile, getInitials } from '@/hooks/useCurrentProfile';
 import { formatTimeShort, formatAudioSeconds } from '@/lib/utils/formatters';
-
-interface TeacherOption {
-  id: string;
-  full_name: string;
-  matiere_id?: string | null;
-  matiere_nom?: string;
-}
 
 export default function MessagesPage() {
   const { profile } = useCurrentProfile();
@@ -29,57 +21,18 @@ export default function MessagesPage() {
     if (!profile) return;
     setIsLoading(true);
     try {
-      const supabase = createClient();
-      const [{ data: convData }, { data: profData }] = await Promise.all([
-        supabase
-          .from('conversations')
-          .select(
-            `
-            id,
-            eleve_id,
-            enseignant_id,
-            last_message_at,
-            matieres ( nom ),
-            enseignant:profiles!conversations_enseignant_id_fkey ( id, full_name ),
-            messages (
-              id,
-              sender_id,
-              contenu,
-              audio_url,
-              audio_duration,
-              attachment_name,
-              attachment_size_bytes,
-              is_read,
-              created_at
-            )
-          `
-          )
-          .eq('eleve_id', profile.id)
-          .order('last_message_at', { ascending: false }),
-        supabase
-          .from('profiles')
-          .select('id, full_name, enseignant_matieres ( matiere_id, matieres ( nom ) )')
-          .eq('role', 'enseignant'),
-      ]);
+      const res = await fetch('/api/messages', { credentials: 'include' });
+      if (!res.ok) return;
+      const json = await res.json();
 
-      const mappedTeachers: TeacherOption[] = (profData ?? []).map((p) => {
-        const em = (p.enseignant_matieres as unknown as Array<{
-          matiere_id: string;
-          matieres: { nom: string } | null;
-        }>)?.[0];
-        return {
-          id: p.id,
-          full_name: p.full_name,
-          matiere_id: em?.matiere_id ?? null,
-          matiere_nom: em?.matieres?.nom ?? 'Enseignant',
-        };
-      });
-      setTeachers(mappedTeachers);
+      setTeachers((json.teachers as TeacherOption[]) ?? []);
 
-      const mapped: Conversation[] = (convData ?? []).map((c) => {
-        const teacher = c.enseignant as unknown as { id: string; full_name: string } | null;
-        const mat = c.matieres as unknown as { nom: string } | null;
-        const rawMsgs = (c.messages as unknown as Array<{
+      const convData: Array<{
+        id: string;
+        last_message_at: string;
+        matiere_nom: string | null;
+        enseignant: { id: string; full_name: string } | null;
+        messages: Array<{
           id: string;
           sender_id: string;
           contenu: string | null;
@@ -89,9 +42,11 @@ export default function MessagesPage() {
           attachment_size_bytes: number | null;
           is_read: boolean;
           created_at: string;
-        }>) ?? [];
+        }>;
+      }> = json.conversations ?? [];
 
-        const sorted = [...rawMsgs].sort(
+      const mapped: Conversation[] = convData.map((c) => {
+        const sorted = [...(c.messages ?? [])].sort(
           (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
         );
 
@@ -102,12 +57,12 @@ export default function MessagesPage() {
           audioDuration: formatAudioSeconds(m.audio_duration),
           attachment: m.attachment_name
             ? {
-                title: m.attachment_name,
-                format: m.attachment_name.split('.').pop()?.toUpperCase() || 'PDF',
-                size: m.attachment_size_bytes
-                  ? `${Math.round(m.attachment_size_bytes / 1024)} Ko`
-                  : 'PDF',
-              }
+              title: m.attachment_name,
+              format: m.attachment_name.split('.').pop()?.toUpperCase() || 'PDF',
+              size: m.attachment_size_bytes
+                ? `${Math.round(m.attachment_size_bytes / 1024)} Ko`
+                : 'PDF',
+            }
             : undefined,
           time: formatTimeShort(m.created_at),
         }));
@@ -117,10 +72,10 @@ export default function MessagesPage() {
 
         return {
           id: c.id,
-          teacher: teacher?.full_name ?? 'Enseignant',
-          initials: getInitials(teacher?.full_name),
-          role: mat?.nom ? `Enseignant de ${mat.nom}` : 'Enseignant',
-          subject: mat?.nom ?? 'Accompagnement',
+          teacher: c.enseignant?.full_name ?? 'Enseignant',
+          initials: getInitials(c.enseignant?.full_name),
+          role: c.matiere_nom ? `Enseignant de ${c.matiere_nom}` : 'Enseignant',
+          subject: c.matiere_nom ?? 'Accompagnement',
           lastMessage:
             last?.contenu ||
             (last?.audio_url ? 'Note vocale' : last?.attachment_name ? `📎 ${last.attachment_name}` : 'Démarrez la discussion'),
@@ -140,23 +95,16 @@ export default function MessagesPage() {
     loadConversations();
   }, [loadConversations]);
 
-  // Realtime subscription for incoming messages
+  // SSE Temps réel pour les nouveaux messages
   useEffect(() => {
     if (!profile) return;
-    const supabase = createClient();
-    const channel = supabase
-      .channel('eleve-messages-realtime')
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'messages' },
-        () => {
-          loadConversations();
-        }
-      )
-      .subscribe();
+    const eventSource = new EventSource('/api/messages/stream', { withCredentials: true });
+    eventSource.addEventListener('new_message', () => {
+      loadConversations();
+    });
 
     return () => {
-      supabase.removeChannel(channel);
+      eventSource.close();
     };
   }, [profile, loadConversations]);
 
@@ -167,25 +115,24 @@ export default function MessagesPage() {
     setConversations((prev) =>
       prev.map((c) => (c.id === id ? { ...c, unread: false } : c))
     );
-    const supabase = createClient();
-    await supabase.rpc('mark_conversation_as_read', { p_conversation_id: id });
+    await fetch(`/api/messages/${id}`, {
+      method: 'PATCH',
+      credentials: 'include',
+    });
   };
 
   const handleStartConversation = async (teacher: TeacherOption) => {
     if (!profile) return;
-    const supabase = createClient();
-    const { data } = await supabase
-      .from('conversations')
-      .upsert(
-        {
-          eleve_id: profile.id,
-          enseignant_id: teacher.id,
-          matiere_id: teacher.matiere_id ?? null,
-        },
-        { onConflict: 'eleve_id,enseignant_id' }
-      )
-      .select('id')
-      .single();
+    const res = await fetch('/api/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({
+        enseignant_id: teacher.id,
+        matiere_id: teacher.matiere_id ?? null,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
 
     setShowNewPicker(false);
     await loadConversations();
@@ -194,16 +141,16 @@ export default function MessagesPage() {
 
   const handleSendMessage = async (conversationId: string, newMsg: Partial<ChatMessage>) => {
     if (!profile) return;
-    const supabase = createClient();
     const contenu = newMsg.text?.trim() || (newMsg.audioDuration ? 'Note vocale' : null);
 
-    const { error } = await supabase.from('messages').insert({
-      conversation_id: conversationId,
-      sender_id: profile.id,
-      contenu,
+    const res = await fetch(`/api/messages/${conversationId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ contenu }),
     });
 
-    if (!error) {
+    if (res.ok) {
       await loadConversations();
     }
   };

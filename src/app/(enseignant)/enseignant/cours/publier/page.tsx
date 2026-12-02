@@ -11,22 +11,8 @@ import {
   Loader2,
   AlertCircle,
 } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
-
-interface MatiereOption {
-  id: string;
-  nom: string;
-  slug: string;
-}
-
-interface ChapitreOption {
-  id: string;
-  matiere_id: string;
-  numero: string;
-  titre: string;
-  slug: string;
-}
+import type { ChapitreOption, MatiereOption } from '@/types/pedagogie';
 
 export default function PublierCoursPage() {
   const { profile } = useCurrentProfile();
@@ -55,34 +41,15 @@ export default function PublierCoursPage() {
     (async () => {
       setLoadingOptions(true);
       try {
-        const supabase = createClient();
+        const res = await fetch('/api/cours', { credentials: 'include' });
+        if (!res.ok) return;
+        const json = await res.json();
 
-        let matList: MatiereOption[] = [];
-        if (profile.role === 'admin') {
-          const { data } = await supabase
-            .from('matieres')
-            .select('id, nom, slug')
-            .order('ordre', { ascending: true });
-          matList = data ?? [];
-        } else {
-          const { data } = await supabase
-            .from('enseignant_matieres')
-            .select('matieres ( id, nom, slug )')
-            .eq('enseignant_id', profile.id);
-
-          matList = (data ?? [])
-            .map((row) => (row as unknown as { matieres: MatiereOption | null }).matieres)
-            .filter((m): m is MatiereOption => Boolean(m));
-        }
-
-        const { data: chapData } = await supabase
-          .from('chapitres')
-          .select('id, matiere_id, numero, titre, slug')
-          .order('ordre', { ascending: true });
+        const matList: MatiereOption[] = json.matieres ?? [];
+        const allChaps: ChapitreOption[] = json.chapitres ?? [];
 
         if (!active) return;
         setMatieres(matList);
-        const allChaps = chapData ?? [];
         setChapitres(allChaps);
 
         if (matList.length > 0) {
@@ -121,41 +88,51 @@ export default function PublierCoursPage() {
 
     setIsSubmitting(true);
     try {
-      const supabase = createClient();
       let mediaUrl: string | null = null;
 
       if (selectedFile) {
         const matSlug = matieres.find((m) => m.id === matiereId)?.slug ?? 'general';
         const chapSlug = chapitres.find((c) => c.id === chapitreId)?.slug ?? 'chapitre';
         const bucket = typeContenu === 'video' ? 'cours-videos' : 'bibliotheque-pdf';
-        const safeName = selectedFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-        const path = `${matSlug}/${chapSlug}/${Date.now()}-${safeName}`;
 
-        const { error: uploadError } = await supabase.storage
-          .from(bucket)
-          .upload(path, selectedFile, { upsert: false });
+        const formData = new FormData();
+        formData.append('file', selectedFile);
+        formData.append('bucket', bucket);
+        formData.append('prefix', `${matSlug}/${chapSlug}`);
 
-        if (uploadError) {
-          setErrorMsg(`Échec de l'envoi du fichier : ${uploadError.message}`);
+        const upRes = await fetch('/api/uploads', {
+          method: 'POST',
+          body: formData,
+          credentials: 'include',
+        });
+        const upJson = await upRes.json().catch(() => ({}));
+
+        if (!upRes.ok) {
+          setErrorMsg(`Échec de l'envoi du fichier : ${upJson.error ?? 'Erreur réseau'}`);
           return;
         }
-        mediaUrl = `${bucket}/${path}`;
+        mediaUrl = upJson.url ?? upJson.path ?? null;
       }
 
-      const { error: insertError } = await supabase.from('cours').insert({
-        chapitre_id: chapitreId,
-        enseignant_id: profile.id,
-        titre: titre.trim(),
-        description: description.trim(),
-        type: typeContenu,
-        media_url: mediaUrl,
-        thumbnail_url: '/images/course-thumbnail.png',
-        duree_secondes: typeContenu === 'video' ? Math.max(0, Number(dureeMinutes) * 60) : 0,
-        statut: 'publie',
+      const res = await fetch('/api/cours', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          chapitre_id: chapitreId,
+          titre: titre.trim(),
+          description: description.trim(),
+          type: typeContenu,
+          media_url: mediaUrl,
+          thumbnail_url: '/images/course-thumbnail.png',
+          duree_secondes: typeContenu === 'video' ? Math.max(0, Number(dureeMinutes) * 60) : 0,
+          statut: 'publie',
+        }),
       });
+      const json = await res.json().catch(() => ({}));
 
-      if (insertError) {
-        setErrorMsg(`Erreur lors de la publication : ${insertError.message}`);
+      if (!res.ok) {
+        setErrorMsg(`Erreur lors de la publication : ${json.error ?? 'Erreur serveur'}`);
         return;
       }
 
@@ -193,7 +170,7 @@ export default function PublierCoursPage() {
           </div>
           <h2 className="text-2xl font-bold text-stone-900">Cours publié avec succès !</h2>
           <p className="text-stone-600 max-w-md mx-auto text-sm sm:text-base">
-            Votre cours « {titre} » a été enregistré dans la base Supabase et est accessible à vos élèves.
+            Votre cours « {titre} » a été enregistré et est désormais accessible à vos élèves.
           </p>
           <div className="pt-4 flex justify-center gap-4">
             <Link
@@ -235,11 +212,10 @@ export default function PublierCoursPage() {
               <button
                 type="button"
                 onClick={() => setTypeContenu('video')}
-                className={`flex items-center justify-center gap-3 p-4 rounded-2xl border-2 transition-all cursor-pointer ${
-                  typeContenu === 'video'
-                    ? 'border-[#E75A24] bg-[#FFF5F0] text-[#E75A24] font-bold'
-                    : 'border-stone-200 text-stone-600 hover:border-stone-300'
-                }`}
+                className={`flex items-center justify-center gap-3 p-4 rounded-2xl border-2 transition-all cursor-pointer ${typeContenu === 'video'
+                  ? 'border-[#E75A24] bg-[#FFF5F0] text-[#E75A24] font-bold'
+                  : 'border-stone-200 text-stone-600 hover:border-stone-300'
+                  }`}
               >
                 <Video className="w-5 h-5" />
                 <span>Vidéo de cours</span>
@@ -248,11 +224,10 @@ export default function PublierCoursPage() {
               <button
                 type="button"
                 onClick={() => setTypeContenu('document')}
-                className={`flex items-center justify-center gap-3 p-4 rounded-2xl border-2 transition-all cursor-pointer ${
-                  typeContenu === 'document'
-                    ? 'border-[#E75A24] bg-[#FFF5F0] text-[#E75A24] font-bold'
-                    : 'border-stone-200 text-stone-600 hover:border-stone-300'
-                }`}
+                className={`flex items-center justify-center gap-3 p-4 rounded-2xl border-2 transition-all cursor-pointer ${typeContenu === 'document'
+                  ? 'border-[#E75A24] bg-[#FFF5F0] text-[#E75A24] font-bold'
+                  : 'border-stone-200 text-stone-600 hover:border-stone-300'
+                  }`}
               >
                 <FileText className="w-5 h-5" />
                 <span>Document / Fiche PDF</span>
