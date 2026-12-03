@@ -1,166 +1,264 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import {
   ArrowLeft,
-  ChevronRight,
   CheckCircle2,
-  Share2,
   FileText,
   Download,
-  MessageSquare,
-  Mic,
-  Sparkles,
   BookOpen,
   X,
-  ChevronLeft,
-  ZoomIn,
-  ZoomOut,
+  ExternalLink,
+  Loader2,
   BookMarked,
 } from 'lucide-react';
-import { MATIERES_DATA, getChapter, ChapterData, LessonItem } from '@/lib/constants/matieres';
 import VideoPlayer from '@/components/media/VideoPlayer';
 import ChapitreItem from '@/components/metier/ChapitreItem';
 import CourseComments from '@/components/metier/CourseComments';
+import type {
+  ChapitreCoursApiItem,
+  ChapitreDetailApiResponse,
+  ChapitreExerciceApiItem,
+  ChapitreRessourceApiItem,
+} from '@/types/pedagogie';
+
+function formatDuration(seconds: number): string {
+  if (!seconds || seconds <= 0) return '15:00';
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+function formatFileSize(bytes: number): string {
+  if (!bytes || bytes <= 0) return 'PDF';
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} Mo`;
+  }
+  return `${Math.max(1, Math.round(bytes / 1024))} Ko`;
+}
+
+function difficultyLabel(d: ChapitreExerciceApiItem['difficulte']): string {
+  if (d === 'facile') return 'Facile';
+  if (d === 'difficile') return 'Difficile';
+  return 'Moyen';
+}
+
+function isLivePdfUrl(url?: string | null): boolean {
+  if (!url) return false;
+  return url.startsWith('/api/uploads/') || url.startsWith('http://') || url.startsWith('https://');
+}
 
 export default function CoursVideoPage() {
   const params = useParams();
-  const router = useRouter();
+  const matiereSlug = decodeURIComponent((params?.matiere as string) || '').toLowerCase();
+  const chapitreSlug = decodeURIComponent((params?.chapitre as string) || '').toLowerCase();
+  const videoId = decodeURIComponent((params?.videoId as string) || '').trim();
 
-  const rawMatiere = (params?.matiere as string) || 'francais';
-  const rawChapitre = (params?.chapitre as string) || 'argumentation';
-  const rawVideoId = (params?.videoId as string) || '1';
-
-  const matiereSlug = rawMatiere.toLowerCase();
-  const chapitreSlug = rawChapitre.toLowerCase();
-  const videoId = rawVideoId.toLowerCase();
+  const [data, setData] = useState<ChapitreDetailApiResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
 
   const [activeTab, setActiveTab] = useState<'cours' | 'exercices' | 'ressources' | 'discussions'>('cours');
+  const [discussionsCount, setDiscussionsCount] = useState(0);
   const [downloadNotification, setDownloadNotification] = useState<string | null>(null);
   const [readingPdf, setReadingPdf] = useState<{
+    id?: string;
     title: string;
-    subtitle?: string;
+    description?: string;
+    url?: string | null;
     matiere: string;
   } | null>(null);
-  const [zoomLevel, setZoomLevel] = useState<number>(100);
-  const [currentPage, setCurrentPage] = useState<number>(1);
 
-  // Retrieve chapter or dynamic fallback
-  const foundChapter = getChapter(matiereSlug, chapitreSlug);
-  const subjectMeta = MATIERES_DATA[matiereSlug];
+  const lastSavedRef = useRef<{ coursId: string; percent: number; ts: number }>({
+    coursId: '',
+    percent: -1,
+    ts: 0,
+  });
 
-  const chapter: ChapterData = foundChapter || {
-    id: chapitreSlug,
-    number: 'Chapitre 01',
-    title: chapitreSlug.charAt(0).toUpperCase() + chapitreSlug.slice(1).replace(/-/g, ' '),
-    objective: 'construire un raisonnement convaincant.',
-    subjectId: matiereSlug,
-    subjectName: subjectMeta?.name || 'Matière',
-    subjectColor: subjectMeta?.color || {
-      bg: 'bg-[#FBECE2]',
-      text: 'text-[#C85A2B]',
-      border: 'border-[#F4DACB]',
-      pillBg: 'bg-[#FBECE2]',
-      pillText: 'text-[#C85A2B]',
+  useEffect(() => {
+    if (!matiereSlug || !chapitreSlug) {
+      setNotFound(true);
+      setLoading(false);
+      return;
+    }
+
+    let active = true;
+    setLoading(true);
+    setNotFound(false);
+
+    (async () => {
+      try {
+        const res = await fetch(
+          `/api/matieres/${encodeURIComponent(matiereSlug)}/chapitres/${encodeURIComponent(chapitreSlug)}`,
+          { credentials: 'include' }
+        );
+        if (!active) return;
+        if (!res.ok) {
+          setNotFound(true);
+          return;
+        }
+        const json: ChapitreDetailApiResponse = await res.json();
+        if (active) {
+          setData(json);
+          setDiscussionsCount(json.discussionsCount);
+        }
+      } catch {
+        if (active) setNotFound(true);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [matiereSlug, chapitreSlug]);
+
+  const activeLesson: ChapitreCoursApiItem | null = useMemo(() => {
+    if (!data || data.cours.length === 0) return null;
+    const exactMatch = data.cours.find((c) => c.id === videoId);
+    if (exactMatch) return exactMatch;
+    const byOrder = data.cours.find((c) => String(c.ordre) === videoId && c.type === 'video');
+    if (byOrder) return byOrder;
+    return data.cours.find((c) => c.type === 'video') ?? data.cours[0];
+  }, [data, videoId]);
+
+  const syncProgression = useCallback(
+    (percent: number, positionSeconds = 0, force = false) => {
+      if (!activeLesson) return;
+      const now = Date.now();
+      const prev = lastSavedRef.current;
+      const sameCourse = prev.coursId === activeLesson.id;
+
+      if (
+        !force &&
+        sameCourse &&
+        Math.abs(percent - prev.percent) < 5 &&
+        now - prev.ts < 8000
+      ) {
+        return;
+      }
+
+      lastSavedRef.current = { coursId: activeLesson.id, percent, ts: now };
+
+      fetch('/api/progression', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          cours_id: activeLesson.id,
+          pourcentage: Math.max(0, Math.min(100, Math.round(percent))),
+          derniere_position_secondes: Math.max(0, Math.round(positionSeconds)),
+          temps_passe_secondes: Math.max(0, Math.round(positionSeconds)),
+        }),
+      }).catch(() => {});
     },
-    featuredLesson: {
-      videoId: '1',
-      title: `${chapitreSlug.charAt(0).toUpperCase() + chapitreSlug.slice(1).replace(/-/g, ' ')} : méthodes et exemples`,
-      duration: '18:24',
-      progressPercent: 68,
-      thumbnailUrl: '/images/course-thumbnail.png',
-      desc: 'Méthodes et exemples structurés pour le Baccalauréat.',
-    },
-    lessons: [
-      {
-        id: '1',
-        order: 1,
-        title: `${chapitreSlug.charAt(0).toUpperCase() + chapitreSlug.slice(1).replace(/-/g, ' ')} : méthodes et exemples`,
-        type: 'video',
-        duration: '18:24',
-        progressPercent: 68,
-        isCompleted: false,
-      },
-      {
-        id: '2',
-        order: 2,
-        title: "Les types d'arguments et procédés",
-        type: 'video',
-        duration: '12 min',
-        progressPercent: 0,
-        isCompleted: false,
-      },
-      {
-        id: '3',
-        order: 3,
-        title: 'Fiche de synthèse',
-        type: 'pdf',
-        fileSize: '1,2 Mo',
-        isCompleted: false,
-      },
-      {
-        id: '4',
-        order: 4,
-        title: "S'entraîner à argumenter",
-        type: 'exercise',
-        questionsCount: 8,
-        isCompleted: false,
-      },
-    ],
-    exercises: [
-      {
-        id: 'ex-1',
-        title: 'Quiz de validation des connaissances',
-        type: 'qcm',
-        questionsCount: 10,
-        estimatedTime: '15 min',
-        difficulty: 'Facile',
-        isCompleted: false,
-      },
-    ],
-    resources: [
-      {
-        id: 'res-1',
-        title: 'Fiche de synthèse complète en PDF',
-        type: 'fiche',
-        fileSize: '1,2 Mo',
-        pages: 4,
-        desc: 'Fiche mémo téléchargeable récapitulant l’essentiel du cours.',
-      },
-    ],
-    discussions: [],
-  };
+    [activeLesson]
+  );
 
-  // Find active lesson or default to first video
-  const activeLesson: LessonItem =
-    chapter.lessons.find((l) => l.id === videoId && l.type === 'video') ||
-    chapter.lessons.find((l) => l.type === 'video') ||
-    chapter.lessons[0];
-
-  const handleDownload = (resTitle: string) => {
-    setDownloadNotification(`Téléchargement de « ${resTitle} » démarré.`);
+  const showToast = (msg: string) => {
+    setDownloadNotification(msg);
     setTimeout(() => {
-      setDownloadNotification(null);
+      setDownloadNotification((prev) => (prev === msg ? null : prev));
     }, 3500);
   };
 
-  const handleRead = (title: string, subtitle?: string) => {
-    setReadingPdf({
-      title,
-      subtitle,
-      matiere: chapter.subjectName,
-    });
-    setCurrentPage(1);
-    setZoomLevel(100);
+  const handleDownloadResource = async (resItem: {
+    id?: string;
+    title: string;
+    url?: string | null;
+    isBiblioDoc?: boolean;
+  }) => {
+    let targetUrl = resItem.url || null;
+    if (resItem.isBiblioDoc && resItem.id) {
+      try {
+        const resp = await fetch(`/api/bibliotheque/${resItem.id}/download`, {
+          method: 'POST',
+          credentials: 'include',
+        });
+        if (resp.ok) {
+          const j = await resp.json();
+          if (j.fichier_url) targetUrl = j.fichier_url;
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    if (isLivePdfUrl(targetUrl) && targetUrl) {
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+    }
+    showToast(`Téléchargement de « ${resItem.title} » démarré.`);
   };
 
+  const handleReadPdf = (item: {
+    id?: string;
+    title: string;
+    description?: string;
+    url?: string | null;
+  }) => {
+    if (!data) return;
+    setReadingPdf({
+      ...item,
+      matiere: data.matiere.nom,
+    });
+  };
+
+  if (loading) {
+    return (
+      <div className="flex flex-col gap-6 max-w-5xl mx-auto pb-14">
+        <Link
+          href={`/matieres/${matiereSlug}/${chapitreSlug}`}
+          className="inline-flex items-center gap-2 self-start px-3 py-1.5 rounded-xl bg-white border border-stone-200/80 text-xs sm:text-sm font-semibold text-stone-600 hover:text-stone-900"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Retour au chapitre</span>
+        </Link>
+        <div className="bg-white rounded-3xl p-10 border border-stone-200/80 shadow-xs flex items-center justify-center gap-3 text-stone-500 text-sm">
+          <Loader2 className="w-5 h-5 animate-spin text-[#E75A24]" />
+          <span>Chargement du cours...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (notFound || !data || !activeLesson) {
+    return (
+      <div className="flex flex-col gap-6 max-w-5xl mx-auto pb-14">
+        <Link
+          href={`/matieres/${matiereSlug}/${chapitreSlug}`}
+          className="inline-flex items-center gap-2 self-start px-3 py-1.5 rounded-xl bg-white border border-stone-200/80 text-xs sm:text-sm font-semibold text-stone-600 hover:text-stone-900"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Retour au chapitre</span>
+        </Link>
+        <div className="bg-white rounded-3xl p-10 text-center border border-stone-200/80 shadow-xs flex flex-col items-center gap-4 max-w-xl mx-auto w-full">
+          <h1 className="text-xl sm:text-2xl font-extrabold text-stone-900">
+            Cours introuvable
+          </h1>
+          <p className="text-xs sm:text-sm text-stone-600">
+            Cette leçon n’est pas encore publiée ou n’existe plus.
+          </p>
+          <Link
+            href={`/matieres/${matiereSlug || ''}`}
+            className="py-2.5 px-5 rounded-xl font-bold text-xs sm:text-sm bg-[#E75A24] hover:bg-[#D04D1B] text-white shadow-xs transition-all"
+          >
+            Retour à la matière
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const { matiere, chapitre, cours: coursList, exercices, ressources } = data;
+
   return (
-    <div className="flex flex-col gap-6 max-w-5xl mx-auto pb-14 select-none">
+    <div className="flex flex-col gap-6 max-w-5xl mx-auto pb-14 select-none sm:select-auto">
       {/* Toast Notification */}
       {downloadNotification && (
-        <div className="fixed bottom-6 right-6 z-50 bg-stone-900 text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 border border-stone-700 animate-in fade-in slide-in-from-bottom-2 duration-200">
+        <div className="fixed bottom-6 right-6 z-50 bg-[#0F3833] text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 border border-white/10 animate-in fade-in slide-in-from-bottom-2 duration-200">
           <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
           <p className="text-xs sm:text-sm font-medium">{downloadNotification}</p>
         </div>
@@ -169,7 +267,7 @@ export default function CoursVideoPage() {
       {/* Navigation header with back link */}
       <div className="flex items-center justify-between gap-3">
         <Link
-          href={`/matieres/${matiereSlug}/${chapitreSlug}`}
+          href={`/matieres/${matiere.slug}/${chapitre.slug}`}
           className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-stone-200/80 text-xs sm:text-sm font-semibold text-stone-600 hover:text-stone-900 hover:bg-stone-50 transition-all shadow-xs"
         >
           <ArrowLeft className="w-4 h-4" />
@@ -178,10 +276,14 @@ export default function CoursVideoPage() {
 
         <div className="flex items-center gap-2">
           <Link
-            href={`/matieres/${matiereSlug}`}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#FBECE2] text-[#C85A2B] hover:scale-105 transition-transform"
+            href={`/matieres/${matiere.slug}`}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold hover:scale-105 transition-transform"
+            style={{
+              backgroundColor: matiere.couleur_bg || '#FBECE2',
+              color: matiere.couleur_text || '#C85A2B',
+            }}
           >
-            <span>{chapter.subjectName}</span>
+            <span>{matiere.nom}</span>
           </Link>
         </div>
       </div>
@@ -189,33 +291,50 @@ export default function CoursVideoPage() {
       {/* Primary Video Player Area */}
       <div className="w-full">
         <VideoPlayer
-          title={activeLesson.title}
-          duration={activeLesson.duration || chapter.featuredLesson.duration}
-          thumbnailUrl={activeLesson.thumbnailUrl || chapter.featuredLesson.thumbnailUrl}
-          initialProgressPercent={activeLesson.progressPercent ?? chapter.featuredLesson.progressPercent}
+          title={activeLesson.titre}
+          duration={formatDuration(activeLesson.duree_secondes)}
+          durationSeconds={activeLesson.duree_secondes}
+          mediaUrl={activeLesson.media_url}
+          thumbnailUrl={activeLesson.thumbnail_url || '/images/course-thumbnail.png'}
+          initialProgressPercent={activeLesson.pourcentage}
+          initialPositionSeconds={activeLesson.derniere_position_secondes}
+          onProgressUpdate={(pct, pos) => syncProgression(pct, pos ?? 0, false)}
+          onEnded={() => {
+            syncProgression(100, activeLesson.duree_secondes, true);
+            showToast('Bravo ! Cours terminé et progression enregistrée.');
+          }}
         />
       </div>
 
       {/* Course Title, Chapter and Progress Meta */}
       <div className="flex flex-col gap-2">
-        <div className="flex items-center gap-2 text-xs font-bold text-stone-500 uppercase tracking-wider">
-          <span>{chapter.subjectName}</span>
+        <div className="flex items-center flex-wrap gap-2 text-xs font-bold text-stone-500 uppercase tracking-wider">
+          <span>{matiere.nom}</span>
           <span>•</span>
-          <span>{chapter.number}</span>
+          <span>{chapitre.numero}</span>
+          {activeLesson.enseignant_nom && (
+            <>
+              <span>•</span>
+              <span className="normal-case font-semibold text-stone-600">
+                Par {activeLesson.enseignant_nom}
+              </span>
+            </>
+          )}
           <span>•</span>
           <span className="text-emerald-700 font-semibold">Vidéo en cours</span>
         </div>
 
         <h1 className="text-2xl sm:text-3xl font-extrabold text-stone-900 tracking-tight leading-tight">
-          {activeLesson.title}
+          {activeLesson.titre}
         </h1>
 
         <p className="text-xs sm:text-sm text-stone-500 font-normal">
-          {chapter.title} · Objectif : {chapter.objective}
+          {activeLesson.description ||
+            `${chapitre.titre}${chapitre.objectif ? ` · Objectif : ${chapitre.objectif}` : ''}`}
         </p>
       </div>
 
-      {/* Navigation Tabs (Cours | Exercices | Ressources | Discussions) */}
+      {/* Navigation Tabs */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-stone-200/60 pt-2">
         <button
           type="button"
@@ -238,7 +357,7 @@ export default function CoursVideoPage() {
               : 'bg-stone-200/60 text-stone-600 hover:text-stone-900 hover:bg-stone-200'
           }`}
         >
-          Exercices {chapter.exercises.length > 0 && `(${chapter.exercises.length})`}
+          Exercices {exercices.length > 0 && `(${exercices.length})`}
         </button>
 
         <button
@@ -250,7 +369,7 @@ export default function CoursVideoPage() {
               : 'bg-stone-200/60 text-stone-600 hover:text-stone-900 hover:bg-stone-200'
           }`}
         >
-          Ressources {chapter.resources.length > 0 && `(${chapter.resources.length})`}
+          Ressources {ressources.length > 0 && `(${ressources.length})`}
         </button>
 
         <button
@@ -262,76 +381,131 @@ export default function CoursVideoPage() {
               : 'bg-stone-200/60 text-stone-600 hover:text-stone-900 hover:bg-stone-200'
           }`}
         >
-          Discussions {chapter.discussions.length > 0 && `(${chapter.discussions.length})`}
+          Discussions {discussionsCount > 0 && `(${discussionsCount})`}
         </button>
       </div>
 
-      {/* TAB CONTENT */}
-
-      {/* 1. COURS TAB: Dans ce chapitre */}
+      {/* 1. COURS TAB */}
       {activeTab === 'cours' && (
         <section className="flex flex-col gap-3.5 animate-in fade-in duration-200">
-          {/* Section: Dans ce chapitre */}
           <div className="flex flex-col gap-3.5">
             <div className="flex items-center justify-between">
               <h2 className="text-lg sm:text-xl font-bold text-stone-900 tracking-tight">
                 Dans ce chapitre
               </h2>
               <span className="text-xs text-stone-500">
-                {chapter.lessons.length} élément(s) au programme
+                {coursList.length + ressources.length + exercices.length} élément(s) au programme
               </span>
             </div>
 
             <div className="flex flex-col gap-2.5">
-              {chapter.lessons.map((lesson) => {
-                const isCurrent = lesson.id === activeLesson.id && lesson.type === 'video';
+              {coursList.map((lesson) => {
+                const isVideo = lesson.type === 'video';
+                const isCurrent = lesson.id === activeLesson.id;
 
-                const subtitle =
-                  lesson.type === 'video'
-                    ? `Vidéo · ${lesson.duration}${isCurrent ? ' • En cours de lecture' : ''}`
-                    : lesson.type === 'pdf'
-                    ? `PDF · ${lesson.fileSize}`
-                    : `Exercice · ${lesson.questionsCount || 8} questions`;
-
-                const lessonHref =
-                  lesson.type === 'video'
-                    ? `/matieres/${matiereSlug}/${chapitreSlug}/cours/${lesson.id}`
-                    : undefined;
+                const subtitle = isVideo
+                  ? `Vidéo · ${formatDuration(lesson.duree_secondes)}${
+                      isCurrent ? ' • En cours de lecture' : lesson.pourcentage > 0 ? ` · ${lesson.pourcentage} %` : ''
+                    }`
+                  : 'Document PDF du cours';
 
                 return (
                   <ChapitreItem
                     key={lesson.id}
-                    title={lesson.title}
-                    type={lesson.type}
+                    title={lesson.titre}
+                    type={isVideo ? 'video' : 'pdf'}
                     subtitle={subtitle}
-                    href={lessonHref}
+                    href={
+                      isVideo
+                        ? `/matieres/${matiere.slug}/${chapitre.slug}/cours/${lesson.id}`
+                        : undefined
+                    }
                     isActive={isCurrent}
                     onRead={
-                      lesson.type === 'pdf'
-                        ? () => handleRead(lesson.title, subtitle)
+                      !isVideo
+                        ? () =>
+                            handleReadPdf({
+                              title: lesson.titre,
+                              description: lesson.description,
+                              url: lesson.media_url,
+                            })
                         : undefined
                     }
                     onDownload={
-                      lesson.type === 'pdf'
-                        ? () => handleDownload(lesson.title)
+                      !isVideo
+                        ? () =>
+                            handleDownloadResource({
+                              title: lesson.titre,
+                              url: lesson.media_url,
+                            })
                         : undefined
                     }
                     onClick={
-                      lesson.type === 'pdf'
-                        ? () => handleRead(lesson.title, subtitle)
+                      !isVideo
+                        ? () =>
+                            handleReadPdf({
+                              title: lesson.titre,
+                              description: lesson.description,
+                              url: lesson.media_url,
+                            })
                         : undefined
                     }
                   />
                 );
               })}
+
+              {ressources.map((res: ChapitreRessourceApiItem) => (
+                <ChapitreItem
+                  key={`res-${res.id}`}
+                  title={res.titre}
+                  type="pdf"
+                  subtitle={`PDF · ${formatFileSize(res.taille_octets)}`}
+                  onRead={() =>
+                    handleReadPdf({
+                      id: res.id,
+                      title: res.titre,
+                      description: res.description,
+                      url: res.fichier_url,
+                    })
+                  }
+                  onDownload={() =>
+                    handleDownloadResource({
+                      id: res.id,
+                      title: res.titre,
+                      url: res.fichier_url,
+                      isBiblioDoc: true,
+                    })
+                  }
+                  onClick={() =>
+                    handleReadPdf({
+                      id: res.id,
+                      title: res.titre,
+                      description: res.description,
+                      url: res.fichier_url,
+                    })
+                  }
+                />
+              ))}
+
+              {exercices.map((ex) => (
+                <ChapitreItem
+                  key={`ex-${ex.id}`}
+                  title={ex.titre}
+                  type="exercise"
+                  subtitle={`Exercice · Difficulté ${difficultyLabel(ex.difficulte)}`}
+                  href="/mon-suivi"
+                />
+              ))}
             </div>
           </div>
 
-          {/* Section: Commentaires du cours (directement sous la vidéo) */}
+          {/* Commentaires du cours */}
           <div className="mt-6 pt-6 border-t border-stone-200/80">
             <CourseComments
-              chapterTitle={chapter.title}
-              subjectName={chapter.subjectName}
+              coursId={activeLesson.id}
+              chapterTitle={chapitre.titre}
+              subjectName={matiere.nom}
+              onCountChange={setDiscussionsCount}
             />
           </div>
         </section>
@@ -344,36 +518,45 @@ export default function CoursVideoPage() {
             Exercices du chapitre
           </h2>
 
-          {chapter.exercises.length === 0 ? (
+          {exercices.length === 0 ? (
             <div className="bg-white rounded-3xl p-8 text-center border border-stone-200/80 shadow-xs text-stone-500 text-sm">
               Les exercices pour ce chapitre seront mis en ligne très prochainement.
             </div>
           ) : (
             <div className="flex flex-col gap-3">
-              {chapter.exercises.map((ex) => (
+              {exercices.map((ex) => (
                 <div
                   key={ex.id}
                   className="bg-white rounded-2xl p-5 border border-stone-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                 >
-                  <div className="flex items-center gap-3.5">
-                    <div className="w-10 h-10 rounded-xl bg-[#EBF4EE] text-[#236B48] flex items-center justify-center shrink-0">
+                  <div className="flex items-start gap-3.5">
+                    <div className="w-10 h-10 rounded-xl bg-[#EBF4EE] text-[#236B48] flex items-center justify-center shrink-0 mt-0.5">
                       <CheckCircle2 className="w-5 h-5" />
                     </div>
                     <div>
-                      <h4 className="font-bold text-stone-900 text-base">{ex.title}</h4>
-                      <p className="text-xs text-stone-500 mt-0.5">
-                        {ex.questionsCount} questions · Durée : {ex.estimatedTime} · Difficulté : {ex.difficulty}
+                      <h4 className="font-bold text-stone-900 text-base">{ex.titre}</h4>
+                      <p className="text-xs text-stone-500 mt-0.5 line-clamp-2">
+                        {ex.consignes}
+                      </p>
+                      <p className="text-[11px] text-stone-400 mt-1">
+                        Difficulté : {difficultyLabel(ex.difficulte)}
                       </p>
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => alert(`Lancement de l'exercice : ${ex.title}`)}
-                    className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#E75A24] hover:bg-[#D04D1B] text-white transition-all shadow-xs self-end sm:self-auto"
-                  >
-                    Commencer l'exercice
-                  </button>
+                  <div className="flex items-center gap-3 self-end sm:self-auto shrink-0">
+                    {ex.soumission?.statut === 'corrige' && ex.soumission.note && (
+                      <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200/60">
+                        Note : {ex.soumission.note}/20
+                      </span>
+                    )}
+                    <Link
+                      href="/mon-suivi"
+                      className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#E75A24] hover:bg-[#D04D1B] text-white transition-all shadow-xs"
+                    >
+                      {ex.soumission ? 'Voir ma copie' : "Rendre l'exercice"}
+                    </Link>
+                  </div>
                 </div>
               ))}
             </div>
@@ -388,13 +571,13 @@ export default function CoursVideoPage() {
             Ressources et fiches de synthèse
           </h2>
 
-          {chapter.resources.length === 0 ? (
+          {ressources.length === 0 ? (
             <div className="bg-white rounded-3xl p-8 text-center border border-stone-200/80 shadow-xs text-stone-500 text-sm">
               Aucune ressource supplémentaire pour ce chapitre.
             </div>
           ) : (
             <div className="flex flex-col gap-3">
-              {chapter.resources.map((res) => (
+              {ressources.map((res) => (
                 <div
                   key={res.id}
                   className="bg-white rounded-2xl p-5 border border-stone-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -404,27 +587,36 @@ export default function CoursVideoPage() {
                       <FileText className="w-5 h-5" />
                     </div>
                     <div>
-                      <h4 className="font-bold text-stone-900 text-base">{res.title}</h4>
-                      <p className="text-xs text-stone-500 mt-0.5">{res.desc}</p>
+                      <h4 className="font-bold text-stone-900 text-base">{res.titre}</h4>
+                      {res.description && (
+                        <p className="text-xs text-stone-500 mt-0.5">{res.description}</p>
+                      )}
                       <span className="inline-block text-[11px] font-semibold text-stone-400 mt-1">
-                        Format PDF · {res.fileSize} · {res.pages} pages
+                        {res.categorie.toUpperCase()} · {formatFileSize(res.taille_octets)}
+                        {res.nombre_pages ? ` · ${res.nombre_pages} pages` : ''}
                       </span>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleRead(res.title, `PDF · ${res.fileSize}`)}
+                    <Link
+                      href={`/bibliotheque/${res.id}`}
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium text-stone-700 bg-stone-100 hover:bg-[#FCEEE7] hover:text-[#C85A2B] active:scale-95 transition-all"
                       title="Lire le document"
                     >
                       <BookOpen className="w-4 h-4 text-[#C85A2B]" />
                       <span>Lire</span>
-                    </button>
+                    </Link>
                     <button
                       type="button"
-                      onClick={() => handleDownload(res.title)}
+                      onClick={() =>
+                        handleDownloadResource({
+                          id: res.id,
+                          title: res.titre,
+                          url: res.fichier_url,
+                          isBiblioDoc: true,
+                        })
+                      }
                       className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-stone-100 hover:bg-[#E75A24] hover:text-white text-stone-700 active:scale-95 transition-all"
                       title="Télécharger le document"
                     >
@@ -443,17 +635,18 @@ export default function CoursVideoPage() {
       {activeTab === 'discussions' && (
         <div className="flex flex-col gap-4 animate-in fade-in duration-200">
           <CourseComments
-            chapterTitle={chapter.title}
-            subjectName={chapter.subjectName}
+            coursId={activeLesson.id}
+            chapterTitle={chapitre.titre}
+            subjectName={matiere.nom}
+            onCountChange={setDiscussionsCount}
           />
         </div>
       )}
 
-      {/* Reader Modal (Interactive PDF Reading Experience) */}
+      {/* Reader Modal */}
       {readingPdf && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-stone-900/60 backdrop-blur-xs">
           <div className="bg-white rounded-3xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-stone-200 animate-in fade-in zoom-in-95 duration-200">
-            {/* Modal Header */}
             <div className="px-5 py-4 border-b border-stone-200/80 bg-[#FAF7F2] flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="p-2 rounded-xl bg-[#FCEEE7] text-[#C85A2B] shrink-0">
@@ -464,8 +657,8 @@ export default function CoursVideoPage() {
                     <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-stone-200 text-stone-700">
                       {readingPdf.matiere}
                     </span>
-                    <span className="text-xs text-stone-400">
-                      {chapter.title}
+                    <span className="text-xs text-stone-400 truncate">
+                      {chapitre.titre}
                     </span>
                   </div>
                   <h2 className="text-base sm:text-lg font-bold text-stone-900 truncate">
@@ -474,37 +667,33 @@ export default function CoursVideoPage() {
                 </div>
               </div>
 
-              {/* Reader Controls */}
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                <div className="hidden sm:flex items-center bg-stone-200/70 rounded-xl p-0.5">
-                  <button
-                    onClick={() => setZoomLevel((z) => Math.max(80, z - 10))}
-                    className="p-1.5 text-stone-600 hover:text-stone-900 hover:bg-white rounded-lg transition-colors"
-                    title="Zoom arrière"
+                {readingPdf.id && (
+                  <Link
+                    href={`/bibliotheque/${readingPdf.id}`}
+                    className="p-2 text-stone-600 hover:text-stone-900 hover:bg-stone-200/60 rounded-xl transition-colors"
+                    title="Ouvrir la page dédiée"
                   >
-                    <ZoomOut className="w-4 h-4" />
-                  </button>
-                  <span className="text-xs font-semibold px-2 text-stone-600">
-                    {zoomLevel}%
-                  </span>
-                  <button
-                    onClick={() => setZoomLevel((z) => Math.min(140, z + 10))}
-                    className="p-1.5 text-stone-600 hover:text-stone-900 hover:bg-white rounded-lg transition-colors"
-                    title="Zoom avant"
-                  >
-                    <ZoomIn className="w-4 h-4" />
-                  </button>
-                </div>
-
+                    <ExternalLink className="w-4 h-4" />
+                  </Link>
+                )}
                 <button
-                  onClick={() => handleDownload(readingPdf.title)}
+                  type="button"
+                  onClick={() =>
+                    handleDownloadResource({
+                      id: readingPdf.id,
+                      title: readingPdf.title,
+                      url: readingPdf.url,
+                      isBiblioDoc: Boolean(readingPdf.id),
+                    })
+                  }
                   className="p-2 text-stone-600 hover:text-[#C85A2B] hover:bg-[#FCEEE7] rounded-xl transition-colors"
                   title="Télécharger"
                 >
                   <Download className="w-4 h-4" />
                 </button>
-
                 <button
+                  type="button"
                   onClick={() => setReadingPdf(null)}
                   className="p-2 text-stone-500 hover:text-stone-900 hover:bg-stone-200/80 rounded-xl transition-colors"
                   title="Fermer"
@@ -514,123 +703,42 @@ export default function CoursVideoPage() {
               </div>
             </div>
 
-            {/* Document Viewer Body (Scrollable Sheet) */}
-            <div className="flex-1 overflow-y-auto p-4 sm:p-8 bg-[#EFECE6]/70 flex justify-center">
-              <div
-                style={{ transform: `scale(${zoomLevel / 100})`, transformOrigin: 'top center' }}
-                className="w-full max-w-2xl bg-white rounded-2xl shadow-md border border-stone-200/90 p-6 sm:p-10 transition-transform duration-150 flex flex-col gap-6"
-              >
-                {/* Academic Header Banner */}
-                <div className="border-b border-stone-200 pb-5 text-center">
-                  <p className="text-[11px] uppercase tracking-wider font-semibold text-stone-400">
-                    République du Sénégal · Espace Élève Téranga S'cool
-                  </p>
-                  <h1 className="text-xl sm:text-2xl font-black text-stone-900 mt-2">
-                    {readingPdf.title}
-                  </h1>
-                  <p className="text-xs font-semibold text-[#C85A2B] mt-1">
-                    {readingPdf.matiere} · {chapter.title}
-                  </p>
-                </div>
-
-                {/* Introduction Box */}
-                <div className="p-4 rounded-xl bg-[#FAF7F2] border-l-4 border-[#C85A2B] text-xs sm:text-sm text-stone-700 leading-relaxed">
-                  <p className="font-semibold text-stone-900 mb-1">Résumé pédagogique officiel</p>
-                  <p>
-                    Ce support de révision officiel synthétise l'ensemble des repères fondamentaux, chronologies et démarches analytiques indispensables à maîtriser pour le Baccalauréat.
-                  </p>
-                </div>
-
-                {/* Content sections based on chapter and title */}
-                <div className="space-y-5">
-                  <div className="space-y-2">
-                    <h3 className="font-bold text-sm sm:text-base text-stone-900 border-b border-stone-100 pb-1">
-                      1. Repères essentiels et définitions clés
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#EFECE6]/70 flex justify-center">
+              {isLivePdfUrl(readingPdf.url) && readingPdf.url ? (
+                <iframe
+                  src={readingPdf.url}
+                  title={readingPdf.title}
+                  className="w-full min-h-[65vh] rounded-2xl bg-white border border-stone-200 shadow-sm"
+                />
+              ) : (
+                <div className="w-full max-w-2xl bg-white rounded-2xl shadow-md border border-stone-200/90 p-6 sm:p-10 flex flex-col gap-5">
+                  <div className="border-b border-stone-200 pb-4 text-center">
+                    <p className="text-[11px] uppercase tracking-wider font-semibold text-stone-400">
+                      République du Sénégal · Téranga S&apos;cool
+                    </p>
+                    <h3 className="text-xl sm:text-2xl font-black text-stone-900 mt-2">
+                      {readingPdf.title}
                     </h3>
-                    <ul className="space-y-2 pl-2">
-                      <li className="text-xs sm:text-sm text-stone-700 flex items-start gap-2 leading-relaxed">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#C85A2B] mt-2 shrink-0" />
-                        <span><strong>Concepts cardinaux :</strong> Maîtriser le vocabulaire technique et les notions directrices du programme.</span>
-                      </li>
-                      <li className="text-xs sm:text-sm text-stone-700 flex items-start gap-2 leading-relaxed">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#C85A2B] mt-2 shrink-0" />
-                        <span><strong>Mise en contexte :</strong> Relier systématiquement chaque fait historique, littéraire ou philosophique aux enjeux globaux de l'époque.</span>
-                      </li>
-                      <li className="text-xs sm:text-sm text-stone-700 flex items-start gap-2 leading-relaxed">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#C85A2B] mt-2 shrink-0" />
-                        <span><strong>Articulations logiques :</strong> Veiller à la cohérence de l'argumentation et des transitions dans votre devoir.</span>
-                      </li>
-                    </ul>
+                    <p className="text-xs font-semibold text-[#C85A2B] mt-1">
+                      {readingPdf.matiere} · {chapitre.titre}
+                    </p>
                   </div>
-
-                  <div className="space-y-2">
-                    <h3 className="font-bold text-sm sm:text-base text-stone-900 border-b border-stone-100 pb-1">
-                      2. Chronologie & Démarches d'analyse
-                    </h3>
-                    <div className="space-y-2">
-                      <div className="p-3 rounded-xl bg-stone-50 border border-stone-200/80 text-xs text-stone-700">
-                        <span className="font-bold text-stone-900">Étape 1 :</span> Analyser les termes clés du sujet et identifier les paradoxes ou ruptures.
-                      </div>
-                      <div className="p-3 rounded-xl bg-stone-50 border border-stone-200/80 text-xs text-stone-700">
-                        <span className="font-bold text-stone-900">Étape 2 :</span> Mobiliser des faits précis, des citations exactes ou des données chiffrées.
-                      </div>
-                      <div className="p-3 rounded-xl bg-stone-50 border border-stone-200/80 text-xs text-stone-700">
-                        <span className="font-bold text-stone-900">Étape 3 :</span> Formuler une réponse nuancée et structurée en plusieurs axes équilibrés.
-                      </div>
-                    </div>
+                  <div className="p-4 rounded-xl bg-[#FAF7F2] border-l-4 border-[#C85A2B] text-xs sm:text-sm text-stone-700 leading-relaxed">
+                    <p className="font-semibold text-stone-900 mb-1">Présentation du document</p>
+                    <p>
+                      {readingPdf.description ||
+                        'Support pédagogique officiel préparé par nos enseignants pour la préparation au Baccalauréat.'}
+                    </p>
                   </div>
-
                   <div className="p-3 rounded-lg bg-amber-50/80 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
                     <BookMarked className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                     <div>
-                      <span className="font-bold">Conseil de l'enseignant : </span>
-                      Relisez régulièrement cette fiche pour consolider vos acquis avant les épreuves d'entraînement et le devoir sur table.
+                      <span className="font-bold">Conseil de l&apos;enseignant : </span>
+                      Relisez régulièrement cette fiche avant vos exercices d&apos;entraînement.
                     </div>
                   </div>
                 </div>
-
-                {/* Sheet Footer */}
-                <div className="pt-4 border-t border-stone-100 flex items-center justify-between text-xs text-stone-400">
-                  <span>Page {currentPage} sur 4</span>
-                  <span>Téranga S'cool — Fiche officielle</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Modal Bottom Bar */}
-            <div className="px-5 py-3 border-t border-stone-200/80 bg-white flex items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-2">
-                <button
-                  disabled={currentPage <= 1}
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-xl border border-stone-200 text-stone-700 hover:bg-stone-50 disabled:opacity-40 transition-colors"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                  <span className="hidden sm:inline">Précédent</span>
-                </button>
-                <span className="text-xs text-stone-600 font-medium">
-                  Page {currentPage} / 4
-                </span>
-                <button
-                  disabled={currentPage >= 4}
-                  onClick={() => setCurrentPage((p) => Math.min(4, p + 1))}
-                  className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-xl border border-stone-200 text-stone-700 hover:bg-stone-50 disabled:opacity-40 transition-colors"
-                >
-                  <span className="hidden sm:inline">Suivant</span>
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleDownload(readingPdf.title)}
-                  className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#E75A24] hover:bg-[#d44f1c] text-white text-xs sm:text-sm font-semibold shadow-xs transition-colors"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>Télécharger</span>
-                </button>
-              </div>
+              )}
             </div>
           </div>
         </div>

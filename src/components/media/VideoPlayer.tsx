@@ -11,68 +11,158 @@ import {
   VolumeX,
   Maximize,
   Minimize,
-  Settings,
-  CheckCircle2,
 } from 'lucide-react';
 
 interface VideoPlayerProps {
   title: string;
   duration?: string;
+  durationSeconds?: number;
+  mediaUrl?: string | null;
   thumbnailUrl?: string;
   initialProgressPercent?: number;
-  onProgressUpdate?: (percent: number) => void;
+  initialPositionSeconds?: number;
+  onProgressUpdate?: (percent: number, positionSeconds?: number) => void;
   onEnded?: () => void;
   className?: string;
+}
+
+function formatClock(totalSeconds: number): string {
+  if (!Number.isFinite(totalSeconds) || totalSeconds < 0) return '00:00';
+  const secs = Math.floor(totalSeconds);
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const s = secs % 60;
+  if (h > 0) {
+    return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+  }
+  return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
 }
 
 export function VideoPlayer({
   title,
   duration = '18:24',
+  durationSeconds = 0,
+  mediaUrl,
   thumbnailUrl = '/images/course-thumbnail.png',
-  initialProgressPercent = 68,
+  initialProgressPercent = 0,
+  initialPositionSeconds = 0,
   onProgressUpdate,
   onEnded,
   className = '',
 }: VideoPlayerProps) {
+  const hasRealVideo = Boolean(
+    mediaUrl && (mediaUrl.startsWith('/') || mediaUrl.startsWith('http://') || mediaUrl.startsWith('https://'))
+  );
+
   const [isPlaying, setIsPlaying] = useState(false);
   const [progress, setProgress] = useState(initialProgressPercent);
-  const [currentTime, setCurrentTime] = useState('12:30');
+  const [currentSeconds, setCurrentSeconds] = useState(initialPositionSeconds);
+  const [totalSeconds, setTotalSeconds] = useState(durationSeconds);
   const [isMuted, setIsMuted] = useState(false);
   const [speed, setSpeed] = useState<number>(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
   const playerRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
 
-  // Simulate progress when playing
   useEffect(() => {
+    setProgress(initialProgressPercent);
+    setCurrentSeconds(initialPositionSeconds);
+    setTotalSeconds(durationSeconds);
+    setIsPlaying(false);
+  }, [mediaUrl, initialProgressPercent, initialPositionSeconds, durationSeconds]);
+
+  // Simulate progress when playing without a real video file
+  useEffect(() => {
+    if (hasRealVideo) return;
     let interval: NodeJS.Timeout;
     if (isPlaying) {
       interval = setInterval(() => {
         setProgress((prev) => {
           if (prev >= 100) {
             setIsPlaying(false);
-            if (onEnded) onEnded();
+            onEnded?.();
             return 100;
           }
           const next = Math.min(100, prev + 0.5);
-          if (onProgressUpdate) onProgressUpdate(Math.round(next));
+          const pos = totalSeconds > 0 ? Math.round((next / 100) * totalSeconds) : 0;
+          setCurrentSeconds(pos);
+          onProgressUpdate?.(Math.round(next), pos);
           return next;
         });
       }, 1000);
     }
     return () => clearInterval(interval);
-  }, [isPlaying, onEnded, onProgressUpdate]);
+  }, [hasRealVideo, isPlaying, onEnded, onProgressUpdate, totalSeconds]);
 
   const togglePlay = () => {
-    setIsPlaying(!isPlaying);
+    if (hasRealVideo && videoRef.current) {
+      if (videoRef.current.paused) {
+        videoRef.current.play().catch(() => {});
+        setIsPlaying(true);
+      } else {
+        videoRef.current.pause();
+        setIsPlaying(false);
+      }
+      return;
+    }
+    setIsPlaying((p) => !p);
   };
 
   const handleSeek = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const pos = (e.clientX - rect.left) / rect.width;
-    const newPercent = Math.round(Math.max(0, Math.min(100, pos * 100)));
+    const posRatio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const newPercent = Math.round(posRatio * 100);
     setProgress(newPercent);
-    if (onProgressUpdate) onProgressUpdate(newPercent);
+
+    if (hasRealVideo && videoRef.current && Number.isFinite(videoRef.current.duration)) {
+      const targetSec = posRatio * videoRef.current.duration;
+      videoRef.current.currentTime = targetSec;
+      setCurrentSeconds(Math.round(targetSec));
+      onProgressUpdate?.(newPercent, Math.round(targetSec));
+    } else {
+      const targetSec = totalSeconds > 0 ? Math.round(posRatio * totalSeconds) : 0;
+      setCurrentSeconds(targetSec);
+      onProgressUpdate?.(newPercent, targetSec);
+    }
+  };
+
+  const skipBy = (deltaSec: number) => {
+    if (hasRealVideo && videoRef.current && Number.isFinite(videoRef.current.duration)) {
+      const target = Math.max(
+        0,
+        Math.min(videoRef.current.duration, videoRef.current.currentTime + deltaSec)
+      );
+      videoRef.current.currentTime = target;
+      const pct = videoRef.current.duration > 0 ? Math.round((target / videoRef.current.duration) * 100) : 0;
+      setProgress(pct);
+      setCurrentSeconds(Math.round(target));
+      onProgressUpdate?.(pct, Math.round(target));
+      return;
+    }
+    setProgress((p) => {
+      const next = Math.max(0, Math.min(100, p + (deltaSec > 0 ? 5 : -5)));
+      const pos = totalSeconds > 0 ? Math.round((next / 100) * totalSeconds) : 0;
+      setCurrentSeconds(pos);
+      onProgressUpdate?.(Math.round(next), pos);
+      return next;
+    });
+  };
+
+  const toggleMute = () => {
+    const next = !isMuted;
+    setIsMuted(next);
+    if (videoRef.current) {
+      videoRef.current.muted = next;
+    }
+  };
+
+  const changeSpeed = (s: number) => {
+    setSpeed(s);
+    setShowSpeedMenu(false);
+    if (videoRef.current) {
+      videoRef.current.playbackRate = s;
+    }
   };
 
   const toggleFullscreen = () => {
@@ -86,28 +176,69 @@ export function VideoPlayer({
     }
   };
 
+  const displayCurrentTime =
+    totalSeconds > 0 ? formatClock(currentSeconds) : formatClock(Math.round((progress / 100) * 1104));
+  const displayDuration = totalSeconds > 0 ? formatClock(totalSeconds) : duration;
+
   return (
     <div
       ref={playerRef}
       className={`relative w-full aspect-video rounded-3xl overflow-hidden bg-stone-950 shadow-lg group select-none ${className}`}
     >
-      {/* Video Poster Thumbnail & Animated Stage */}
-      <div className="absolute inset-0">
-        <Image
-          src={thumbnailUrl}
-          alt={title}
-          fill
-          className={`object-cover transition-transform duration-500 ${
-            isPlaying ? 'scale-105 filter brightness-90' : 'brightness-75'
-          }`}
-          priority
+      {/* Real Video or Poster Stage */}
+      {hasRealVideo && mediaUrl ? (
+        <video
+          ref={videoRef}
+          src={mediaUrl}
+          poster={thumbnailUrl || '/images/course-thumbnail.png'}
+          playsInline
+          preload="metadata"
+          onClick={togglePlay}
+          onLoadedMetadata={(e) => {
+            const vid = e.currentTarget;
+            if (Number.isFinite(vid.duration) && vid.duration > 0) {
+              setTotalSeconds(Math.round(vid.duration));
+              if (initialPositionSeconds > 0 && initialPositionSeconds < vid.duration - 2) {
+                vid.currentTime = initialPositionSeconds;
+              }
+            }
+          }}
+          onTimeUpdate={(e) => {
+            const vid = e.currentTarget;
+            if (!Number.isFinite(vid.duration) || vid.duration <= 0) return;
+            const pct = Math.min(100, Math.round((vid.currentTime / vid.duration) * 100));
+            setProgress(pct);
+            setCurrentSeconds(Math.round(vid.currentTime));
+            onProgressUpdate?.(pct, Math.round(vid.currentTime));
+          }}
+          onPlay={() => setIsPlaying(true)}
+          onPause={() => setIsPlaying(false)}
+          onEnded={() => {
+            setIsPlaying(false);
+            setProgress(100);
+            onProgressUpdate?.(100, totalSeconds);
+            onEnded?.();
+          }}
+          className="absolute inset-0 w-full h-full object-contain bg-black cursor-pointer"
         />
-        {/* Subtle dark gradient overlay */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
-      </div>
+      ) : (
+        <div className="absolute inset-0">
+          <Image
+            src={thumbnailUrl || '/images/course-thumbnail.png'}
+            alt={title}
+            fill
+            className={`object-cover transition-transform duration-500 ${
+              isPlaying ? 'scale-105 filter brightness-90' : 'brightness-75'
+            }`}
+            priority
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+        </div>
+      )}
 
       {/* Large Center Play/Pause Trigger */}
       <button
+        type="button"
         onClick={togglePlay}
         aria-label={isPlaying ? 'Mettre en pause' : 'Lire la vidéo'}
         className={`absolute inset-0 m-auto w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/90 text-stone-900 flex items-center justify-center shadow-2xl transition-all duration-300 hover:scale-110 hover:bg-white cursor-pointer ${
@@ -121,13 +252,13 @@ export function VideoPlayer({
         )}
       </button>
 
-      {/* Top Bar inside Player: Title & HD badge */}
-      <div className="absolute top-0 inset-x-0 p-4 sm:p-5 flex items-center justify-between text-white/90 opacity-0 group-hover:opacity-100 transition-opacity">
+      {/* Top Bar inside Player */}
+      <div className="absolute top-0 inset-x-0 p-4 sm:p-5 flex items-center justify-between text-white/90 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
         <h3 className="font-bold text-sm sm:text-base drop-shadow-md truncate max-w-lg">
           {title}
         </h3>
         <div className="px-2.5 py-0.5 rounded-md bg-black/60 backdrop-blur-xs text-[11px] font-bold border border-white/10">
-          HD 1080p
+          {hasRealVideo ? 'HD' : 'Aperçu'}
         </div>
       </div>
 
@@ -149,6 +280,7 @@ export function VideoPlayer({
           {/* Left Controls */}
           <div className="flex items-center gap-3">
             <button
+              type="button"
               onClick={togglePlay}
               className="p-1.5 rounded-lg hover:bg-white/20 transition-colors"
               aria-label={isPlaying ? 'Pause' : 'Play'}
@@ -161,7 +293,8 @@ export function VideoPlayer({
             </button>
 
             <button
-              onClick={() => setProgress((p) => Math.max(0, p - 5))}
+              type="button"
+              onClick={() => skipBy(-10)}
               className="p-1.5 rounded-lg hover:bg-white/20 transition-colors text-white/80 hover:text-white"
               title="Reculer de 10s"
             >
@@ -169,7 +302,8 @@ export function VideoPlayer({
             </button>
 
             <button
-              onClick={() => setProgress((p) => Math.min(100, p + 5))}
+              type="button"
+              onClick={() => skipBy(10)}
               className="p-1.5 rounded-lg hover:bg-white/20 transition-colors text-white/80 hover:text-white"
               title="Avancer de 10s"
             >
@@ -177,7 +311,8 @@ export function VideoPlayer({
             </button>
 
             <button
-              onClick={() => setIsMuted(!isMuted)}
+              type="button"
+              onClick={toggleMute}
               className="p-1.5 rounded-lg hover:bg-white/20 transition-colors text-white/80 hover:text-white"
               aria-label={isMuted ? 'Activer le son' : 'Couper le son'}
             >
@@ -186,7 +321,7 @@ export function VideoPlayer({
 
             {/* Time Indicator */}
             <span className="text-[11px] sm:text-xs font-semibold text-white/90">
-              {currentTime} / {duration}
+              {displayCurrentTime} / {displayDuration}
             </span>
           </div>
 
@@ -195,6 +330,7 @@ export function VideoPlayer({
             {/* Speed Selector */}
             <div className="relative">
               <button
+                type="button"
                 onClick={() => setShowSpeedMenu(!showSpeedMenu)}
                 className="px-2 py-1 rounded-md text-xs font-bold hover:bg-white/20 text-white/90 transition-colors"
               >
@@ -204,11 +340,9 @@ export function VideoPlayer({
                 <div className="absolute bottom-8 right-0 bg-stone-900 border border-white/10 rounded-xl p-1 shadow-xl flex flex-col gap-1 min-w-[70px]">
                   {[0.75, 1, 1.25, 1.5, 2].map((s) => (
                     <button
+                      type="button"
                       key={s}
-                      onClick={() => {
-                        setSpeed(s);
-                        setShowSpeedMenu(false);
-                      }}
+                      onClick={() => changeSpeed(s)}
                       className={`text-xs px-2 py-1 rounded-lg text-left font-semibold ${
                         speed === s ? 'bg-[#E75A24] text-white' : 'text-stone-300 hover:bg-white/10'
                       }`}
@@ -222,6 +356,7 @@ export function VideoPlayer({
 
             {/* Fullscreen */}
             <button
+              type="button"
               onClick={toggleFullscreen}
               className="p-1.5 rounded-lg hover:bg-white/20 transition-colors text-white/80 hover:text-white"
               aria-label="Plein écran"

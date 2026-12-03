@@ -126,3 +126,127 @@ export interface EleveSuiviItem {
   progression: string;
   urgent: boolean;
 }
+
+export interface MatiereChapitreSummary {
+  id: string;
+  numero: string;
+  titre: string;
+  slug: string;
+  objectif: string;
+  niveau: string;
+  serie: string | null;
+  ordre: number;
+  videosCount: number;
+  documentsCount: number;
+  totalDurationSeconds: number;
+  averageProgress: number;
+}
+
+export interface MatiereDetailApiResponse {
+  matiere: {
+    id: string;
+    nom: string;
+    slug: string;
+    description: string;
+    niveau_cible: string;
+    couleur_bg: string;
+    couleur_text: string;
+    couleur_border: string;
+    statut: MatiereStatus;
+    ordre: number;
+    isNotified: boolean;
+  };
+  chapitres: MatiereChapitreSummary[];
+}
+
+export interface ChapitreCoursApiItem {
+  id: string;
+  titre: string;
+  description: string;
+  type: CoursType;
+  media_url: string | null;
+  thumbnail_url: string | null;
+  duree_secondes: number;
+  vues_count: number;
+  ordre: number;
+  enseignant_nom: string | null;
+  pourcentage: number;
+  derniere_position_secondes: number;
+}
+
+export interface ChapitreExerciceApiItem {
+  id: string;
+  titre: string;
+  consignes: string;
+  type: ExerciceType;
+  difficulte: ExerciceDifficulty;
+  fichier_joint_url: string | null;
+  date_limite: string | null;
+  soumission: {
+    id: string;
+    statut: SoumissionStatus;
+    note: string | null;
+    soumis_at: string | null;
+    corrige_at: string | null;
+  } | null;
+}
+
+export interface ChapitreRessourceApiItem {
+  id: string;
+  titre: string;
+  slug: string;
+  description: string;
+  categorie: DocumentCategory;
+  fichier_url: string;
+  taille_octets: number;
+  nombre_pages: number | null;
+  telechargements_count: number;
+}
+
+export interface ChapitreDetailApiResponse {
+  matiere: {
+    id: string;
+    nom: string;
+    slug: string;
+    description: string;
+    niveau_cible: string;
+    couleur_bg: string;
+    couleur_text: string;
+    couleur_border: string;
+    statut: MatiereStatus;
+  };
+  chapitre: {
+    id: string;
+    numero: string;
+    titre: string;
+    slug: string;
+    objectif: string;
+    niveau: string;
+    serie: string | null;
+    ordre: number;
+  };
+  cours: ChapitreCoursApiItem[];
+  exercices: ChapitreExerciceApiItem[];
+  ressources: ChapitreRessourceApiItem[];
+  discussionsCount: number;
+}
+
+export interface CoursCommentaireApiItem {
+  id: string;
+  cours_id: string;
+  author_id: string;
+  author_name: string;
+  author_role: 'eleve' | 'enseignant' | 'admin';
+  contenu: string | null;
+  audio_url: string | null;
+  audio_duration: number | null;
+  created_at: string;
+}
+
+export interface BibliothequeDetailApiDoc extends BibliothequeApiDoc {
+  couleur_bg: string;
+  couleur_text: string;
+  chapitre_titre: string | null;
+  chapitre_slug: string | null;
+  enseignant_nom: string | null;
+}
