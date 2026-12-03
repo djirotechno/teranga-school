@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
@@ -17,6 +17,7 @@ import {
 import VideoPlayer from '@/components/media/VideoPlayer';
 import ChapitreItem from '@/components/metier/ChapitreItem';
 import CourseComments from '@/components/metier/CourseComments';
+import { useCourseProgress } from '@/hooks/useCourseProgress';
 import type {
   ChapitreCoursApiItem,
   ChapitreDetailApiResponse,
@@ -71,12 +72,6 @@ export default function CoursVideoPage() {
     matiere: string;
   } | null>(null);
 
-  const lastSavedRef = useRef<{ coursId: string; percent: number; ts: number }>({
-    coursId: '',
-    percent: -1,
-    ts: 0,
-  });
-
   useEffect(() => {
     if (!matiereSlug || !chapitreSlug) {
       setNotFound(true);
@@ -125,38 +120,12 @@ export default function CoursVideoPage() {
     return data.cours.find((c) => c.type === 'video') ?? data.cours[0];
   }, [data, videoId]);
 
-  const syncProgression = useCallback(
-    (percent: number, positionSeconds = 0, force = false) => {
-      if (!activeLesson) return;
-      const now = Date.now();
-      const prev = lastSavedRef.current;
-      const sameCourse = prev.coursId === activeLesson.id;
-
-      if (
-        !force &&
-        sameCourse &&
-        Math.abs(percent - prev.percent) < 5 &&
-        now - prev.ts < 8000
-      ) {
-        return;
-      }
-
-      lastSavedRef.current = { coursId: activeLesson.id, percent, ts: now };
-
-      fetch('/api/progression', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          cours_id: activeLesson.id,
-          pourcentage: Math.max(0, Math.min(100, Math.round(percent))),
-          derniere_position_secondes: Math.max(0, Math.round(positionSeconds)),
-          temps_passe_secondes: Math.max(0, Math.round(positionSeconds)),
-        }),
-      }).catch(() => {});
-    },
-    [activeLesson]
-  );
+  const { reportProgress, markCompleted } = useCourseProgress({
+    coursId: activeLesson?.id ?? null,
+    initialPercent: activeLesson?.pourcentage ?? 0,
+    initialPositionSeconds: activeLesson?.derniere_position_secondes ?? 0,
+    durationSeconds: activeLesson?.duree_secondes ?? 0,
+  });
 
   const showToast = (msg: string) => {
     setDownloadNotification(msg);
@@ -298,9 +267,9 @@ export default function CoursVideoPage() {
           thumbnailUrl={activeLesson.thumbnail_url || '/images/course-thumbnail.png'}
           initialProgressPercent={activeLesson.pourcentage}
           initialPositionSeconds={activeLesson.derniere_position_secondes}
-          onProgressUpdate={(pct, pos) => syncProgression(pct, pos ?? 0, false)}
+          onProgressUpdate={(pct, pos) => reportProgress(pct, pos)}
           onEnded={() => {
-            syncProgression(100, activeLesson.duree_secondes, true);
+            void markCompleted();
             showToast('Bravo ! Cours terminé et progression enregistrée.');
           }}
         />

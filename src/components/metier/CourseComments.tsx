@@ -16,6 +16,7 @@ export interface CommentItem {
   timestamp: string;
   content: string;
   hasAudio?: boolean;
+  audioUrl?: string | null;
   audioDuration?: string;
   audioLabel?: string;
 }
@@ -57,6 +58,7 @@ function mapApiComment(item: CoursCommentaireApiItem): CommentItem {
     timestamp: rel,
     content: item.contenu || (item.audio_url ? 'Note vocale partagée :' : ''),
     hasAudio: Boolean(item.audio_url || item.audio_duration),
+    audioUrl: item.audio_url ?? null,
     audioDuration: formatAudioSeconds(item.audio_duration) || '0:30',
   };
 }
@@ -154,7 +156,11 @@ export function CourseComments({
     }
   };
 
-  const handleSendAudio = async (duration: string) => {
+  const handleSendAudio = async (
+    duration: string,
+    audioUrl?: string,
+    durationSeconds?: number
+  ) => {
     setIsRecording(false);
     if (!isRealCourse || !coursId) {
       showToast('Sélectionnez une vidéo publiée pour envoyer une note vocale.');
@@ -169,7 +175,8 @@ export function CourseComments({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           contenu: 'Question vocale envoyée aux enseignants :',
-          audio_duration: parseDurationToSeconds(duration),
+          audio_url: audioUrl ?? null,
+          audio_duration: durationSeconds ?? parseDurationToSeconds(duration),
         }),
       });
       const data = await res.json();
@@ -330,7 +337,10 @@ export function CourseComments({
               {/* Audio Waveform Player if comment has voice note */}
               {comment.hasAudio && (
                 <div className="pl-1 sm:pl-13 pt-1">
-                  <AudioPlayer duration={comment.audioDuration || '0:30'} />
+                  <AudioPlayer
+                    src={comment.audioUrl}
+                    duration={comment.audioDuration || '0:30'}
+                  />
                 </div>
               )}
             </div>

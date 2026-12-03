@@ -1,12 +1,27 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Play, Pause } from 'lucide-react';
 
 interface AudioPlayerProps {
   duration?: string;
-  src?: string;
+  src?: string | null;
   className?: string;
+}
+
+function parseDurationString(str: string): number {
+  const parts = str.split(':').map((n) => Number.parseInt(n, 10));
+  if (parts.length === 2 && !Number.isNaN(parts[0]) && !Number.isNaN(parts[1])) {
+    return Math.max(1, parts[0] * 60 + parts[1]);
+  }
+  return 30;
+}
+
+function formatTime(secs: number): string {
+  const safe = Math.max(0, Math.floor(secs));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${m}:${s < 10 ? '0' : ''}${s}`;
 }
 
 export function AudioPlayer({
@@ -14,45 +29,85 @@ export function AudioPlayer({
   src,
   className = '',
 }: AudioPlayerProps) {
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [secondsRemaining, setSecondsRemaining] = useState<number>(38);
+  const hasRealAudio = Boolean(
+    src && (src.startsWith('/') || src.startsWith('http://') || src.startsWith('https://'))
+  );
 
-  // Sample static bar heights for the visualizer waveform
+  const initialTotal = parseDurationString(duration);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [totalSeconds, setTotalSeconds] = useState<number>(initialTotal);
+  const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
   const barHeights = [
     30, 50, 75, 40, 85, 100, 65, 90, 45, 70, 95, 60, 80, 50, 70, 90, 60, 40, 75,
     95, 55, 85, 45, 65, 80, 40, 60, 30,
   ];
 
+  // Fallback simulation when no real audio src is present
   useEffect(() => {
-    let interval: NodeJS.Timeout;
+    if (hasRealAudio) return;
+    let interval: ReturnType<typeof setInterval> | undefined;
     if (isPlaying) {
       interval = setInterval(() => {
-        setSecondsRemaining((prev) => {
-          if (prev <= 1) {
+        setElapsedSeconds((prev) => {
+          if (prev + 1 >= totalSeconds) {
             setIsPlaying(false);
-            return 38;
+            return 0;
           }
-          return prev - 1;
+          return prev + 1;
         });
       }, 1000);
     }
-    return () => clearInterval(interval);
-  }, [isPlaying]);
+    return () => {
+      if (interval) clearInterval(interval);
+    };
+  }, [hasRealAudio, isPlaying, totalSeconds]);
 
   const togglePlay = () => {
-    setIsPlaying(!isPlaying);
+    if (hasRealAudio && audioRef.current) {
+      if (audioRef.current.paused) {
+        audioRef.current.play().catch(() => {});
+        setIsPlaying(true);
+      } else {
+        audioRef.current.pause();
+        setIsPlaying(false);
+      }
+      return;
+    }
+    setIsPlaying((p) => !p);
   };
 
-  const formatTime = (secs: number) => {
-    const m = Math.floor(secs / 60);
-    const s = secs % 60;
-    return `${m}:${s < 10 ? '0' : ''}${s}`;
-  };
+  const progressRatio = totalSeconds > 0 ? Math.min(1, elapsedSeconds / totalSeconds) : 0;
+  const remaining = Math.max(0, totalSeconds - elapsedSeconds);
 
   return (
     <div
       className={`bg-[#EAF7EE] px-3.5 py-2.5 rounded-2xl border border-[#CEEFD8] flex items-center gap-3.5 max-w-sm select-none shadow-2xs ${className}`}
     >
+      {hasRealAudio && src && (
+        <audio
+          ref={audioRef}
+          src={src}
+          preload="metadata"
+          onLoadedMetadata={(e) => {
+            const d = e.currentTarget.duration;
+            if (Number.isFinite(d) && d > 0) {
+              setTotalSeconds(Math.round(d));
+            }
+          }}
+          onTimeUpdate={(e) => {
+            setElapsedSeconds(Math.floor(e.currentTarget.currentTime));
+          }}
+          onPlay={() => setIsPlaying(true)}
+          onPause={() => setIsPlaying(false)}
+          onEnded={() => {
+            setIsPlaying(false);
+            setElapsedSeconds(0);
+          }}
+        />
+      )}
+
       {/* Play/Pause Circle Button */}
       <button
         type="button"
@@ -70,7 +125,7 @@ export function AudioPlayer({
       {/* Waveform Visualizer Bars */}
       <div className="flex items-center gap-[2.5px] flex-1 h-7">
         {barHeights.map((h, i) => {
-          const isPlayed = isPlaying && i < Math.floor(((38 - secondsRemaining) / 38) * barHeights.length);
+          const isPlayed = i < Math.floor(progressRatio * barHeights.length);
           return (
             <span
               key={i}
@@ -89,7 +144,7 @@ export function AudioPlayer({
 
       {/* Duration / Timer */}
       <span className="text-xs font-semibold text-stone-600 shrink-0 tabular-nums">
-        {isPlaying ? formatTime(secondsRemaining) : duration}
+        {isPlaying ? formatTime(remaining) : formatTime(totalSeconds)}
       </span>
     </div>
   );
