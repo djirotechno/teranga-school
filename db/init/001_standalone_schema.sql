@@ -408,10 +408,10 @@ BEGIN
     'forum_discussions', 'forum_reponses', 'conversations', 'abonnements', 'signalements'
   ]
   LOOP
-    EXECUTE format('DROP TRIGGER IF EXISTS trg_%I_updated_at ON public.%I;', tbl, tbl);
+    EXECUTE format('DROP TRIGGER IF EXISTS %I ON public.%I;', 'trg_' || tbl || '_updated_at', tbl);
     EXECUTE format(
-      'CREATE TRIGGER trg_%I_updated_at BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();',
-      tbl, tbl
+      'CREATE TRIGGER %I BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();',
+      'trg_' || tbl || '_updated_at', tbl
     );
   END LOOP;
 END $$;
