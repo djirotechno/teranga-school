@@ -123,8 +123,9 @@ export default function EnseignantElevesPage() {
                   </div>
 
                   <Link
-                    href="/enseignant"
+                    href={`/enseignant/eleves/${eleve.id}`}
                     className="p-2 text-stone-400 hover:text-stone-800 rounded-lg hover:bg-stone-100 transition-colors"
+                    title={`Voir le suivi de ${eleve.name}`}
                   >
                     <ChevronRight className="w-5 h-5" />
                   </Link>
