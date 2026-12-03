@@ -8,9 +8,9 @@ services:
       - "443:443"
       - "443:443/udp"
     environment:
-      DOMAIN: ${DOMAIN:-teranga-scool.sn}
-      MEDIA_DOMAIN: ${MEDIA_DOMAIN:-media.teranga-scool.sn}
-      ACME_EMAIL: ${ACME_EMAIL:-admin@teranga-scool.sn}
+      DOMAIN: ${DOMAIN:-terangascool.com}
+      MEDIA_DOMAIN: ${MEDIA_DOMAIN:-media.terangascool.com}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@terangascool.com}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -30,7 +30,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: ${APP_IMAGE:-ghcr.io/teranga-scool/teranga-scool:latest}
+    image: ${APP_IMAGE:-ghcr.io/djirotechno/teranga-school:latest}
     container_name: teranga-app
     restart: unless-stopped
     env_file:
