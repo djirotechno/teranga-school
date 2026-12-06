@@ -6,7 +6,8 @@
  *   npm run seed:test-users
  *
  * Usage VPS en une commande Docker (depuis le dossier du projet) :
- *   docker run --rm --network teranga-scool_teranga_net --env-file .env.production \
+ *   set -a && source .env.production && set +a
+ *   docker run --rm --network teranga-scool_teranga_net -e DATABASE_URL="$DATABASE_URL" \
  *     -v "$(pwd):/app" -w /app node:20-alpine \
  *     sh -c "npm ci --silent && npx tsx scripts/seed-test-users.ts"
  */
