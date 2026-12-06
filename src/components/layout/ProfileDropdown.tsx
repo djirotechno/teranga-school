@@ -11,12 +11,14 @@ import {
 } from 'lucide-react';
 import Avatar from '../ui/Avatar';
 import { signOut } from '@/lib/auth-client';
+import type { UserRole } from '@/types/user';
 
 interface ProfileDropdownProps {
   userName?: string;
   userInitials?: string;
   userEmail?: string;
   userRole?: string;
+  role?: UserRole;
   compact?: boolean;
 }
 
@@ -25,6 +27,7 @@ export function ProfileDropdown({
   userInitials = 'AD',
   userEmail = 'awa.diop@terangaschool.sn',
   userRole = 'Élève · Terminale L',
+  role,
   compact = false,
 }: ProfileDropdownProps) {
   const router = useRouter();
@@ -32,6 +35,13 @@ export function ProfileDropdown({
   const [isOpen, setIsOpen] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const isStudent = role
+    ? role === 'eleve'
+    : !pathname?.startsWith('/admin') &&
+      !pathname?.startsWith('/enseignant') &&
+      !userRole.toLowerCase().includes('enseignant') &&
+      !userRole.toLowerCase().includes('admin');
 
   const handleSignOut = async () => {
     setIsSigningOut(true);
@@ -159,49 +169,53 @@ export function ProfileDropdown({
             </div>
           </div>
 
-          {/* Menu Items List */}
-          <div className="flex flex-col gap-0.5">
-            {/* 1. Page de Profil */}
-            <Link
-              href="/compte"
-              onClick={closeDropdown}
-              className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[#FAF7F2] text-stone-700 hover:text-stone-950 transition-colors group"
-            >
-              <div className="w-8 h-8 rounded-xl bg-[#FCEEE7] text-[#C85A2B] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                <User className="w-4 h-4" />
-              </div>
-              <div className="flex flex-col min-w-0">
-                <span className="text-xs sm:text-sm font-bold text-stone-900">
-                  Mon Profil
-                </span>
-                <span className="text-[11px] text-stone-500 font-normal">
-                  Informations scolaires & personnelles
-                </span>
-              </div>
-            </Link>
+          {/* Menu Items List (uniquement pour les élèves) */}
+          {isStudent && (
+            <>
+              <div className="flex flex-col gap-0.5">
+                {/* 1. Page de Profil */}
+                <Link
+                  href="/compte"
+                  onClick={closeDropdown}
+                  className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[#FAF7F2] text-stone-700 hover:text-stone-950 transition-colors group"
+                >
+                  <div className="w-8 h-8 rounded-xl bg-[#FCEEE7] text-[#C85A2B] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                    <User className="w-4 h-4" />
+                  </div>
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-xs sm:text-sm font-bold text-stone-900">
+                      Mon Profil
+                    </span>
+                    <span className="text-[11px] text-stone-500 font-normal">
+                      Informations scolaires & personnelles
+                    </span>
+                  </div>
+                </Link>
 
-            {/* 2. Page des Paramètres */}
-            <Link
-              href="/compte/parametres"
-              onClick={closeDropdown}
-              className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[#FAF7F2] text-stone-700 hover:text-stone-950 transition-colors group"
-            >
-              <div className="w-8 h-8 rounded-xl bg-stone-100 text-stone-700 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                <Settings className="w-4 h-4" />
+                {/* 2. Page des Paramètres */}
+                <Link
+                  href="/compte/parametres"
+                  onClick={closeDropdown}
+                  className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[#FAF7F2] text-stone-700 hover:text-stone-950 transition-colors group"
+                >
+                  <div className="w-8 h-8 rounded-xl bg-stone-100 text-stone-700 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                    <Settings className="w-4 h-4" />
+                  </div>
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-xs sm:text-sm font-bold text-stone-900">
+                      Paramètres
+                    </span>
+                    <span className="text-[11px] text-stone-500 font-normal">
+                      Préférences, langues & sécurité
+                    </span>
+                  </div>
+                </Link>
               </div>
-              <div className="flex flex-col min-w-0">
-                <span className="text-xs sm:text-sm font-bold text-stone-900">
-                  Paramètres
-                </span>
-                <span className="text-[11px] text-stone-500 font-normal">
-                  Préférences, langues & sécurité
-                </span>
-              </div>
-            </Link>
-          </div>
 
-          {/* Divider */}
-          <div className="h-px bg-stone-200/80 my-2 mx-1" />
+              {/* Divider */}
+              <div className="h-px bg-stone-200/80 my-2 mx-1" />
+            </>
+          )}
 
           {/* Logout Action */}
           <button

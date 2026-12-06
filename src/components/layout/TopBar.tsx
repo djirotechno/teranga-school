@@ -6,6 +6,7 @@ import SearchBar from '../ui/SearchBar';
 import Logo from '../ui/Logo';
 import ProfileDropdown from './ProfileDropdown';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
+import { getHomePathForRole } from '@/types/user';
 
 interface TopBarProps {
   onToggleSidebar?: () => void;
@@ -41,7 +42,7 @@ export function TopBar({
         >
           <Menu className="w-5 h-5" />
         </button>
-        <Logo size="xs" textVariant="dark" href="/accueil" />
+        <Logo size="xs" textVariant="dark" href={getHomePathForRole(profile?.role)} />
       </div>
 
       {/* Central Search Bar */}
@@ -67,6 +68,7 @@ export function TopBar({
           userInitials={displayInitials}
           userEmail={displayEmail}
           userRole={displayRole}
+          role={profile?.role}
           compact={compact}
         />
       </div>

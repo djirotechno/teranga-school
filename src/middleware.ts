@@ -11,6 +11,33 @@ const PUBLIC_AUTH_ROUTES = [
 
 const PUBLIC_UTILITY_ROUTES = ["/reinitialiser-mot-de-passe"];
 
+const ELEVE_ROUTES = [
+  "/accueil",
+  "/matieres",
+  "/bibliotheque",
+  "/forum",
+  "/messages",
+  "/mon-suivi",
+  "/compte",
+];
+
+const ENSEIGNANT_ROUTES = ["/enseignant"];
+
+const ADMIN_ROUTES = ["/admin"];
+
+function isAllowedForRole(pathname: string, role: UserRole): boolean {
+  if (role === "eleve") {
+    return isRouteMatch(pathname, ELEVE_ROUTES);
+  }
+  if (role === "enseignant") {
+    return isRouteMatch(pathname, ENSEIGNANT_ROUTES);
+  }
+  if (role === "admin") {
+    return isRouteMatch(pathname, ADMIN_ROUTES);
+  }
+  return false;
+}
+
 function isRouteMatch(pathname: string, prefixes: string[]): boolean {
   return prefixes.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
@@ -92,19 +119,11 @@ export async function middleware(request: NextRequest) {
         return NextResponse.redirect(redirectUrl);
       }
 
-      if (pathname.startsWith("/admin") && role !== "admin") {
+      // Isolation stricte des 3 espaces par rôle (RBAC)
+      if (!isAllowedForRole(pathname, role)) {
         const redirectUrl = request.nextUrl.clone();
         redirectUrl.pathname = roleHome;
-        return NextResponse.redirect(redirectUrl);
-      }
-
-      if (
-        pathname.startsWith("/enseignant") &&
-        role !== "enseignant" &&
-        role !== "admin"
-      ) {
-        const redirectUrl = request.nextUrl.clone();
-        redirectUrl.pathname = roleHome;
+        redirectUrl.search = "";
         return NextResponse.redirect(redirectUrl);
       }
     }
