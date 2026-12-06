@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Lock, Eye, EyeOff, ChevronDown } from 'lucide-react';
+import { Lock, Eye, EyeOff, ChevronDown, GraduationCap, Info } from 'lucide-react';
 import { signUp } from '@/lib/auth-client';
 
 export default function InscriptionPage() {
@@ -102,11 +102,15 @@ export default function InscriptionPage() {
     <div className="w-full">
       {/* En-tête */}
       <div className="mb-7">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#0F3833]/10 text-[#0F3833] mb-3">
+          <GraduationCap className="w-3.5 h-3.5" />
+          Espace Élève
+        </span>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-stone-900 tracking-tight">
-          Créer mon compte
+          Créer mon compte élève
         </h1>
         <p className="text-sm text-stone-500 mt-1">
-          Rejoins ton espace d&apos;apprentissage.
+          Inscription dédiée aux élèves. Rejoins ton espace d&apos;apprentissage.
         </p>
       </div>
 
@@ -161,7 +165,7 @@ export default function InscriptionPage() {
               <option value="Première">Première</option>
               <option value="Seconde">Seconde</option>
               <option value="Troisième">Troisième</option>
-              <option value="Autre">Autre / Enseignant</option>
+              <option value="Autre">Autre</option>
             </select>
             <ChevronDown className="w-4 h-4 text-stone-400 absolute right-3.5 pointer-events-none" />
           </div>
@@ -222,7 +226,15 @@ export default function InscriptionPage() {
         </button>
       </form>
 
-      <div className="mt-7 text-center text-xs sm:text-sm text-stone-600">
+      <div className="mt-5 p-3.5 rounded-xl bg-stone-100/80 border border-stone-200/80 flex items-start gap-2.5 text-xs text-stone-600 leading-relaxed">
+        <Info className="w-4 h-4 text-[#0F3833] shrink-0 mt-0.5" />
+        <p>
+          <strong className="font-semibold text-stone-800">Vous êtes enseignant ?</strong>{' '}
+          Cette inscription est réservée aux élèves. Les comptes enseignants sont créés par l&apos;administration.
+        </p>
+      </div>
+
+      <div className="mt-6 text-center text-xs sm:text-sm text-stone-600">
         Tu as déjà un compte ?{' '}
         <Link
           href="/connexion"
