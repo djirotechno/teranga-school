@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import {
   User,
   Settings,
@@ -28,6 +28,7 @@ export function ProfileDropdown({
   compact = false,
 }: ProfileDropdownProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -41,7 +42,10 @@ export function ProfileDropdown({
     } finally {
       setIsOpen(false);
       setIsSigningOut(false);
-      router.push('/connexion');
+      const logoutTarget = pathname?.startsWith('/admin')
+        ? '/admin/connexion'
+        : '/connexion';
+      router.push(logoutTarget);
       router.refresh();
     }
   };

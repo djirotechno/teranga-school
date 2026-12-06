@@ -6,6 +6,7 @@ const PUBLIC_AUTH_ROUTES = [
   "/connexion",
   "/inscription",
   "/mot-de-passe-oublie",
+  "/admin/connexion",
 ];
 
 const PUBLIC_UTILITY_ROUTES = ["/reinitialiser-mot-de-passe"];
@@ -35,7 +36,9 @@ export async function middleware(request: NextRequest) {
     }
 
     const redirectUrl = request.nextUrl.clone();
-    redirectUrl.pathname = "/connexion";
+    redirectUrl.pathname = pathname.startsWith("/admin")
+      ? "/admin/connexion"
+      : "/connexion";
     redirectUrl.searchParams.set("next", pathname);
     return NextResponse.redirect(redirectUrl);
   }
@@ -56,14 +59,21 @@ export async function middleware(request: NextRequest) {
         return NextResponse.next();
       }
       const redirectUrl = request.nextUrl.clone();
-      redirectUrl.pathname = "/connexion";
+      redirectUrl.pathname = pathname.startsWith("/admin")
+        ? "/admin/connexion"
+        : "/connexion";
       redirectUrl.searchParams.set("next", pathname);
       return NextResponse.redirect(redirectUrl);
     }
 
     if (meResponse.status === 403) {
+      if (pathname === "/connexion" || pathname === "/admin/connexion") {
+        return NextResponse.next();
+      }
       const redirectUrl = request.nextUrl.clone();
-      redirectUrl.pathname = "/connexion";
+      redirectUrl.pathname = pathname.startsWith("/admin")
+        ? "/admin/connexion"
+        : "/connexion";
       redirectUrl.searchParams.set("error", "compte_suspendu");
       return NextResponse.redirect(redirectUrl);
     }

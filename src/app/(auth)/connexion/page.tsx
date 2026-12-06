@@ -5,7 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { User, Lock, Eye, EyeOff } from 'lucide-react';
-import { signIn } from '@/lib/auth-client';
+import { signIn, signOut } from '@/lib/auth-client';
 import { getHomePathForRole, type UserRole } from '@/types/user';
 
 function ConnexionForm() {
@@ -54,14 +54,48 @@ function ConnexionForm() {
         return;
       }
 
-      // Redirection vers le paramètre ?next= s'il est interne, sinon selon le rôle
-      if (nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')) {
+      // Récupération du rôle autoritaire via /api/me (fallback sur la session)
+      let userRole: UserRole | undefined = (data.user as { role?: UserRole }).role;
+      try {
+        const meRes = await fetch('/api/me', { cache: 'no-store' });
+        if (meRes.status === 403) {
+          await signOut();
+          setErrorMsg(
+            "Ton compte est temporairement suspendu. Contacte le support Téranga S'cool."
+          );
+          return;
+        }
+        if (meRes.ok) {
+          const meData = (await meRes.json()) as { profile?: { role?: UserRole } };
+          if (meData.profile?.role) {
+            userRole = meData.profile.role;
+          }
+        }
+      } catch {
+        // Fallback sur le rôle renvoyé par Better Auth
+      }
+
+      // Les administrateurs doivent passer exclusivement par le portail dédié (/admin/connexion)
+      if (userRole === 'admin') {
+        await signOut();
+        setErrorMsg(
+          "Ce portail est réservé aux élèves et aux enseignants. Les administrateurs doivent utiliser le portail d'administration dédié."
+        );
+        return;
+      }
+
+      // Redirection vers le paramètre ?next= s'il est interne (hors /admin), sinon selon le rôle
+      if (
+        nextParam &&
+        nextParam.startsWith('/') &&
+        !nextParam.startsWith('//') &&
+        !nextParam.startsWith('/admin')
+      ) {
         router.push(nextParam);
         router.refresh();
         return;
       }
 
-      const userRole = (data.user as { role?: UserRole }).role;
       const target = getHomePathForRole(userRole);
       router.push(target);
       router.refresh();
@@ -91,7 +125,7 @@ function ConnexionForm() {
           Heureux de te revoir !
         </h1>
         <p className="text-sm text-stone-500 mt-1">
-          Connecte-toi à ton espace personnel.
+          Connecte-toi à ton espace élève ou enseignant.
         </p>
       </div>
 
