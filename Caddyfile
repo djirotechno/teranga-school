@@ -36,7 +36,16 @@ www.{$DOMAIN} {
 {$MEDIA_DOMAIN} {
     header {
         X-Content-Type-Options "nosniff"
+        Access-Control-Allow-Origin "https://{$DOMAIN}"
+        Access-Control-Allow-Methods "GET, HEAD, PUT, OPTIONS"
+        Access-Control-Allow-Headers "Range, Content-Type, Authorization"
+        Access-Control-Expose-Headers "Content-Length, Content-Range, Accept-Ranges, ETag"
         -Server
+    }
+
+    @cors_preflight method OPTIONS
+    handle @cors_preflight {
+        respond 204
     }
 
     request_body {

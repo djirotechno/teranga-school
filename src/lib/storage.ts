@@ -72,6 +72,7 @@ const MIME_BY_EXT: Record<string, string> = {
 
 const globalForStorage = globalThis as unknown as {
   terangaS3Client?: S3Client;
+  terangaS3PublicSigner?: S3Client;
   terangaCheckedBuckets?: Set<string>;
 };
 
@@ -104,6 +105,26 @@ export function getS3Client(): S3Client {
     });
   }
   return globalForStorage.terangaS3Client;
+}
+
+/**
+ * Client S3 dédié uniquement à la signature d'URLs présignées destinées au navigateur.
+ * Utilise S3_PUBLIC_URL (ex. https://media.terangascool.com) afin que la signature SigV4
+ * corresponde au header Host envoyé par le navigateur via Caddy.
+ */
+export function getS3PublicSignerClient(): S3Client {
+  if (!globalForStorage.terangaS3PublicSigner) {
+    globalForStorage.terangaS3PublicSigner = new S3Client({
+      endpoint: process.env.S3_PUBLIC_URL || process.env.S3_ENDPOINT,
+      region: process.env.S3_REGION ?? "us-east-1",
+      credentials: {
+        accessKeyId: process.env.S3_ACCESS_KEY ?? "",
+        secretAccessKey: process.env.S3_SECRET_KEY ?? "",
+      },
+      forcePathStyle: true,
+    });
+  }
+  return globalForStorage.terangaS3PublicSigner;
 }
 
 export async function ensureBucketExists(bucket: StorageBucket): Promise<void> {
@@ -155,7 +176,7 @@ export async function createPresignedUploadUrl(params: {
   }
 
   await ensureBucketExists(params.bucket);
-  const s3 = getS3Client();
+  const s3 = getS3PublicSignerClient();
   const command = new PutObjectCommand({
     Bucket: params.bucket,
     Key: params.key,
@@ -191,13 +212,13 @@ export async function createPresignedDownloadUrl(params: {
   if (!isS3Enabled()) {
     return `/api/uploads/${params.bucket}/${params.key}`;
   }
-  const s3 = getS3Client();
+  const s3 = getS3PublicSignerClient();
   const command = new GetObjectCommand({
     Bucket: params.bucket,
     Key: params.key,
   });
   return getSignedUrl(s3, command, {
-    expiresIn: params.expiresInSeconds ?? 300,
+    expiresIn: params.expiresInSeconds ?? 900,
   });
 }
 

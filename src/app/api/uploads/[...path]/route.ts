@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth-guard";
-import { isValidBucket, readUploadedFile } from "@/lib/storage";
+import {
+  createPresignedDownloadUrl,
+  isS3Enabled,
+  isValidBucket,
+  readUploadedFile,
+} from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -30,6 +35,31 @@ export async function GET(
         { error: "Accès interdit à la copie d'un autre élève." },
         { status: 403 }
       );
+    }
+  }
+
+  // Pour les vidéos et notes vocales sur RustFS/S3 : redirection 302 vers une URL présignée (15 min)
+  // Caddy + RustFS gèrent nativement le streaming HTTP Range (206 Partial Content) sans consommer la RAM de Node.js.
+  if (
+    (bucket === "cours-videos" || bucket === "notes-vocales") &&
+    isS3Enabled()
+  ) {
+    const safeKey = fileSegments
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0 && s !== "." && s !== "..")
+      .join("/");
+    if (safeKey) {
+      const signedUrl = await createPresignedDownloadUrl({
+        bucket,
+        key: safeKey,
+        expiresInSeconds: 900,
+      });
+      return NextResponse.redirect(signedUrl, {
+        status: 302,
+        headers: {
+          "Cache-Control": "private, no-store",
+        },
+      });
     }
   }
 
