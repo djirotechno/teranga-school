@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "storage:init": "tsx scripts/init-rustfs-buckets.ts"
+    "storage:init": "tsx scripts/init-rustfs-buckets.ts",
+    "seed:test-users": "tsx scripts/seed-test-users.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1184.0",
