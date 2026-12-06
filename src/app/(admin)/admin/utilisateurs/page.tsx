@@ -10,6 +10,11 @@ import {
   Trash2,
   AlertCircle,
   Loader2,
+  UserPlus,
+  Eye,
+  EyeOff,
+  RefreshCw,
+  Copy,
 } from 'lucide-react';
 import { getInitials } from '@/hooks/useCurrentProfile';
 import type {
@@ -31,6 +36,41 @@ const STATUS_LABELS: Record<AccountStatus, string> = {
   suspendu: 'Suspendu',
 };
 
+interface MatiereOption {
+  id: string;
+  nom: string;
+}
+
+function generateSecurePassword(length = 12): string {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const digits = '23456789';
+  const symbols = '!@#$%&*?';
+  const all = upper + lower + digits + symbols;
+
+  const bytes = new Uint32Array(length);
+  crypto.getRandomValues(bytes);
+
+  const chars: string[] = [
+    upper[bytes[0] % upper.length],
+    lower[bytes[1] % lower.length],
+    digits[bytes[2] % digits.length],
+    symbols[bytes[3] % symbols.length],
+  ];
+
+  for (let i = 4; i < length; i++) {
+    chars.push(all[bytes[i] % all.length]);
+  }
+
+  // Mélange Fisher-Yates
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = bytes[i] % (i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+
+  return chars.join('');
+}
+
 export default function AdminUtilisateursPage() {
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -46,6 +86,19 @@ export default function AdminUtilisateursPage() {
   const [editNiveau, setEditNiveau] = useState<NiveauScolaire>('Terminale');
   const [saving, setSaving] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+
+  // Create teacher modal state
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [teacherName, setTeacherName] = useState('');
+  const [teacherEmail, setTeacherEmail] = useState('');
+  const [teacherPhone, setTeacherPhone] = useState('');
+  const [teacherPassword, setTeacherPassword] = useState('');
+  const [showTeacherPassword, setShowTeacherPassword] = useState(false);
+  const [copiedPassword, setCopiedPassword] = useState(false);
+  const [selectedMatiereIds, setSelectedMatiereIds] = useState<string[]>([]);
+  const [matieresList, setMatieresList] = useState<MatiereOption[]>([]);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
 
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
   const showToast = (text: string, error = false) => {
@@ -72,6 +125,106 @@ export default function AdminUtilisateursPage() {
   useEffect(() => {
     loadUsers();
   }, [loadUsers]);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/matieres', { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!active || !json?.matieres) return;
+        setMatieresList(
+          (json.matieres as { id: string; nom: string }[]).map((m) => ({
+            id: m.id,
+            nom: m.nom,
+          }))
+        );
+      })
+      .catch(() => {
+        // Silencieux : les matières sont optionnelles à la création
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleOpenCreateModal = () => {
+    setTeacherName('');
+    setTeacherEmail('');
+    setTeacherPhone('');
+    setTeacherPassword('');
+    setShowTeacherPassword(false);
+    setCopiedPassword(false);
+    setSelectedMatiereIds([]);
+    setCreateError(null);
+    setIsCreateOpen(true);
+  };
+
+  const handleGeneratePassword = () => {
+    const pwd = generateSecurePassword(12);
+    setTeacherPassword(pwd);
+    setShowTeacherPassword(true);
+    setCopiedPassword(false);
+  };
+
+  const handleCopyPassword = async () => {
+    if (!teacherPassword) return;
+    try {
+      await navigator.clipboard.writeText(teacherPassword);
+      setCopiedPassword(true);
+      setTimeout(() => setCopiedPassword(false), 2000);
+    } catch {
+      showToast('Impossible de copier automatiquement le mot de passe.', true);
+    }
+  };
+
+  const toggleMatiereSelection = (matiereId: string) => {
+    setSelectedMatiereIds((prev) =>
+      prev.includes(matiereId)
+        ? prev.filter((id) => id !== matiereId)
+        : [...prev, matiereId]
+    );
+  };
+
+  const handleCreateTeacher = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreateError(null);
+
+    if (teacherPassword.length < 8) {
+      setCreateError('Le mot de passe doit contenir au moins 8 caractères.');
+      return;
+    }
+
+    setCreating(true);
+    try {
+      const res = await fetch('/api/admin/utilisateurs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          full_name: teacherName.trim(),
+          email: teacherEmail.trim().toLowerCase(),
+          phone: teacherPhone.trim() || undefined,
+          password: teacherPassword,
+          matiere_ids: selectedMatiereIds,
+        }),
+      });
+
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setCreateError(json.error ?? 'Impossible de créer ce compte enseignant.');
+        return;
+      }
+
+      const createdName = teacherName.trim();
+      setIsCreateOpen(false);
+      await loadUsers();
+      showToast(`Compte enseignant « ${createdName} » créé avec succès !`);
+    } catch {
+      setCreateError('Erreur réseau lors de la création du compte.');
+    } finally {
+      setCreating(false);
+    }
+  };
 
   const filteredUsers = useMemo(() => {
     return users.filter((user) => {
@@ -174,13 +327,24 @@ export default function AdminUtilisateursPage() {
         </div>
       )}
 
-      <div>
-        <h1 className="text-3xl sm:text-4xl font-extrabold text-[#111827] tracking-tight">
-          Utilisateurs
-        </h1>
-        <p className="text-stone-500 text-sm sm:text-base mt-1.5">
-          Gérer les comptes, rôles et statuts ({users.length} inscrits).
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-[#111827] tracking-tight">
+            Utilisateurs
+          </h1>
+          <p className="text-stone-500 text-sm sm:text-base mt-1.5">
+            Gérer les comptes, rôles et statuts ({users.length} inscrits).
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleOpenCreateModal}
+          className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#E75A24] hover:bg-[#D04D1B] active:bg-[#B83E12] text-white text-sm font-bold shadow-xs hover:shadow-md transition-all cursor-pointer shrink-0"
+        >
+          <UserPlus className="w-4 h-4" />
+          <span>+ Créer un enseignant</span>
+        </button>
       </div>
 
       {/* Filter Dropdown */}
@@ -295,6 +459,192 @@ export default function AdminUtilisateursPage() {
           </div>
         )}
       </div>
+
+      {/* Create Teacher Modal */}
+      {isCreateOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
+          <div className="fixed inset-0" onClick={() => !creating && setIsCreateOpen(false)} />
+          <div className="relative bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-stone-200 z-10">
+            <div className="flex items-center justify-between pb-4 border-b border-stone-100">
+              <div>
+                <h3 className="text-xl font-bold text-[#111827]">
+                  Créer un compte enseignant
+                </h3>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  L&apos;enseignant pourra se connecter sur /connexion avec ces identifiants.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => !creating && setIsCreateOpen(false)}
+                className="text-stone-400 hover:text-stone-600 p-1 rounded-lg hover:bg-stone-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {createError && (
+              <div className="mt-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{createError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleCreateTeacher} className="space-y-4 pt-4">
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
+                  Nom complet *
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  value={teacherName}
+                  onChange={(e) => setTeacherName(e.target.value)}
+                  placeholder="M. Mamadou Ndiaye"
+                  className="w-full px-4 py-2.5 rounded-xl border border-stone-200 focus:outline-none focus:border-[#0F3833] text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
+                  Adresse e-mail (login) *
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={teacherEmail}
+                  onChange={(e) => setTeacherEmail(e.target.value)}
+                  placeholder="mamadou.ndiaye@terangascool.sn"
+                  className="w-full px-4 py-2.5 rounded-xl border border-stone-200 focus:outline-none focus:border-[#0F3833] text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
+                  Téléphone <span className="font-normal lowercase text-stone-400">(optionnel)</span>
+                </label>
+                <input
+                  type="tel"
+                  value={teacherPhone}
+                  onChange={(e) => setTeacherPhone(e.target.value)}
+                  placeholder="77 000 00 00"
+                  className="w-full px-4 py-2.5 rounded-xl border border-stone-200 focus:outline-none focus:border-[#0F3833] text-sm"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600">
+                    Mot de passe *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleGeneratePassword}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F3833] hover:text-[#E75A24] transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Générer</span>
+                  </button>
+                </div>
+                <div className="relative flex items-center">
+                  <input
+                    type={showTeacherPassword ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    value={teacherPassword}
+                    onChange={(e) => {
+                      setTeacherPassword(e.target.value);
+                      setCopiedPassword(false);
+                    }}
+                    placeholder="Au moins 8 caractères"
+                    className="w-full pl-4 pr-20 py-2.5 rounded-xl border border-stone-200 focus:outline-none focus:border-[#0F3833] text-sm font-mono"
+                  />
+                  <div className="absolute right-2.5 flex items-center gap-1">
+                    {teacherPassword && (
+                      <button
+                        type="button"
+                        onClick={handleCopyPassword}
+                        title="Copier le mot de passe"
+                        className="p-1.5 text-stone-400 hover:text-[#0F3833] rounded-lg hover:bg-stone-100 transition-colors cursor-pointer"
+                      >
+                        {copiedPassword ? (
+                          <Check className="w-4 h-4 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-4 h-4" />
+                        )}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowTeacherPassword((prev) => !prev)}
+                      title={showTeacherPassword ? 'Masquer' : 'Afficher'}
+                      className="p-1.5 text-stone-400 hover:text-stone-600 rounded-lg hover:bg-stone-100 transition-colors cursor-pointer"
+                    >
+                      {showTeacherPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+                <p className="text-[11px] text-stone-500 mt-1">
+                  Notez ou copiez ce mot de passe pour le transmettre à l&apos;enseignant.
+                </p>
+              </div>
+
+              {matieresList.length > 0 && (
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-2">
+                    Matières associées{' '}
+                    <span className="font-normal lowercase text-stone-400">(optionnel)</span>
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {matieresList.map((matiere) => {
+                      const isSelected = selectedMatiereIds.includes(matiere.id);
+                      return (
+                        <button
+                          key={matiere.id}
+                          type="button"
+                          onClick={() => toggleMatiereSelection(matiere.id)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-[#0F3833] text-white border-[#0F3833]'
+                              : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-stone-300'
+                          }`}
+                        >
+                          {isSelected && <Check className="w-3.5 h-3.5" />}
+                          <span>{matiere.nom}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-stone-100">
+                <button
+                  type="button"
+                  onClick={() => setIsCreateOpen(false)}
+                  disabled={creating}
+                  className="px-4 py-2.5 rounded-xl text-sm font-medium text-stone-600 hover:bg-stone-100 cursor-pointer disabled:opacity-60"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={creating}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F3833] hover:bg-[#0B2B27] text-white text-sm font-semibold shadow-xs cursor-pointer disabled:opacity-60"
+                >
+                  {creating && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>Créer le compte</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Edit Modal */}
       {editingUser && (
