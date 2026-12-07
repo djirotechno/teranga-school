@@ -13,27 +13,56 @@ import { requireApiAuth } from "@/lib/auth-guard";
 
 export const dynamic = "force-dynamic";
 
-const createDiscussionSchema = z.object({
-  titre: z.string().trim().min(3, "Le titre doit comporter au moins 3 caractères.").max(200),
-  contenu: z.string().trim().max(4000).nullable().optional(),
-  matiere_id: z.string().uuid().nullable().optional(),
-  chapitre_id: z.string().uuid().nullable().optional(),
-  audio_url: z.string().trim().max(500).nullable().optional(),
-  audio_duration: z.number().int().min(0).max(3600).nullable().optional(),
-});
+const audioUrlSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .refine(
+    (val) => val.startsWith("/api/uploads/notes-vocales/"),
+    "URL de note vocale invalide."
+  );
+
+const createDiscussionSchema = z
+  .object({
+    titre: z
+      .string()
+      .trim()
+      .min(5, "Le titre doit comporter au moins 5 caractères.")
+      .max(200, "Le titre est trop long (200 caractères maximum)."),
+    contenu: z.string().trim().max(4000).nullable().optional(),
+    matiere_id: z.string().uuid().nullable().optional(),
+    chapitre_id: z.string().uuid().nullable().optional(),
+    audio_url: audioUrlSchema.nullable().optional(),
+    audio_duration: z.number().int().min(1).max(3600).nullable().optional(),
+  })
+  .refine((data) => Boolean(data.contenu?.trim() || data.audio_url), {
+    message: "Veuillez rédiger votre question ou enregistrer une note vocale.",
+  });
 
 export async function GET() {
   const { errorResponse } = await requireApiAuth();
   if (errorResponse) return errorResponse;
 
-  const [matRows, discRows, repRows] = await Promise.all([
+  const [matRows, chapRows, discRows, repRows] = await Promise.all([
     db
-      .select({ id: matieres.id, nom: matieres.nom })
+      .select({ id: matieres.id, nom: matieres.nom, statut: matieres.statut })
       .from(matieres)
       .orderBy(asc(matieres.ordre)),
     db
       .select({
+        id: chapitres.id,
+        matiereId: chapitres.matiereId,
+        numero: chapitres.numero,
+        titre: chapitres.titre,
+      })
+      .from(chapitres)
+      .orderBy(asc(chapitres.ordre)),
+    db
+      .select({
         id: forumDiscussions.id,
+        authorId: forumDiscussions.authorId,
+        matiereId: forumDiscussions.matiereId,
+        chapitreId: forumDiscussions.chapitreId,
         titre: forumDiscussions.titre,
         contenu: forumDiscussions.contenu,
         audioUrl: forumDiscussions.audioUrl,
@@ -55,9 +84,11 @@ export async function GET() {
       .select({
         id: forumReponses.id,
         discussionId: forumReponses.discussionId,
+        authorId: forumReponses.authorId,
         contenu: forumReponses.contenu,
         audioUrl: forumReponses.audioUrl,
         audioDuration: forumReponses.audioDuration,
+        isValidated: forumReponses.isValidated,
         isTeacherReply: forumReponses.isTeacherReply,
         createdAt: forumReponses.createdAt,
         authorName: profiles.fullName,
@@ -77,8 +108,17 @@ export async function GET() {
 
   return NextResponse.json({
     matieres: matRows,
+    chapitres: chapRows.map((c) => ({
+      id: c.id,
+      matiere_id: c.matiereId,
+      numero: c.numero,
+      titre: c.titre,
+    })),
     discussions: discRows.map((d) => ({
       id: d.id,
+      author_id: d.authorId,
+      matiere_id: d.matiereId,
+      chapitre_id: d.chapitreId,
       titre: d.titre,
       contenu: d.contenu,
       audio_url: d.audioUrl,
@@ -92,9 +132,11 @@ export async function GET() {
       author_role: d.authorRole ?? "eleve",
       reponses: (repliesByDisc.get(d.id) ?? []).map((r) => ({
         id: r.id,
+        author_id: r.authorId,
         contenu: r.contenu,
         audio_url: r.audioUrl,
         audio_duration: r.audioDuration,
+        is_validated: r.isValidated,
         is_teacher_reply: r.isTeacherReply,
         created_at: r.createdAt.toISOString(),
         author_name: r.authorName ?? "Utilisateur",
@@ -119,6 +161,13 @@ export async function POST(request: Request) {
     }
 
     const d = parsed.data;
+    const cleanContent = d.contenu?.trim() || null;
+    const audioUrl = d.audio_url ?? null;
+    const audioDuration =
+      audioUrl && d.audio_duration && d.audio_duration > 0
+        ? Math.round(d.audio_duration)
+        : null;
+
     const [created] = await db
       .insert(forumDiscussions)
       .values({
@@ -126,9 +175,9 @@ export async function POST(request: Request) {
         matiereId: d.matiere_id ?? null,
         chapitreId: d.chapitre_id ?? null,
         titre: d.titre,
-        contenu: d.contenu || (d.audio_url ? "Question vocale" : null),
-        audioUrl: d.audio_url ?? null,
-        audioDuration: d.audio_duration ?? null,
+        contenu: cleanContent || (audioUrl ? "Question posée par note vocale" : null),
+        audioUrl,
+        audioDuration,
       })
       .returning();
 

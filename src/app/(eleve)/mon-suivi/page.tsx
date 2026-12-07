@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import ProgressBar from '@/components/ui/ProgressBar';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
+import { normalizeMatiereTag } from '@/lib/utils/formatters';
 import type { ExerciseItem, SubjectProgress } from '@/types/pedagogie';
 
 const SUBJECT_STYLES: Record<string, { iconBg: string; iconColor: string; gradient: string; dotColor: string }> = {
@@ -28,6 +29,12 @@ const SUBJECT_STYLES: Record<string, { iconBg: string; iconColor: string; gradie
     iconColor: 'text-[#E75A24]',
     gradient: 'from-[#E75A24] to-[#F79361]',
     dotColor: 'bg-[#E75A24]',
+  },
+  'Histoire-Géo': {
+    iconBg: 'bg-[#EAF7EE]',
+    iconColor: 'text-[#236B48]',
+    gradient: 'from-[#236B48] to-[#409A68]',
+    dotColor: 'bg-[#236B48]',
   },
   'Histoire-Géographie': {
     iconBg: 'bg-[#EAF7EE]',
@@ -40,6 +47,24 @@ const SUBJECT_STYLES: Record<string, { iconBg: string; iconColor: string; gradie
     iconColor: 'text-[#6355D8]',
     gradient: 'from-[#6355D8] to-[#8C82EA]',
     dotColor: 'bg-[#6355D8]',
+  },
+  Mathématiques: {
+    iconBg: 'bg-[#E6F0FA]',
+    iconColor: 'text-[#1D63B8]',
+    gradient: 'from-[#1D63B8] to-[#4B8FE2]',
+    dotColor: 'bg-[#1D63B8]',
+  },
+  'Sciences Physiques': {
+    iconBg: 'bg-[#FEF3E2]',
+    iconColor: 'text-[#B86B1D]',
+    gradient: 'from-[#B86B1D] to-[#E59A45]',
+    dotColor: 'bg-[#B86B1D]',
+  },
+  SVT: {
+    iconBg: 'bg-[#E8F6F1]',
+    iconColor: 'text-[#157A5E]',
+    gradient: 'from-[#157A5E] to-[#34A885]',
+    dotColor: 'bg-[#157A5E]',
   },
 };
 
@@ -105,7 +130,7 @@ export default function MonSuiviPage() {
         const mat = e.matiere_nom ?? 'Matière';
         const teacher = e.enseignant_nom ?? 'Enseignant';
         const s = e.soumission;
-        const style = SUBJECT_STYLES[mat] ?? {
+        const style = SUBJECT_STYLES[mat] ?? SUBJECT_STYLES[normalizeMatiereTag(mat)] ?? {
           iconBg: 'bg-stone-100',
           iconColor: 'text-[#0F3833]',
           gradient: 'from-[#0F3833] to-[#257366]',
@@ -151,8 +176,15 @@ export default function MonSuiviPage() {
       });
 
       setExercises(mappedExos);
-      if (mappedExos.length > 0 && !targetExerciceId) {
-        setTargetExerciceId(mappedExos[0].exerciceId);
+      if (mappedExos.length > 0) {
+        const preferred =
+          mappedExos.find((x) => x.status !== 'corrected')?.exerciceId ??
+          mappedExos[0].exerciceId;
+        setTargetExerciceId((prev) =>
+          prev && mappedExos.some((x) => x.exerciceId === prev) ? prev : preferred
+        );
+      } else {
+        setTargetExerciceId('');
       }
 
       const bySubject = new Map<string, { sumPct: number; count: number; secs: number }>();
@@ -168,7 +200,7 @@ export default function MonSuiviPage() {
       }
 
       const progressList: SubjectProgress[] = Array.from(bySubject.entries()).map(([name, agg]) => {
-        const style = SUBJECT_STYLES[name] ?? {
+        const style = SUBJECT_STYLES[name] ?? SUBJECT_STYLES[normalizeMatiereTag(name)] ?? {
           gradient: 'from-[#0F3833] to-[#257366]',
           dotColor: 'bg-[#0F3833]',
         };
@@ -191,7 +223,7 @@ export default function MonSuiviPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [profile, targetExerciceId]);
+  }, [profile]);
 
   useEffect(() => {
     loadSuivi();
@@ -201,9 +233,31 @@ export default function MonSuiviPage() {
     activeFilter === 'all' ? true : exo.status === activeFilter
   );
 
+  const openDepositModal = (preselectedId?: string) => {
+    const nextId =
+      preselectedId ||
+      targetExerciceId ||
+      exercises.find((x) => x.status !== 'corrected')?.exerciceId ||
+      exercises[0]?.exerciceId ||
+      '';
+    setTargetExerciceId(nextId);
+    setIsUploadOpen(true);
+  };
+
   const handleDepositSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!profile || !targetExerciceId) return;
+    if (!profile) {
+      showToast('Session expirée. Merci de vous reconnecter.', true);
+      return;
+    }
+    if (!targetExerciceId) {
+      showToast('Veuillez sélectionner un exercice avant de déposer votre copie.', true);
+      return;
+    }
+    if (!uploadFile && !uploadComment.trim()) {
+      showToast('Ajoutez un fichier ou rédigez votre réponse pour l’enseignant.', true);
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -370,16 +424,28 @@ export default function MonSuiviPage() {
       </div>
 
       <div className="bg-white rounded-2xl p-6 sm:p-7 border border-stone-100 shadow-[0_2px_8px_rgba(0,0,0,0.02)] space-y-3">
-        <h3 className="font-bold text-base sm:text-lg text-stone-900">Déposer un exercice</h3>
-        <p className="text-xs sm:text-sm text-stone-500 font-normal">
-          Envoie un document ou une photo lisible à ton enseignant.
-        </p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 className="font-bold text-base sm:text-lg text-stone-900">Déposer un exercice</h3>
+            <p className="text-xs sm:text-sm text-stone-500 font-normal mt-0.5">
+              {exercises.length > 0
+                ? 'Envoie un document ou une photo lisible à ton enseignant.'
+                : 'Aucun exercice publié pour le moment. Dès qu’un enseignant publie un devoir, tu pourras le déposer ici.'}
+            </p>
+          </div>
+          <Link
+            href="/mon-suivi/exercices"
+            className="text-xs font-bold text-[#0F3833] hover:text-[#E75A24] transition-colors shrink-0"
+          >
+            Voir tous les exercices →
+          </Link>
+        </div>
         <div>
           <button
             type="button"
-            onClick={() => setIsUploadOpen(true)}
-            disabled={exercises.length === 0}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#E75A24] text-white hover:bg-[#D04D1B] font-medium text-sm transition-all shadow-xs active:scale-95 cursor-pointer disabled:opacity-50"
+            onClick={() => openDepositModal()}
+            disabled={isLoading || exercises.length === 0}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#E75A24] text-white hover:bg-[#D04D1B] font-medium text-sm transition-all shadow-xs active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Paperclip className="w-4 h-4" />
             <span>Joindre mon travail</span>
@@ -549,9 +615,9 @@ export default function MonSuiviPage() {
               {selectedExercise.status !== 'corrected' ? (
                 <button
                   onClick={() => {
-                    setTargetExerciceId(selectedExercise.exerciceId);
+                    const exoId = selectedExercise.exerciceId;
                     setSelectedExercise(null);
-                    setIsUploadOpen(true);
+                    openDepositModal(exoId);
                   }}
                   className="w-full py-2.5 rounded-xl bg-[#E75A24] text-white hover:bg-[#D04D1B] font-semibold text-sm transition-colors shadow-xs cursor-pointer"
                 >

@@ -142,11 +142,9 @@ export function CourseComments({
       }
 
       const created = mapApiComment(data.commentaire);
-      setComments((prev) => {
-        const next = [created, ...prev];
-        onCountChange?.(next.length);
-        return next;
-      });
+      const next = [created, ...comments];
+      setComments(next);
+      onCountChange?.(next.length);
       setInputText('');
       showToast('Votre commentaire a été publié avec succès !');
     } catch {
@@ -185,11 +183,9 @@ export function CourseComments({
         return;
       }
       const created = mapApiComment(data.commentaire);
-      setComments((prev) => {
-        const next = [created, ...prev];
-        onCountChange?.(next.length);
-        return next;
-      });
+      const next = [created, ...comments];
+      setComments(next);
+      onCountChange?.(next.length);
       showToast('Votre note vocale a été enregistrée et envoyée !');
     } catch {
       showToast('Erreur réseau lors de l’envoi de la note vocale.');

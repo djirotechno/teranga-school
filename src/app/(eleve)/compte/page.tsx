@@ -1043,7 +1043,7 @@ function CompteContent() {
                   }`}
                 >
                   <div className="text-sm font-bold text-stone-900">Pack Terminale Mensuel</div>
-                  <div className="text-xl font-black text-[#E75A24] mt-1">2 500 FCFA / mois</div>
+                  <div className="text-xl font-black text-[#E75A24] mt-1">1 500 FCFA / mois</div>
                 </button>
                 <button
                   type="button"

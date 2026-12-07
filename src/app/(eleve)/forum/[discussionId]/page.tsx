@@ -1,71 +1,244 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import {
   ArrowLeft,
   MessageSquare,
   CheckCircle2,
   Mic,
   Send,
-  UserCheck
+  UserCheck,
+  Award,
+  Loader2,
+  AlertCircle,
+  Trash2,
 } from 'lucide-react';
-import { INITIAL_FORUM_TOPICS, ForumTopic, ForumReply } from '@/lib/constants/forum';
+import type { ForumTopic, ForumReply } from '@/types/communication';
 import AudioPlayer from '@/components/media/AudioPlayer';
 import AudioRecorder from '@/components/media/AudioRecorder';
+import { useCurrentProfile, getInitials } from '@/hooks/useCurrentProfile';
+import {
+  formatRelativeTime,
+  formatAudioSeconds,
+  getMatiereTagClasses,
+  normalizeMatiereTag,
+} from '@/lib/utils/formatters';
 
 export default function ForumDiscussionDetailPage() {
   const params = useParams();
-  const router = useRouter();
   const discussionId = params?.discussionId as string;
+  const { profile } = useCurrentProfile();
 
-  const foundTopic = INITIAL_FORUM_TOPICS.find((t) => t.id === discussionId) || INITIAL_FORUM_TOPICS[0];
-  const [topic, setTopic] = useState<ForumTopic>(foundTopic);
+  const [topic, setTopic] = useState<ForumTopic | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [notFoundError, setNotFoundError] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
   const [isRecordingReply, setIsRecordingReply] = useState(false);
-  const [audioDuration, setAudioDuration] = useState<string | null>(null);
+  const [replyAudio, setReplyAudio] = useState<{
+    url: string;
+    formattedDuration: string;
+    durationSeconds: number;
+  } | null>(null);
+  const [isSending, setIsSending] = useState(false);
+  const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
 
-  const handleSendReply = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!replyText.trim() && !audioDuration) return;
-
-    const newReply: ForumReply = {
-      id: `reply-${Date.now()}`,
-      authorName: 'Awa Diop',
-      authorRole: 'Élève',
-      avatarInitials: 'AD',
-      time: 'À l’instant',
-      content: replyText.trim(),
-      hasAudio: !!audioDuration,
-      audioDuration: audioDuration || undefined,
-    };
-
-    setTopic((prev) => ({
-      ...prev,
-      answers: (prev.replies?.length || 0) + 1,
-      replies: [...(prev.replies || []), newReply],
-    }));
-
-    setReplyText('');
-    setAudioDuration(null);
+  const showToast = (text: string, error = false) => {
+    setToast({ text, error });
+    setTimeout(() => setToast(null), 3500);
   };
 
-  const getTagColor = (tag: string) => {
-    switch (tag) {
-      case 'Français':
-        return 'bg-[#FBECE2] text-[#C85A2B] border-[#F4DACB]';
-      case 'Histoire-Géo':
-        return 'bg-[#EAF7EE] text-[#1B7843] border-[#C8EAD1]';
-      case 'Philosophie':
-        return 'bg-[#EDE9FE] text-[#5B21B6] border-[#DDD6FE]';
-      default:
-        return 'bg-stone-200 text-stone-700 border-stone-300';
+  const loadDiscussion = useCallback(async () => {
+    if (!discussionId) return;
+    setIsLoading(true);
+    setNotFoundError(null);
+    try {
+      const res = await fetch(`/api/forum/${discussionId}`, {
+        credentials: 'include',
+      });
+      const json = await res.json().catch(() => ({}));
+
+      if (!res.ok || !json.discussion) {
+        setNotFoundError(json.error ?? 'Discussion introuvable.');
+        setTopic(null);
+        return;
+      }
+
+      const row = json.discussion;
+      const replies: ForumReply[] = (row.reponses ?? []).map(
+        (r: {
+          id: string;
+          author_id: string;
+          contenu: string | null;
+          audio_url: string | null;
+          audio_duration: number | null;
+          is_validated: boolean;
+          is_teacher_reply: boolean;
+          created_at: string;
+          author_name: string;
+          author_role: string;
+        }) => ({
+          id: r.id,
+          authorId: r.author_id,
+          authorName: r.author_name ?? 'Utilisateur',
+          authorRole:
+            r.is_teacher_reply ||
+            r.author_role === 'enseignant' ||
+            r.author_role === 'admin'
+              ? 'Enseignant'
+              : 'Élève',
+          avatarInitials: getInitials(r.author_name),
+          time: formatRelativeTime(r.created_at),
+          content: r.contenu ?? '',
+          hasAudio: Boolean(r.audio_url),
+          audioUrl: r.audio_url,
+          audioDuration: formatAudioSeconds(r.audio_duration),
+          audioDurationSeconds: r.audio_duration,
+          isValidated: r.is_validated,
+        })
+      );
+
+      setTopic({
+        id: row.id,
+        authorId: row.author_id,
+        title: row.titre,
+        author: row.author_name ?? 'Utilisateur',
+        authorRole:
+          row.author_role === 'enseignant' || row.author_role === 'admin'
+            ? 'Enseignant'
+            : 'Élève',
+        avatarInitials: getInitials(row.author_name),
+        time: formatRelativeTime(row.created_at),
+        tag: normalizeMatiereTag(row.matiere_nom),
+        matiereId: row.matiere_id,
+        matiereNom: row.matiere_nom,
+        chapitreId: row.chapitre_id,
+        chapter: row.chapitre_titre ?? undefined,
+        content: row.contenu ?? '',
+        answers: replies.length,
+        isSolved: row.is_resolved,
+        hasAudio: Boolean(row.audio_url),
+        audioUrl: row.audio_url,
+        audioDuration: formatAudioSeconds(row.audio_duration),
+        audioDurationSeconds: row.audio_duration,
+        replies,
+      });
+    } catch {
+      setNotFoundError('Erreur réseau lors du chargement de la discussion.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [discussionId]);
+
+  useEffect(() => {
+    loadDiscussion();
+  }, [loadDiscussion]);
+
+  const handleSendReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if ((!replyText.trim() && !replyAudio) || !topic || isSending) return;
+
+    setIsSending(true);
+    try {
+      const res = await fetch(`/api/forum/${topic.id}/reponses`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          contenu: replyText.trim() || null,
+          audio_url: replyAudio?.url ?? null,
+          audio_duration: replyAudio?.durationSeconds ?? null,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        showToast(json.error ?? "Impossible d'envoyer la réponse.", true);
+        return;
+      }
+
+      setReplyText('');
+      setReplyAudio(null);
+      setIsRecordingReply(false);
+      await loadDiscussion();
+      showToast('Réponse ajoutée !');
+    } finally {
+      setIsSending(false);
     }
   };
 
+  const handleToggleSolved = async () => {
+    if (!topic) return;
+    const nextSolved = !topic.isSolved;
+    const res = await fetch(`/api/forum/${topic.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ is_resolved: nextSolved }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showToast(json.error ?? 'Action non autorisée.', true);
+      return;
+    }
+    setTopic((prev) => (prev ? { ...prev, isSolved: nextSolved } : prev));
+    showToast(nextSolved ? 'Discussion marquée comme résolue !' : 'Discussion rouverte.');
+  };
+
+  if (isLoading) {
+    return (
+      <div className="py-20 flex items-center justify-center gap-2 text-stone-500 text-sm">
+        <Loader2 className="w-5 h-5 animate-spin text-[#E75A24]" />
+        <span>Chargement de la discussion...</span>
+      </div>
+    );
+  }
+
+  if (notFoundError || !topic) {
+    return (
+      <div className="max-w-3xl mx-auto py-16 text-center space-y-4">
+        <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 mx-auto flex items-center justify-center">
+          <AlertCircle className="w-6 h-6" />
+        </div>
+        <h2 className="text-lg font-bold text-stone-900">
+          {notFoundError ?? 'Discussion introuvable'}
+        </h2>
+        <Link
+          href="/forum"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0F3833] text-white text-sm font-semibold hover:bg-[#184540] transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Retour au forum</span>
+        </Link>
+      </div>
+    );
+  }
+
+  const canResolve = Boolean(
+    profile &&
+      (topic.authorId === profile.id ||
+        profile.role === 'enseignant' ||
+        profile.role === 'admin')
+  );
+
   return (
     <div className="flex flex-col gap-6 max-w-4xl mx-auto w-full pb-14">
+      {toast && (
+        <div
+          className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 text-white text-sm rounded-2xl shadow-xl border border-white/10 ${
+            toast.error ? 'bg-red-700' : 'bg-[#0F3833]'
+          }`}
+        >
+          {toast.error ? (
+            <AlertCircle className="w-5 h-5 text-red-200 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+          )}
+          <span>{toast.text}</span>
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3.5">
@@ -77,7 +250,11 @@ export default function ForumDiscussionDetailPage() {
             <ArrowLeft className="w-5 h-5" />
           </Link>
           <div>
-            <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${getTagColor(topic.tag)}`}>
+            <span
+              className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${getMatiereTagClasses(
+                topic.tag
+              )}`}
+            >
               {topic.tag}
             </span>
             <p className="text-xs text-stone-500 mt-1">
@@ -86,18 +263,24 @@ export default function ForumDiscussionDetailPage() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setTopic((t) => ({ ...t, isSolved: !t.isSolved }))}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
-            topic.isSolved
-              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-              : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-50'
-          }`}
-        >
-          <CheckCircle2 className={`w-3.5 h-3.5 ${topic.isSolved ? 'text-emerald-600' : 'text-stone-400'}`} />
-          <span>{topic.isSolved ? 'Résolue' : 'Marquer comme résolue'}</span>
-        </button>
+        {canResolve && (
+          <button
+            type="button"
+            onClick={handleToggleSolved}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+              topic.isSolved
+                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-50'
+            }`}
+          >
+            <CheckCircle2
+              className={`w-3.5 h-3.5 ${
+                topic.isSolved ? 'text-emerald-600' : 'text-stone-400'
+              }`}
+            />
+            <span>{topic.isSolved ? 'Résolue' : 'Marquer comme résolue'}</span>
+          </button>
+        )}
       </div>
 
       {/* Main Question Card */}
@@ -107,8 +290,12 @@ export default function ForumDiscussionDetailPage() {
             {topic.avatarInitials}
           </div>
           <div>
-            <h3 className="font-bold text-sm sm:text-base text-stone-900">{topic.author}</h3>
-            <p className="text-xs text-stone-400">{topic.authorRole} · {topic.time}</p>
+            <h3 className="font-bold text-sm sm:text-base text-stone-900">
+              {topic.author}
+            </h3>
+            <p className="text-xs text-stone-400">
+              {topic.authorRole} · {topic.time}
+            </p>
           </div>
         </div>
 
@@ -116,17 +303,22 @@ export default function ForumDiscussionDetailPage() {
           {topic.title}
         </h1>
 
-        <p className="text-sm sm:text-base text-stone-700 leading-relaxed whitespace-pre-wrap">
-          {topic.content}
-        </p>
+        {topic.content && (
+          <p className="text-sm sm:text-base text-stone-700 leading-relaxed whitespace-pre-wrap">
+            {topic.content}
+          </p>
+        )}
 
-        {topic.hasAudio && topic.audioDuration && (
+        {(topic.hasAudio || topic.audioUrl) && (
           <div className="pt-3 border-t border-stone-100">
             <p className="text-xs font-semibold text-emerald-800 mb-2 flex items-center gap-1.5">
               <Mic className="w-3.5 h-3.5 text-emerald-600" />
-              Note vocale de l'auteur :
+              Note vocale de l&apos;auteur :
             </p>
-            <AudioPlayer duration={topic.audioDuration} />
+            <AudioPlayer
+              src={topic.audioUrl}
+              duration={topic.audioDuration ?? '0:30'}
+            />
           </div>
         )}
       </div>
@@ -138,7 +330,7 @@ export default function ForumDiscussionDetailPage() {
           <span>Réponses ({topic.replies?.length || 0})</span>
         </h2>
 
-        {(!topic.replies || topic.replies.length === 0) ? (
+        {!topic.replies || topic.replies.length === 0 ? (
           <div className="bg-white rounded-2xl p-8 text-center border border-dashed border-stone-200 text-stone-500 text-sm">
             Aucune réponse pour le moment. Sois le premier à répondre !
           </div>
@@ -151,24 +343,36 @@ export default function ForumDiscussionDetailPage() {
                 className={`rounded-2xl p-5 border transition-all ${
                   isTeacher
                     ? 'bg-[#F9FCFA] border-emerald-200 shadow-2xs'
+                    : reply.isValidated
+                    ? 'bg-[#FFFDF9] border-amber-200 shadow-2xs'
                     : 'bg-white border-stone-200/80 shadow-2xs'
                 }`}
               >
                 <div className="flex items-center gap-2.5 mb-2">
                   <div
                     className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ${
-                      isTeacher ? 'bg-[#1B7843] text-white shadow-xs' : 'bg-stone-200 text-stone-700'
+                      isTeacher
+                        ? 'bg-[#1B7843] text-white shadow-xs'
+                        : 'bg-stone-200 text-stone-700'
                     }`}
                   >
                     {reply.avatarInitials}
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-stone-900">{reply.authorName}</span>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-bold text-sm text-stone-900">
+                        {reply.authorName}
+                      </span>
                       {isTeacher && (
                         <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
                           <UserCheck className="w-3 h-3" />
                           Enseignant certifié
+                        </span>
+                      )}
+                      {!isTeacher && reply.isValidated && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                          <Award className="w-3 h-3" />
+                          Validée par un prof
                         </span>
                       )}
                     </div>
@@ -176,13 +380,18 @@ export default function ForumDiscussionDetailPage() {
                   </div>
                 </div>
 
-                <p className="text-xs sm:text-sm text-stone-700 leading-relaxed whitespace-pre-wrap pl-1">
-                  {reply.content}
-                </p>
+                {reply.content && (
+                  <p className="text-xs sm:text-sm text-stone-700 leading-relaxed whitespace-pre-wrap pl-1">
+                    {reply.content}
+                  </p>
+                )}
 
-                {reply.hasAudio && reply.audioDuration && (
+                {(reply.hasAudio || reply.audioUrl) && (
                   <div className="mt-3 pl-1">
-                    <AudioPlayer duration={reply.audioDuration} />
+                    <AudioPlayer
+                      src={reply.audioUrl}
+                      duration={reply.audioDuration ?? '0:30'}
+                    />
                   </div>
                 )}
               </div>
@@ -195,24 +404,34 @@ export default function ForumDiscussionDetailPage() {
       <div className="bg-white rounded-2xl p-4 border border-stone-200/80 shadow-xs flex flex-col gap-3">
         {isRecordingReply ? (
           <AudioRecorder
-            onSendAudio={(dur) => {
-              setAudioDuration(dur);
+            prefix="forum-reponses"
+            onSendAudio={(dur, audioUrl, durationSeconds) => {
+              if (audioUrl) {
+                setReplyAudio({
+                  url: audioUrl,
+                  formattedDuration: dur,
+                  durationSeconds:
+                    durationSeconds && durationSeconds > 0 ? durationSeconds : 1,
+                });
+              }
               setIsRecordingReply(false);
             }}
             onCancel={() => setIsRecordingReply(false)}
           />
-        ) : audioDuration ? (
-          <div className="p-2.5 bg-[#EAF7EE] border border-[#CEEFD8] rounded-xl flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs text-emerald-800 font-medium">
-              <Mic className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Note vocale prête ({audioDuration})</span>
-            </div>
+        ) : replyAudio ? (
+          <div className="p-2.5 bg-[#EAF7EE] border border-[#CEEFD8] rounded-xl flex items-center justify-between gap-3">
+            <AudioPlayer
+              src={replyAudio.url}
+              duration={replyAudio.formattedDuration}
+              className="flex-1"
+            />
             <button
               type="button"
-              onClick={() => setAudioDuration(null)}
-              className="text-xs text-red-600 hover:underline"
+              onClick={() => setReplyAudio(null)}
+              className="p-1.5 text-stone-400 hover:text-red-600 rounded-lg hover:bg-white transition-colors shrink-0"
+              title="Supprimer la note vocale"
             >
-              Supprimer
+              <Trash2 className="w-4 h-4" />
             </button>
           </div>
         ) : null}
@@ -221,7 +440,8 @@ export default function ForumDiscussionDetailPage() {
           <button
             type="button"
             onClick={() => setIsRecordingReply(true)}
-            className="p-2.5 rounded-xl text-stone-500 hover:text-[#E75A24] hover:bg-[#FCEEE7] border border-stone-200 transition-colors shrink-0"
+            disabled={isRecordingReply || isSending}
+            className="p-2.5 rounded-xl text-stone-500 hover:text-[#E75A24] hover:bg-[#FCEEE7] border border-stone-200 transition-colors shrink-0 disabled:opacity-40 cursor-pointer"
             title="Répondre par message vocal"
           >
             <Mic className="w-5 h-5" />
@@ -237,11 +457,15 @@ export default function ForumDiscussionDetailPage() {
 
           <button
             type="submit"
-            disabled={!replyText.trim() && !audioDuration}
+            disabled={(!replyText.trim() && !replyAudio) || isSending || isRecordingReply}
             className="p-2.5 bg-[#E75A24] hover:bg-[#D04D1B] disabled:opacity-40 text-white rounded-xl shadow-xs transition-all shrink-0 cursor-pointer"
             title="Envoyer la réponse"
           >
-            <Send className="w-5 h-5" />
+            {isSending ? (
+              <Loader2 className="w-5 h-5 animate-spin" />
+            ) : (
+              <Send className="w-5 h-5" />
+            )}
           </button>
         </form>
       </div>

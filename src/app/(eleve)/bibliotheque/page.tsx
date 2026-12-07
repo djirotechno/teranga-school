@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import {
+  ArrowLeft,
   Search,
   FileText,
   BookOpen,
@@ -36,6 +37,7 @@ function formatFileSize(bytes: number): string {
 
 export default function BibliothequePage() {
   const [documents, setDocuments] = useState<LiveDocumentItem[]>(BIBLIOTHEQUE_DOCUMENTS);
+  const [matiereNames, setMatiereNames] = useState<string[]>([]);
   const [activeMatiere, setActiveMatiere] = useState<string>('Tout');
   const [searchQuery, setSearchQuery] = useState('');
   const [readingDoc, setReadingDoc] = useState<LiveDocumentItem | null>(null);
@@ -46,7 +48,16 @@ export default function BibliothequePage() {
     let active = true;
     (async () => {
       try {
-        const res = await fetch('/api/bibliotheque', { credentials: 'include' });
+        const [res, matRes] = await Promise.all([
+          fetch('/api/bibliotheque', { credentials: 'include' }),
+          fetch('/api/matieres', { credentials: 'include' }).catch(() => null),
+        ]);
+        if (matRes && matRes.ok) {
+          const matJson = await matRes.json().catch(() => ({}));
+          if (active && Array.isArray(matJson.matieres)) {
+            setMatiereNames(matJson.matieres.map((m: { nom: string }) => m.nom));
+          }
+        }
         if (!res.ok) return;
         const json = await res.json();
         const rows: BibliothequeApiDoc[] = json.documents ?? [];
@@ -88,14 +99,23 @@ export default function BibliothequePage() {
   }, []);
 
   const matiereFilters = useMemo(() => {
-    const base = ['Tout', 'Français', 'Histoire-Géo', 'Philosophie'];
+    const base = ['Tout'];
+    for (const nom of matiereNames) {
+      const normalized = normalizeMatiereTag(nom);
+      if (normalized && !base.includes(normalized)) {
+        base.push(normalized);
+      }
+    }
     for (const d of documents) {
       if (d.matiere && !base.includes(d.matiere)) {
         base.push(d.matiere);
       }
     }
+    if (base.length === 1) {
+      base.push('Français', 'Histoire-Géo', 'Philosophie', 'Mathématiques', 'Sciences Physiques', 'SVT');
+    }
     return base;
-  }, [documents]);
+  }, [matiereNames, documents]);
 
   // Filtered documents according to selected filter tab and search bar
   const filteredDocuments = useMemo(() => {
@@ -124,14 +144,23 @@ export default function BibliothequePage() {
   return (
     <div className="flex flex-col gap-5 max-w-5xl mx-auto w-full pb-12 select-none sm:select-auto">
 
-      {/* Header section matching exact layout */}
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-stone-900 tracking-tight">
-          Bibliothèque
-        </h1>
-        <p className="text-xs sm:text-sm text-stone-600">
-          Retrouve les supports pédagogiques de tes trois matières.
-        </p>
+      {/* Header section with Back button */}
+      <div className="flex items-center gap-3.5">
+        <Link
+          href="/accueil"
+          className="p-2.5 rounded-2xl bg-white text-stone-600 hover:text-stone-900 shadow-xs border border-stone-200/80 hover:bg-stone-50 transition-colors shrink-0"
+          title="Retour à l'accueil"
+        >
+          <ArrowLeft className="w-5 h-5" />
+        </Link>
+        <div className="flex flex-col gap-0.5">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-stone-900 tracking-tight">
+            Bibliothèque
+          </h1>
+          <p className="text-xs sm:text-sm text-stone-600">
+            Retrouve les supports pédagogiques de toutes tes matières.
+          </p>
+        </div>
       </div>
 
       {/* Search Input matching exact design in screenshot */}

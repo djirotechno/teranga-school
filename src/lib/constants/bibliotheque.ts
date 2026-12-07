@@ -1,7 +1,7 @@
 export interface DocumentItem {
   id: string;
   title: string;
-  matiere: 'Français' | 'Histoire-Géo' | 'Philosophie';
+  matiere: string;
   format: string;
   size: string;
   pagesCount: number;

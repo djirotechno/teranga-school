@@ -94,7 +94,7 @@ export async function GET(
     }
 
     const totalSize = fileStat.size;
-    const mimeType = getMimeTypeForFilename(filename);
+    const mimeType = getMimeTypeForFilename(filename, bucket);
     const rangeHeader = request.headers.get("range");
     const commonHeaders: Record<string, string> = {
       "Content-Type": mimeType,

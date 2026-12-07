@@ -8,29 +8,39 @@ export type SignalementStatus = 'en_attente' | 'traite' | 'rejete';
 
 export interface ForumReply {
   id: string;
+  authorId?: string;
   authorName: string;
   authorRole: 'Élève' | 'Enseignant';
   avatarInitials: string;
   time: string;
   content: string;
   hasAudio?: boolean;
+  audioUrl?: string | null;
   audioDuration?: string;
+  audioDurationSeconds?: number | null;
+  isValidated?: boolean;
 }
 
 export interface ForumTopic {
   id: string;
+  authorId?: string;
   title: string;
   author: string;
   authorRole: 'Élève' | 'Enseignant';
   avatarInitials: string;
   time: string;
-  tag: 'Français' | 'Histoire-Géo' | 'Philosophie';
+  tag: string;
+  matiereId?: string | null;
+  matiereNom?: string | null;
+  chapitreId?: string | null;
   chapter?: string;
   content: string;
   answers: number;
   isSolved?: boolean;
   hasAudio?: boolean;
+  audioUrl?: string | null;
   audioDuration?: string;
+  audioDurationSeconds?: number | null;
   replies: ForumReply[];
 }
 

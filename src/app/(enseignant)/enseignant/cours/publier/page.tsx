@@ -54,6 +54,7 @@ export default function PublierCoursPage() {
   const [matiereId, setMatiereId] = useState('');
   const [chapitreId, setChapitreId] = useState('');
   const [dureeMinutes, setDureeMinutes] = useState(15);
+  const [dureeSecondes, setDureeSecondes] = useState(0);
   const [detectedVideoSeconds, setDetectedVideoSeconds] = useState<number | null>(null);
   const [description, setDescription] = useState('');
   const [typeContenu, setTypeContenu] = useState<'video' | 'document'>('video');
@@ -220,11 +221,15 @@ export default function PublierCoursPage() {
         uploadedSize = uploaded.size;
       }
 
+      const manualDurationSeconds =
+        Math.max(0, Math.floor(Number(dureeMinutes) || 0)) * 60 +
+        Math.min(59, Math.max(0, Math.floor(Number(dureeSecondes) || 0)));
+
       const finalDurationSeconds =
         typeContenu === 'video'
           ? detectedVideoSeconds && detectedVideoSeconds > 0
             ? detectedVideoSeconds
-            : Math.max(0, Number(dureeMinutes) * 60)
+            : manualDurationSeconds
           : 0;
 
       const res = await fetch('/api/cours', {
@@ -309,6 +314,8 @@ export default function PublierCoursPage() {
                 setDescription('');
                 setSelectedFile(null);
                 setDetectedVideoSeconds(null);
+                setDureeMinutes(15);
+                setDureeSecondes(0);
                 setUploadProgress(null);
                 if (fileInputRef.current) fileInputRef.current.value = '';
               }}
@@ -422,25 +429,51 @@ export default function PublierCoursPage() {
             {typeContenu === 'video' ? (
               <div className="space-y-2">
                 <label className="text-sm font-bold text-stone-900">
-                  Durée (minutes)
+                  Durée (min &amp; sec)
                   {detectedVideoSeconds ? (
                     <span className="ml-2 text-xs font-semibold text-emerald-700">
                       Détectée : {formatDurationClock(detectedVideoSeconds)}
                     </span>
                   ) : null}
                 </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={240}
-                  disabled={isSubmitting}
-                  value={dureeMinutes}
-                  onChange={(e) => {
-                    setDetectedVideoSeconds(null);
-                    setDureeMinutes(Number(e.target.value));
-                  }}
-                  className="w-full px-4 py-3 rounded-xl border border-stone-200 focus:outline-none focus:border-[#E75A24] text-stone-900 text-sm disabled:bg-stone-50"
-                />
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="relative flex items-center">
+                    <input
+                      type="number"
+                      min={0}
+                      max={240}
+                      disabled={isSubmitting}
+                      value={dureeMinutes}
+                      onChange={(e) => {
+                        setDetectedVideoSeconds(null);
+                        const val = Math.max(0, Math.min(240, Number(e.target.value) || 0));
+                        setDureeMinutes(val);
+                      }}
+                      className="w-full pl-3.5 pr-12 py-3 rounded-xl border border-stone-200 focus:outline-none focus:border-[#E75A24] text-stone-900 text-sm disabled:bg-stone-50"
+                    />
+                    <span className="absolute right-3.5 text-xs font-semibold text-stone-400 pointer-events-none">
+                      min
+                    </span>
+                  </div>
+                  <div className="relative flex items-center">
+                    <input
+                      type="number"
+                      min={0}
+                      max={59}
+                      disabled={isSubmitting}
+                      value={dureeSecondes}
+                      onChange={(e) => {
+                        setDetectedVideoSeconds(null);
+                        const val = Math.max(0, Math.min(59, Number(e.target.value) || 0));
+                        setDureeSecondes(val);
+                      }}
+                      className="w-full pl-3.5 pr-12 py-3 rounded-xl border border-stone-200 focus:outline-none focus:border-[#E75A24] text-stone-900 text-sm disabled:bg-stone-50"
+                    />
+                    <span className="absolute right-3.5 text-xs font-semibold text-stone-400 pointer-events-none">
+                      sec
+                    </span>
+                  </div>
+                </div>
               </div>
             ) : (
               <div className="space-y-2">
@@ -619,7 +652,8 @@ export default function PublierCoursPage() {
                       const secs = Math.round(e.currentTarget.duration);
                       if (Number.isFinite(secs) && secs > 0) {
                         setDetectedVideoSeconds(secs);
-                        setDureeMinutes(Math.max(1, Math.round(secs / 60)));
+                        setDureeMinutes(Math.floor(secs / 60));
+                        setDureeSecondes(secs % 60);
                       }
                     }}
                     className="w-full max-h-64 rounded-xl bg-black"

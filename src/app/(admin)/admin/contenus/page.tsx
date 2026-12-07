@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import type { PublicationStatus } from '@/types/pedagogie';
+import { AdminMatieresTab } from '@/components/metier/AdminMatieresTab';
 
 interface AdminCoursRow {
   id: string;
@@ -70,6 +71,7 @@ interface AdminContenusPayload {
 }
 
 type ContentKind = 'cours' | 'document' | 'exercice';
+type AdminContenuTab = ContentKind | 'matieres';
 
 const STATUS_BADGES: Record<PublicationStatus, { label: string; className: string }> = {
   publie: {
@@ -105,7 +107,7 @@ function formatFileSize(bytes: number): string {
 export default function AdminContenusPage() {
   const [data, setData] = useState<AdminContenusPayload | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<ContentKind>('cours');
+  const [activeTab, setActiveTab] = useState<AdminContenuTab>('matieres');
   const [statusFilter, setStatusFilter] = useState<'all' | PublicationStatus>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -117,10 +119,10 @@ export default function AdminContenusPage() {
   } | null>(null);
 
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
-  const showToast = (text: string, error = false) => {
+  const showToast = useCallback((text: string, error = false) => {
     setToast({ text, error });
     setTimeout(() => setToast(null), 3500);
-  };
+  }, []);
 
   const loadContenus = useCallback(async () => {
     setIsLoading(true);
@@ -319,6 +321,7 @@ export default function AdminContenusPage() {
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
           {(
             [
+              { key: 'matieres', label: 'Matières & Chapitres' },
               { key: 'cours', label: `Cours (${stats.totalCours})` },
               { key: 'document', label: `Bibliothèque (${stats.totalDocuments})` },
               { key: 'exercice', label: `Exercices (${stats.totalExercices})` },
@@ -339,32 +342,37 @@ export default function AdminContenusPage() {
           ))}
         </div>
 
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          <div className="relative flex-1 sm:w-64">
-            <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-2.5 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Rechercher un titre, matière..."
-              className="w-full pl-9 pr-3 py-2 bg-white rounded-xl border border-stone-200 text-xs sm:text-sm text-stone-800 focus:outline-none focus:border-[#E75A24]"
-            />
-          </div>
+        {activeTab !== 'matieres' && (
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <div className="relative flex-1 sm:w-64">
+              <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-2.5 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Rechercher un titre, matière..."
+                className="w-full pl-9 pr-3 py-2 bg-white rounded-xl border border-stone-200 text-xs sm:text-sm text-stone-800 focus:outline-none focus:border-[#E75A24]"
+              />
+            </div>
 
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as 'all' | PublicationStatus)}
-            className="px-3 py-2 bg-white rounded-xl border border-stone-200 text-xs sm:text-sm font-medium text-stone-700 focus:outline-none focus:border-[#E75A24]"
-          >
-            <option value="all">Tous les statuts</option>
-            <option value="publie">Publiés</option>
-            <option value="brouillon">Brouillons</option>
-            <option value="archive">Archivés</option>
-          </select>
-        </div>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as 'all' | PublicationStatus)}
+              className="px-3 py-2 bg-white rounded-xl border border-stone-200 text-xs sm:text-sm font-medium text-stone-700 focus:outline-none focus:border-[#E75A24]"
+            >
+              <option value="all">Tous les statuts</option>
+              <option value="publie">Publiés</option>
+              <option value="brouillon">Brouillons</option>
+              <option value="archive">Archivés</option>
+            </select>
+          </div>
+        )}
       </div>
 
       {/* Content List */}
+      {activeTab === 'matieres' ? (
+        <AdminMatieresTab onNotify={showToast} />
+      ) : (
       <div className="bg-white rounded-3xl border border-[#EAE3D6] shadow-[0_2px_8px_rgba(0,0,0,0.03)] overflow-hidden">
         {isLoading ? (
           <div className="p-10 flex items-center justify-center gap-2 text-stone-500 text-sm">
@@ -564,6 +572,7 @@ export default function AdminContenusPage() {
           </div>
         )}
       </div>
+      )}
 
       {/* Delete confirmation modal */}
       {confirmDelete && (

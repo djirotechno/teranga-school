@@ -25,6 +25,7 @@ export async function GET() {
         titre: forumDiscussions.titre,
         contenu: forumDiscussions.contenu,
         audioUrl: forumDiscussions.audioUrl,
+        audioDuration: forumDiscussions.audioDuration,
         createdAt: forumDiscussions.createdAt,
         authorName: profiles.fullName,
       })
@@ -112,6 +113,7 @@ export async function GET() {
       titre: f.titre,
       contenu: f.contenu,
       audio_url: f.audioUrl,
+      audio_duration: f.audioDuration,
       author_name: f.authorName ?? "Élève",
       created_at: f.createdAt.toISOString(),
     })),

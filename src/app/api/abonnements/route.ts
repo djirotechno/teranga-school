@@ -30,7 +30,7 @@ export async function POST(request: Request) {
       parsed.data.plan === "annuel"
         ? "Pack Terminale Annuel"
         : "Pack Terminale Mensuel";
-    const montantXof = parsed.data.plan === "annuel" ? 15000 : 2500;
+    const montantXof = parsed.data.plan === "annuel" ? 15000 : 1500;
     const paytechRef = `PT-SN-${Date.now().toString().slice(-6)}`;
 
     const [created] = await db

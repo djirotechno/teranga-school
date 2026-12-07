@@ -15,9 +15,12 @@ import {
   Award,
   Loader2,
   AlertCircle,
+  Trash2,
 } from 'lucide-react';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
-import { formatRelativeTime } from '@/lib/utils/formatters';
+import { formatRelativeTime, formatAudioSeconds } from '@/lib/utils/formatters';
+import AudioPlayer from '@/components/media/AudioPlayer';
+import AudioRecorder from '@/components/media/AudioRecorder';
 
 interface PriorityItem {
   id: string;
@@ -30,6 +33,8 @@ interface PriorityItem {
   time: string;
   badge?: string;
   previewText?: string;
+  audioUrl?: string | null;
+  audioDuration?: string;
 }
 
 export default function DashboardEnseignantPage() {
@@ -40,6 +45,12 @@ export default function DashboardEnseignantPage() {
 
   const [activeModalItem, setActiveModalItem] = useState<PriorityItem | null>(null);
   const [replyText, setReplyText] = useState('');
+  const [isRecordingReply, setIsRecordingReply] = useState(false);
+  const [replyAudio, setReplyAudio] = useState<{
+    url: string;
+    formattedDuration: string;
+    durationSeconds: number;
+  } | null>(null);
   const [grade, setGrade] = useState('16');
   const [submitting, setSubmitting] = useState(false);
   const [feedbackSent, setFeedbackSent] = useState(false);
@@ -88,6 +99,7 @@ export default function DashboardEnseignantPage() {
         titre: string;
         contenu: string | null;
         audio_url: string | null;
+        audio_duration: number | null;
         author_name: string;
         created_at: string;
       }>) {
@@ -102,6 +114,8 @@ export default function DashboardEnseignantPage() {
           time: formatRelativeTime(f.created_at),
           badge: f.audio_url ? 'Vocal + Texte' : 'Question forum',
           previewText: f.contenu ?? 'Question vocale.',
+          audioUrl: f.audio_url,
+          audioDuration: formatAudioSeconds(f.audio_duration),
         });
       }
 
@@ -147,12 +161,18 @@ export default function DashboardEnseignantPage() {
     setFeedbackSent(false);
     setErrorMsg(null);
     setReplyText('');
+    setReplyAudio(null);
+    setIsRecordingReply(false);
     setGrade('16');
   };
 
   const handleSendFeedback = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!replyText.trim() || !activeModalItem || !profile) return;
+    const canSend =
+      activeModalItem?.type === 'forum'
+        ? Boolean(replyText.trim() || replyAudio)
+        : Boolean(replyText.trim());
+    if (!canSend || !activeModalItem || !profile) return;
 
     setSubmitting(true);
     setErrorMsg(null);
@@ -178,7 +198,11 @@ export default function DashboardEnseignantPage() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
-          body: JSON.stringify({ contenu: replyText.trim() }),
+          body: JSON.stringify({
+            contenu: replyText.trim() || null,
+            audio_url: replyAudio?.url ?? null,
+            audio_duration: replyAudio?.durationSeconds ?? null,
+          }),
         });
         const json = await res.json().catch(() => ({}));
         if (!res.ok) {
@@ -347,6 +371,14 @@ export default function DashboardEnseignantPage() {
                 <p className="text-stone-800 text-sm sm:text-base leading-relaxed whitespace-pre-line">
                   {activeModalItem.previewText}
                 </p>
+                {activeModalItem.audioUrl && (
+                  <div className="pt-2 border-t border-stone-200/70">
+                    <AudioPlayer
+                      src={activeModalItem.audioUrl}
+                      duration={activeModalItem.audioDuration ?? '0:30'}
+                    />
+                  </div>
+                )}
               </div>
 
               {activeModalItem.type === 'exercice' && (
@@ -391,6 +423,55 @@ export default function DashboardEnseignantPage() {
                   className="w-full p-3.5 bg-stone-50 rounded-2xl border border-stone-200 text-stone-900 text-sm focus:bg-white focus:border-[#E75A24] focus:outline-none transition-all"
                 />
 
+                {activeModalItem.type === 'forum' && (
+                  <div>
+                    {isRecordingReply ? (
+                      <AudioRecorder
+                        prefix="forum-reponses"
+                        onSendAudio={(dur, audioUrl, durationSeconds) => {
+                          if (audioUrl) {
+                            setReplyAudio({
+                              url: audioUrl,
+                              formattedDuration: dur,
+                              durationSeconds:
+                                durationSeconds && durationSeconds > 0
+                                  ? durationSeconds
+                                  : 1,
+                            });
+                          }
+                          setIsRecordingReply(false);
+                        }}
+                        onCancel={() => setIsRecordingReply(false)}
+                      />
+                    ) : replyAudio ? (
+                      <div className="p-2.5 bg-[#EAF7EE] border border-[#CEEFD8] rounded-xl flex items-center justify-between gap-2">
+                        <AudioPlayer
+                          src={replyAudio.url}
+                          duration={replyAudio.formattedDuration}
+                          className="flex-1"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setReplyAudio(null)}
+                          className="p-1.5 text-stone-400 hover:text-red-600 rounded-lg hover:bg-white transition-colors"
+                          title="Supprimer la note vocale"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setIsRecordingReply(true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#FCEEE7] text-stone-700 hover:text-[#C85A2B] border border-stone-200 text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        <Mic className="w-4 h-4 text-[#E75A24]" />
+                        <span>Joindre une réponse vocale</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 {feedbackSent && (
                   <div className="flex items-center gap-2 text-emerald-700 text-sm font-semibold bg-emerald-50 p-3 rounded-xl border border-emerald-200">
                     <CheckCircle2 className="w-5 h-5" />
@@ -415,7 +496,14 @@ export default function DashboardEnseignantPage() {
 
                   <button
                     type="submit"
-                    disabled={!replyText.trim() || submitting || feedbackSent}
+                    disabled={
+                      (activeModalItem.type === 'forum'
+                        ? !replyText.trim() && !replyAudio
+                        : !replyText.trim()) ||
+                      submitting ||
+                      feedbackSent ||
+                      isRecordingReply
+                    }
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#E75A24] hover:bg-[#D04D1B] disabled:opacity-50 text-white font-medium text-sm transition-all cursor-pointer shadow-xs"
                   >
                     {submitting ? (

@@ -232,8 +232,14 @@ export function isValidBucket(value: string): value is StorageBucket {
   return value in BUCKET_RULES;
 }
 
-export function getMimeTypeForFilename(filename: string): string {
+export function getMimeTypeForFilename(
+  filename: string,
+  bucket?: StorageBucket
+): string {
   const ext = filename.split(".").pop()?.toLowerCase() ?? "";
+  if (ext === "webm" && bucket === "notes-vocales") {
+    return "audio/webm";
+  }
   return MIME_BY_EXT[ext] ?? "application/octet-stream";
 }
 
@@ -316,7 +322,7 @@ export async function saveUploadedFile(
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
-  const mimeType = file.type || getMimeTypeForFilename(file.name);
+  const mimeType = file.type || getMimeTypeForFilename(file.name, bucket);
   const relativePath = `${bucket}/${safeSubPath}`;
 
   if (isS3Enabled()) {
@@ -388,7 +394,7 @@ export async function readUploadedFile(
       const buffer = Buffer.from(bytes);
       return {
         buffer,
-        mimeType: res.ContentType || getMimeTypeForFilename(filename),
+        mimeType: res.ContentType || getMimeTypeForFilename(filename, bucket),
         size: buffer.byteLength,
       };
     } catch {
@@ -409,7 +415,7 @@ export async function readUploadedFile(
     const buffer = await readFile(fullPath);
     return {
       buffer,
-      mimeType: getMimeTypeForFilename(filename),
+      mimeType: getMimeTypeForFilename(filename, bucket),
       size: fileStat.size,
     };
   } catch {

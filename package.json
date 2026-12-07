@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "storage:init": "tsx scripts/init-rustfs-buckets.ts",
+    "seed:matieres": "tsx scripts/seed-matieres.ts",
     "seed:test-users": "tsx scripts/seed-test-users.ts"
   },
   "dependencies": {

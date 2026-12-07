@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Mic,
   MessageSquare,
@@ -8,23 +8,45 @@ import {
   Send,
   Loader2,
   AlertCircle,
+  Search,
+  X,
+  Trash2,
+  Award,
+  UserCheck,
 } from 'lucide-react';
 import type { ForumTopic, ForumReply } from '@/types/communication';
+import AudioPlayer from '@/components/media/AudioPlayer';
+import AudioRecorder from '@/components/media/AudioRecorder';
 import { useCurrentProfile, getInitials } from '@/hooks/useCurrentProfile';
 import {
   formatRelativeTime,
   formatAudioSeconds,
+  getMatiereTagClasses,
   normalizeMatiereTag,
 } from '@/lib/utils/formatters';
+
+type StatusFilter = 'all' | 'unsolved' | 'audio' | 'solved';
 
 export default function EnseignantForumPage() {
   const { profile } = useCurrentProfile();
   const [topics, setTopics] = useState<ForumTopic[]>([]);
+  const [matiereNames, setMatiereNames] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [filter, setFilter] = useState<'all' | 'unsolved'>('all');
+  const [filter, setFilter] = useState<StatusFilter>('all');
+  const [matiereFilter, setMatiereFilter] = useState<string>('Tout');
+  const [searchQuery, setSearchQuery] = useState('');
   const [activeTopic, setActiveTopic] = useState<ForumTopic | null>(null);
+
   const [replyText, setReplyText] = useState('');
+  const [isRecordingReply, setIsRecordingReply] = useState(false);
+  const [replyAudio, setReplyAudio] = useState<{
+    url: string;
+    formattedDuration: string;
+    durationSeconds: number;
+  } | null>(null);
+  const [markResolvedOnSend, setMarkResolvedOnSend] = useState(false);
   const [sending, setSending] = useState(false);
+  const [validatingReplyId, setValidatingReplyId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
 
   const showToast = (text: string, error = false) => {
@@ -35,16 +57,29 @@ export default function EnseignantForumPage() {
   const loadTopics = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/forum', { credentials: 'include' });
-      const json = await res.json().catch(() => ({}));
+      const [forumRes, matieresRes] = await Promise.all([
+        fetch('/api/forum', { credentials: 'include' }),
+        fetch('/api/matieres', { credentials: 'include' }).catch(() => null),
+      ]);
+      const json = await forumRes.json().catch(() => ({}));
 
-      if (!res.ok) {
+      if (!forumRes.ok) {
         showToast(json.error ?? 'Erreur chargement du forum.', true);
         return;
       }
 
+      const matJson = matieresRes && matieresRes.ok ? await matieresRes.json().catch(() => ({})) : {};
+      const matSource: Array<{ nom: string }> =
+        Array.isArray(matJson.matieres) && matJson.matieres.length > 0
+          ? matJson.matieres
+          : json.matieres ?? [];
+      setMatiereNames(matSource.map((m) => m.nom));
+
       const discData: Array<{
         id: string;
+        author_id: string;
+        matiere_id: string | null;
+        chapitre_id: string | null;
         titre: string;
         contenu: string | null;
         audio_url: string | null;
@@ -57,9 +92,11 @@ export default function EnseignantForumPage() {
         author_role: string;
         reponses: Array<{
           id: string;
+          author_id: string;
           contenu: string | null;
           audio_url: string | null;
           audio_duration: number | null;
+          is_validated: boolean;
           is_teacher_reply: boolean;
           created_at: string;
           author_name: string;
@@ -70,20 +107,27 @@ export default function EnseignantForumPage() {
       const mapped: ForumTopic[] = discData.map((row) => {
         const replies: ForumReply[] = (row.reponses ?? []).map((r) => ({
           id: r.id,
+          authorId: r.author_id,
           authorName: r.author_name ?? 'Utilisateur',
           authorRole:
-            r.is_teacher_reply || r.author_role === 'enseignant' || r.author_role === 'admin'
+            r.is_teacher_reply ||
+            r.author_role === 'enseignant' ||
+            r.author_role === 'admin'
               ? 'Enseignant'
               : 'Élève',
           avatarInitials: getInitials(r.author_name),
           time: formatRelativeTime(r.created_at),
           content: r.contenu ?? '',
           hasAudio: Boolean(r.audio_url),
+          audioUrl: r.audio_url,
           audioDuration: formatAudioSeconds(r.audio_duration),
+          audioDurationSeconds: r.audio_duration,
+          isValidated: r.is_validated,
         }));
 
         return {
           id: row.id,
+          authorId: row.author_id,
           title: row.titre,
           author: row.author_name ?? 'Élève',
           authorRole:
@@ -93,12 +137,17 @@ export default function EnseignantForumPage() {
           avatarInitials: getInitials(row.author_name),
           time: formatRelativeTime(row.created_at),
           tag: normalizeMatiereTag(row.matiere_nom),
+          matiereId: row.matiere_id,
+          matiereNom: row.matiere_nom,
+          chapitreId: row.chapitre_id,
           chapter: row.chapitre_titre ?? undefined,
           content: row.contenu ?? '',
           answers: replies.length,
           isSolved: row.is_resolved,
           hasAudio: Boolean(row.audio_url),
+          audioUrl: row.audio_url,
           audioDuration: formatAudioSeconds(row.audio_duration),
+          audioDurationSeconds: row.audio_duration,
           replies,
         };
       });
@@ -116,11 +165,55 @@ export default function EnseignantForumPage() {
     loadTopics();
   }, [loadTopics]);
 
-  const displayedTopics = topics.filter((t) => (filter === 'unsolved' ? !t.isSolved : true));
+  const matiereFilters = useMemo(() => {
+    const tags = ['Tout'];
+    for (const nom of matiereNames) {
+      const normalized = normalizeMatiereTag(nom);
+      if (normalized && !tags.includes(normalized)) {
+        tags.push(normalized);
+      }
+    }
+    for (const t of topics) {
+      if (t.tag && !tags.includes(t.tag)) {
+        tags.push(t.tag);
+      }
+    }
+    if (tags.length === 1) {
+      tags.push('Français', 'Histoire-Géo', 'Philosophie', 'Mathématiques', 'Sciences Physiques', 'SVT');
+    }
+    return tags;
+  }, [matiereNames, topics]);
+
+  const displayedTopics = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return topics.filter((t) => {
+      if (filter === 'unsolved' && t.isSolved) return false;
+      if (filter === 'solved' && !t.isSolved) return false;
+      if (filter === 'audio' && !t.hasAudio) return false;
+      if (matiereFilter !== 'Tout' && t.tag !== matiereFilter) return false;
+      if (q) {
+        const match =
+          t.title.toLowerCase().includes(q) ||
+          t.content.toLowerCase().includes(q) ||
+          t.author.toLowerCase().includes(q) ||
+          (t.chapter && t.chapter.toLowerCase().includes(q));
+        if (!match) return false;
+      }
+      return true;
+    });
+  }, [topics, filter, matiereFilter, searchQuery]);
+
+  const handleSelectTopic = (topic: ForumTopic) => {
+    setActiveTopic(topic);
+    setReplyText('');
+    setReplyAudio(null);
+    setIsRecordingReply(false);
+    setMarkResolvedOnSend(false);
+  };
 
   const handleSendReply = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!replyText.trim() || !activeTopic || !profile) return;
+    if ((!replyText.trim() && !replyAudio) || !activeTopic || !profile || sending) return;
 
     setSending(true);
     try {
@@ -128,7 +221,12 @@ export default function EnseignantForumPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ contenu: replyText.trim() }),
+        body: JSON.stringify({
+          contenu: replyText.trim() || null,
+          audio_url: replyAudio?.url ?? null,
+          audio_duration: replyAudio?.durationSeconds ?? null,
+          mark_resolved: markResolvedOnSend,
+        }),
       });
       const json = await res.json().catch(() => ({}));
 
@@ -138,8 +236,15 @@ export default function EnseignantForumPage() {
       }
 
       setReplyText('');
+      setReplyAudio(null);
+      setIsRecordingReply(false);
+      setMarkResolvedOnSend(false);
       await loadTopics();
-      showToast('Réponse pédagogique publiée !');
+      showToast(
+        markResolvedOnSend
+          ? 'Réponse publiée et question marquée comme résolue !'
+          : 'Réponse pédagogique publiée !'
+      );
     } finally {
       setSending(false);
     }
@@ -162,12 +267,42 @@ export default function EnseignantForumPage() {
     showToast(topic.isSolved ? 'Question rouverte.' : 'Question marquée comme résolue !');
   };
 
+  const handleToggleValidateReply = async (topicId: string, reply: ForumReply) => {
+    setValidatingReplyId(reply.id);
+    try {
+      const res = await fetch(`/api/forum/${topicId}/reponses/${reply.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ is_validated: !reply.isValidated }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(json.error ?? 'Action impossible.', true);
+        return;
+      }
+      await loadTopics();
+      showToast(
+        reply.isValidated
+          ? 'Validation retirée.'
+          : "Réponse de l'élève validée !"
+      );
+    } finally {
+      setValidatingReplyId(null);
+    }
+  };
+
+  const unsolvedCount = topics.filter((t) => !t.isSolved).length;
+  const audioCount = topics.filter((t) => t.hasAudio).length;
+  const solvedCount = topics.filter((t) => t.isSolved).length;
+
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
+    <div className="max-w-6xl mx-auto space-y-6 pb-12">
       {toast && (
         <div
-          className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 text-white text-sm rounded-2xl shadow-xl border border-white/10 ${toast.error ? 'bg-red-700' : 'bg-[#0F3833]'
-            }`}
+          className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 text-white text-sm rounded-2xl shadow-xl border border-white/10 ${
+            toast.error ? 'bg-red-700' : 'bg-[#0F3833]'
+          }`}
         >
           {toast.error ? (
             <AlertCircle className="w-5 h-5 text-red-200 shrink-0" />
@@ -180,33 +315,105 @@ export default function EnseignantForumPage() {
 
       <div>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0F3833] tracking-tight">
-          Questions des élèves & Forum
+          Questions des élèves &amp; Forum
         </h1>
         <p className="text-stone-500 text-sm sm:text-base mt-1">
-          Répondez aux questions méthodologiques de vos élèves et validez les résolutions.
+          Écoutez les notes vocales, répondez par écrit ou à l&apos;oral (Français / Wolof) et validez les résolutions.
         </p>
       </div>
 
-      {/* Filter Tabs */}
-      <div className="flex items-center gap-2">
-        <button
-          onClick={() => setFilter('all')}
-          className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${filter === 'all'
-            ? 'bg-[#0F3833] text-white'
-            : 'bg-white text-stone-600 border border-stone-200 hover:bg-stone-50'
-            }`}
-        >
-          Toutes les questions ({topics.length})
-        </button>
-        <button
-          onClick={() => setFilter('unsolved')}
-          className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${filter === 'unsolved'
-            ? 'bg-[#E75A24] text-white'
-            : 'bg-white text-stone-600 border border-stone-200 hover:bg-stone-50'
-            }`}
-        >
-          À traiter en priorité ({topics.filter((t) => !t.isSolved).length})
-        </button>
+      {/* Search & Filters */}
+      <div className="space-y-3">
+        <div className="relative flex items-center w-full bg-white rounded-2xl border border-[#EAE3D6] px-4 py-2.5 shadow-2xs focus-within:border-[#0F3833] transition-colors">
+          <Search className="w-4 h-4 text-stone-400 shrink-0 mr-3" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Rechercher par titre, élève, chapitre ou mot-clé..."
+            className="w-full bg-transparent text-sm text-stone-800 placeholder-stone-400 focus:outline-none"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="p-1 text-stone-400 hover:text-stone-700 rounded-full"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Status Tabs */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setFilter('all')}
+              className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                filter === 'all'
+                  ? 'bg-[#0F3833] text-white'
+                  : 'bg-white text-stone-600 border border-stone-200 hover:bg-stone-50'
+              }`}
+            >
+              Toutes ({topics.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilter('unsolved')}
+              className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                filter === 'unsolved'
+                  ? 'bg-[#E75A24] text-white'
+                  : 'bg-white text-stone-600 border border-stone-200 hover:bg-stone-50'
+              }`}
+            >
+              À traiter ({unsolvedCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilter('audio')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                filter === 'audio'
+                  ? 'bg-[#C85A2B] text-white'
+                  : 'bg-white text-stone-600 border border-stone-200 hover:bg-stone-50'
+              }`}
+            >
+              <Mic className="w-3.5 h-3.5" />
+              <span>Notes vocales ({audioCount})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilter('solved')}
+              className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                filter === 'solved'
+                  ? 'bg-emerald-700 text-white'
+                  : 'bg-white text-stone-600 border border-stone-200 hover:bg-stone-50'
+              }`}
+            >
+              Résolues ({solvedCount})
+            </button>
+          </div>
+
+          {/* Subject Pills */}
+          <div className="flex items-center gap-1.5 overflow-x-auto">
+            {matiereFilters.map(
+              (mat) => (
+                <button
+                  key={mat}
+                  type="button"
+                  onClick={() => setMatiereFilter(mat)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    matiereFilter === mat
+                      ? 'bg-[#FBE8DE] text-[#C25425]'
+                      : 'bg-[#EAE4D9]/70 text-stone-600 hover:bg-[#EAE4D9]'
+                  }`}
+                >
+                  {mat}
+                </button>
+              )
+            )}
+          </div>
+        </div>
       </div>
 
       {isLoading ? (
@@ -217,143 +424,313 @@ export default function EnseignantForumPage() {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Topics List */}
-          <div className="lg:col-span-7 space-y-3.5">
-            {displayedTopics.map((topic) => {
-              const isSelected = activeTopic?.id === topic.id;
-              return (
-                <div
-                  key={topic.id}
-                  onClick={() => setActiveTopic(topic)}
-                  className={`bg-white rounded-2xl p-5 border transition-all cursor-pointer ${isSelected
-                    ? 'border-[#E75A24] ring-2 ring-[#E75A24]/20 shadow-md'
-                    : 'border-[#EAE3D6] hover:border-stone-300 shadow-xs'
+          <div className="lg:col-span-6 space-y-3.5">
+            {displayedTopics.length === 0 ? (
+              <div className="bg-white rounded-3xl p-8 border border-[#EAE3D6] text-center text-stone-500 text-sm">
+                Aucune question ne correspond à vos filtres.
+              </div>
+            ) : (
+              displayedTopics.map((topic) => {
+                const isSelected = activeTopic?.id === topic.id;
+                return (
+                  <div
+                    key={topic.id}
+                    onClick={() => handleSelectTopic(topic)}
+                    className={`bg-white rounded-2xl p-5 border transition-all cursor-pointer ${
+                      isSelected
+                        ? 'border-[#E75A24] ring-2 ring-[#E75A24]/20 shadow-md'
+                        : 'border-[#EAE3D6] hover:border-stone-300 shadow-xs'
                     }`}
-                >
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <div className="flex items-center gap-2">
-                      <span className="w-7 h-7 rounded-full bg-[#E8F1EE] text-[#0F3833] font-bold text-xs flex items-center justify-center">
-                        {topic.avatarInitials}
-                      </span>
-                      <span className="text-xs font-semibold text-stone-700">
-                        {topic.author}
-                      </span>
-                      {topic.isSolved && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
-                          <CheckCircle2 className="w-3 h-3" /> Résolue
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="w-7 h-7 rounded-full bg-[#E8F1EE] text-[#0F3833] font-bold text-xs flex items-center justify-center shrink-0">
+                          {topic.avatarInitials}
                         </span>
-                      )}
-                    </div>
-                    <span className="text-xs text-stone-400">{topic.time}</span>
-                  </div>
-
-                  <h3 className="font-bold text-stone-900 text-base leading-snug">
-                    {topic.title}
-                  </h3>
-                  <p className="text-stone-600 text-xs sm:text-sm line-clamp-2 mt-1.5">
-                    {topic.content}
-                  </p>
-
-                  <div className="flex items-center justify-between text-xs text-stone-500 pt-3 mt-3 border-t border-stone-100">
-                    <span className="bg-[#FAF7F2] px-2.5 py-1 rounded-md text-[#0F3833] font-medium border border-stone-200">
-                      {topic.tag}
-                    </span>
-                    <div className="flex items-center gap-3">
-                      {topic.hasAudio && (
-                        <span className="flex items-center gap-1 text-[#E75A24] font-medium">
-                          <Mic className="w-3.5 h-3.5" /> Note vocale
+                        <span className="text-xs font-semibold text-stone-700">
+                          {topic.author}
                         </span>
-                      )}
-                      <span className="flex items-center gap-1">
-                        <MessageSquare className="w-3.5 h-3.5" /> {topic.answers} rép.
+                        {topic.isSolved && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
+                            <CheckCircle2 className="w-3 h-3" /> Résolue
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-xs text-stone-400 shrink-0">
+                        {topic.time}
                       </span>
                     </div>
+
+                    <h3 className="font-bold text-stone-900 text-base leading-snug">
+                      {topic.title}
+                    </h3>
+                    {topic.content && (
+                      <p className="text-stone-600 text-xs sm:text-sm line-clamp-2 mt-1.5">
+                        {topic.content}
+                      </p>
+                    )}
+
+                    <div className="flex items-center justify-between text-xs text-stone-500 pt-3 mt-3 border-t border-stone-100 gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`px-2.5 py-1 rounded-md font-semibold border shrink-0 ${getMatiereTagClasses(
+                            topic.tag
+                          )}`}
+                        >
+                          {topic.tag}
+                        </span>
+                        {topic.chapter && (
+                          <span className="truncate text-stone-400">
+                            {topic.chapter}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-3 shrink-0">
+                        {topic.hasAudio && (
+                          <span className="flex items-center gap-1 text-[#E75A24] font-semibold">
+                            <Mic className="w-3.5 h-3.5" />
+                            {topic.audioDuration ?? 'Vocal'}
+                          </span>
+                        )}
+                        <span className="flex items-center gap-1">
+                          <MessageSquare className="w-3.5 h-3.5" /> {topic.answers} rép.
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
 
           {/* Selected Topic Thread View */}
-          <div className="lg:col-span-5 sticky top-20">
+          <div className="lg:col-span-6 sticky top-20">
             {activeTopic ? (
-              <div className="bg-white rounded-3xl p-6 border border-[#EAE3D6] shadow-[0_2px_8px_rgba(0,0,0,0.03)] space-y-4">
-                <div className="border-b border-stone-100 pb-3 flex items-start justify-between gap-2">
-                  <div>
-                    <span className="text-xs font-bold uppercase tracking-wider text-[#E75A24]">
-                      Discussion active
-                    </span>
-                    <h2 className="font-bold text-stone-900 text-lg mt-1">
+              <div className="bg-white rounded-3xl p-5 sm:p-6 border border-[#EAE3D6] shadow-[0_2px_8px_rgba(0,0,0,0.03)] space-y-4">
+                <div className="border-b border-stone-100 pb-3 flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-bold uppercase tracking-wider text-[#E75A24]">
+                        {activeTopic.tag}
+                      </span>
+                      {activeTopic.chapter && (
+                        <span className="text-xs text-stone-400">
+                          · {activeTopic.chapter}
+                        </span>
+                      )}
+                    </div>
+                    <h2 className="font-bold text-stone-900 text-lg mt-1 leading-snug">
                       {activeTopic.title}
                     </h2>
                     <p className="text-xs text-stone-500 mt-0.5">
-                      Posée par {activeTopic.author} · {activeTopic.time}
+                      Posée par <span className="font-semibold">{activeTopic.author}</span> ·{' '}
+                      {activeTopic.time}
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleToggleResolved(activeTopic)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 cursor-pointer transition-colors ${activeTopic.isSolved
-                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                      : 'bg-stone-100 text-stone-700 hover:bg-emerald-50 hover:text-emerald-700'
-                      }`}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 cursor-pointer transition-colors ${
+                      activeTopic.isSolved
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'bg-stone-100 text-stone-700 hover:bg-emerald-50 hover:text-emerald-700'
+                    }`}
                   >
                     {activeTopic.isSolved ? '✓ Résolue' : 'Marquer résolue'}
                   </button>
                 </div>
 
-                <div className="bg-[#FAF7F2] p-4 rounded-2xl text-stone-800 text-sm leading-relaxed">
-                  {activeTopic.content}
+                {/* Question content + Student Voice Note */}
+                <div className="bg-[#FAF7F2] p-4 rounded-2xl text-stone-800 text-sm leading-relaxed space-y-3 border border-stone-200/60">
+                  {activeTopic.content && (
+                    <p className="whitespace-pre-wrap">{activeTopic.content}</p>
+                  )}
+
+                  {(activeTopic.hasAudio || activeTopic.audioUrl) && (
+                    <div className="pt-2 border-t border-stone-200/70">
+                      <p className="text-xs font-semibold text-emerald-800 mb-2 flex items-center gap-1.5">
+                        <Mic className="w-3.5 h-3.5 text-emerald-600" />
+                        Note vocale de l&apos;élève :
+                      </p>
+                      <AudioPlayer
+                        src={activeTopic.audioUrl}
+                        duration={activeTopic.audioDuration ?? '0:30'}
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {/* Replies list */}
-                <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
-                  {activeTopic.replies.map((reply) => (
-                    <div
-                      key={reply.id}
-                      className="p-3.5 rounded-xl bg-stone-50 border border-stone-100 space-y-1"
-                    >
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-[#0F3833]">
-                          {reply.authorName}{' '}
-                          {reply.authorRole === 'Enseignant' && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#0F3833]/10 text-[#0F3833] ml-1">
-                              Prof
-                            </span>
+                <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+                  {activeTopic.replies.length === 0 ? (
+                    <p className="text-xs text-stone-400 text-center py-4">
+                      Aucune réponse pour le moment. Soyez le premier à guider cet élève.
+                    </p>
+                  ) : (
+                    activeTopic.replies.map((reply) => {
+                      const isTeacher = reply.authorRole === 'Enseignant';
+                      return (
+                        <div
+                          key={reply.id}
+                          className={`p-3.5 rounded-xl border space-y-2 ${
+                            isTeacher
+                              ? 'bg-[#F4FAF6] border-emerald-200/80'
+                              : reply.isValidated
+                              ? 'bg-[#FFFDF7] border-amber-200'
+                              : 'bg-stone-50 border-stone-100'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-bold text-[#0F3833]">
+                                {reply.authorName}
+                              </span>
+                              {isTeacher && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                                  <UserCheck className="w-3 h-3" />
+                                  Prof
+                                </span>
+                              )}
+                              {!isTeacher && reply.isValidated && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                                  <Award className="w-3 h-3" />
+                                  Validée
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {!isTeacher && (
+                                <button
+                                  type="button"
+                                  disabled={validatingReplyId === reply.id}
+                                  onClick={() =>
+                                    handleToggleValidateReply(activeTopic.id, reply)
+                                  }
+                                  className={`text-[11px] font-semibold px-2 py-0.5 rounded-md transition-colors cursor-pointer ${
+                                    reply.isValidated
+                                      ? 'text-amber-700 bg-amber-100/80 hover:bg-amber-200/70'
+                                      : 'text-stone-500 bg-white border border-stone-200 hover:border-amber-300 hover:text-amber-700'
+                                  }`}
+                                >
+                                  {reply.isValidated ? 'Retirer validation' : 'Valider'}
+                                </button>
+                              )}
+                              <span className="text-stone-400">{reply.time}</span>
+                            </div>
+                          </div>
+
+                          {reply.content && (
+                            <p className="text-stone-700 text-xs sm:text-sm whitespace-pre-wrap">
+                              {reply.content}
+                            </p>
                           )}
-                        </span>
-                        <span className="text-stone-400">{reply.time}</span>
-                      </div>
-                      <p className="text-stone-700 text-xs sm:text-sm">{reply.content}</p>
-                    </div>
-                  ))}
+
+                          {(reply.hasAudio || reply.audioUrl) && (
+                            <AudioPlayer
+                              src={reply.audioUrl}
+                              duration={reply.audioDuration ?? '0:30'}
+                            />
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
 
-                {/* Reply form */}
-                <form onSubmit={handleSendReply} className="space-y-2 pt-2 border-t border-stone-100">
+                {/* Teacher Reply Form (Texte + Vocal) */}
+                <form
+                  onSubmit={handleSendReply}
+                  className="space-y-3 pt-3 border-t border-stone-100"
+                >
+                  {isRecordingReply ? (
+                    <AudioRecorder
+                      prefix="forum-reponses"
+                      onSendAudio={(dur, audioUrl, durationSeconds) => {
+                        if (audioUrl) {
+                          setReplyAudio({
+                            url: audioUrl,
+                            formattedDuration: dur,
+                            durationSeconds:
+                              durationSeconds && durationSeconds > 0
+                                ? durationSeconds
+                                : 1,
+                          });
+                        }
+                        setIsRecordingReply(false);
+                      }}
+                      onCancel={() => setIsRecordingReply(false)}
+                    />
+                  ) : replyAudio ? (
+                    <div className="p-2.5 bg-[#EAF7EE] border border-[#CEEFD8] rounded-xl flex items-center justify-between gap-2">
+                      <AudioPlayer
+                        src={replyAudio.url}
+                        duration={replyAudio.formattedDuration}
+                        className="flex-1"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setReplyAudio(null)}
+                        className="p-1.5 text-stone-400 hover:text-red-600 rounded-lg hover:bg-white transition-colors shrink-0"
+                        title="Supprimer la note vocale"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ) : null}
+
                   <textarea
-                    rows={2}
+                    rows={3}
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
-                    placeholder="Rédiger votre réponse pédagogique..."
-                    className="w-full p-3 bg-stone-50 rounded-xl border border-stone-200 text-sm text-stone-900 focus:bg-white focus:outline-none focus:border-[#E75A24]"
+                    placeholder="Rédigez votre explication pédagogique (ou joignez une note vocale ci-dessous)..."
+                    className="w-full p-3 bg-stone-50 rounded-xl border border-stone-200 text-sm text-stone-900 focus:bg-white focus:outline-none focus:border-[#E75A24] resize-none"
                   />
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      disabled={isRecordingReply || sending}
+                      onClick={() => setIsRecordingReply(true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#FCEEE7] text-stone-700 hover:text-[#C85A2B] border border-stone-200 text-xs font-semibold transition-colors disabled:opacity-40 cursor-pointer"
+                    >
+                      <Mic className="w-4 h-4 text-[#E75A24]" />
+                      <span>{replyAudio ? 'Réenregistrer vocal' : 'Répondre par vocal'}</span>
+                    </button>
+
+                    {!activeTopic.isSolved && (
+                      <label className="inline-flex items-center gap-2 text-xs text-stone-600 font-medium cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={markResolvedOnSend}
+                          onChange={(e) => setMarkResolvedOnSend(e.target.checked)}
+                          className="rounded border-stone-300 text-[#0F3833] focus:ring-[#0F3833]"
+                        />
+                        <span>Marquer résolue à l&apos;envoi</span>
+                      </label>
+                    )}
+                  </div>
+
                   <button
                     type="submit"
-                    disabled={!replyText.trim() || sending}
-                    className="w-full py-2.5 rounded-xl bg-[#E75A24] hover:bg-[#D04D1B] disabled:opacity-50 text-white font-medium text-sm flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer"
+                    disabled={(!replyText.trim() && !replyAudio) || sending || isRecordingReply}
+                    className="w-full py-2.5 rounded-xl bg-[#E75A24] hover:bg-[#D04D1B] disabled:opacity-50 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer"
                   >
                     {sending ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
                     ) : (
                       <Send className="w-4 h-4" />
                     )}
-                    <span>Répondre à l&apos;élève</span>
+                    <span>
+                      {replyAudio && !replyText.trim()
+                        ? 'Envoyer la réponse vocale'
+                        : "Répondre à l'élève"}
+                    </span>
                   </button>
                 </form>
               </div>
             ) : (
               <div className="bg-white rounded-3xl p-8 border border-dashed border-stone-300 text-center text-stone-500 text-sm">
-                Sélectionnez une question à gauche pour afficher la discussion et répondre.
+                Sélectionnez une question à gauche pour écouter, consulter la discussion et répondre.
               </div>
             )}
           </div>

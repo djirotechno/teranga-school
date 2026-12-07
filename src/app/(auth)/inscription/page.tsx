@@ -3,13 +3,26 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Lock, Eye, EyeOff, ChevronDown, GraduationCap, Info } from 'lucide-react';
+import { Lock, Eye, EyeOff, ChevronDown, GraduationCap, Info, Phone } from 'lucide-react';
 import { signUp } from '@/lib/auth-client';
+
+function normalizeSenegalPhone(raw: string): string | null {
+  const digits = raw.replace(/\D/g, '');
+  let local = digits;
+  if (local.startsWith('00221')) {
+    local = local.slice(5);
+  } else if (local.startsWith('221') && local.length === 12) {
+    local = local.slice(3);
+  }
+  if (!/^\d{9}$/.test(local)) return null;
+  return `+221 ${local.slice(0, 2)} ${local.slice(2, 5)} ${local.slice(5, 7)} ${local.slice(7, 9)}`;
+}
 
 export default function InscriptionPage() {
   const router = useRouter();
   const [fullName, setFullName] = useState('');
-  const [identifier, setIdentifier] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [niveau, setNiveau] = useState('Terminale');
   const [password, setPassword] = useState('');
   const [acceptTerms, setAcceptTerms] = useState(false);
@@ -32,26 +45,34 @@ export default function InscriptionPage() {
       return;
     }
 
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail.includes('@')) {
+      setErrorMsg('Merci de saisir une adresse e-mail valide pour créer ton compte.');
+      return;
+    }
+
+    const normalizedPhone = normalizeSenegalPhone(phone);
+    if (!normalizedPhone) {
+      setErrorMsg('Merci de saisir un numéro de téléphone sénégalais valide (9 chiffres, ex : 77 123 45 67).');
+      return;
+    }
+
     setIsLoading(true);
     try {
-      const trimmed = identifier.trim();
-      const isEmail = trimmed.includes('@');
-
-      if (!isEmail) {
-        setErrorMsg('Merci de saisir une adresse e-mail valide pour créer ton compte.');
-        return;
-      }
-
       const { data, error } = await signUp.email({
-        email: trimmed.toLowerCase(),
+        email: trimmedEmail.toLowerCase(),
         password,
         name: fullName.trim(),
+        phone: normalizedPhone,
         niveau,
         serie: 'L',
       });
 
       if (error) {
-        if (error.message?.toLowerCase().includes('already') || error.code === 'USER_ALREADY_EXISTS') {
+        const errLower = (error.message || '').toLowerCase();
+        if (errLower.includes('phone') || errLower.includes('téléphone')) {
+          setErrorMsg('Ce numéro de téléphone est déjà associé à un compte.');
+        } else if (errLower.includes('already') || error.code === 'USER_ALREADY_EXISTS') {
           setErrorMsg('Un compte existe déjà avec cette adresse e-mail. Essaie de te connecter.');
         } else {
           setErrorMsg(error.message || 'Erreur lors de la création du compte.');
@@ -65,7 +86,7 @@ export default function InscriptionPage() {
         return;
       }
 
-      setConfirmationEmail(trimmed);
+      setConfirmationEmail(trimmedEmail);
     } catch {
       setErrorMsg('Une erreur réseau est survenue. Réessaie dans un instant.');
     } finally {
@@ -139,16 +160,37 @@ export default function InscriptionPage() {
 
         <div>
           <label className="block text-xs font-semibold text-stone-700 mb-1.5">
-            Adresse e-mail ou téléphone
+            Adresse e-mail
           </label>
           <input
-            type="text"
-            value={identifier}
-            onChange={(e) => setIdentifier(e.target.value)}
-            placeholder="awa.diop@exemple.sn ou 77 000 00 00"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="awa.diop@exemple.sn"
             required
             className="w-full px-4 py-2.5 sm:py-3 text-sm bg-white rounded-xl border border-stone-200 text-stone-900 placeholder:text-stone-400 focus:outline-hidden focus:ring-2 focus:ring-[#E75A24]/20 focus:border-[#E75A24] transition-all"
           />
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+            Téléphone (Wave / Orange Money)
+          </label>
+          <div className="relative flex items-center">
+            <span className="inline-flex items-center gap-1.5 px-3 py-2.5 sm:py-3 text-xs sm:text-sm font-bold text-[#0F3833] bg-[#F8F5EE] border border-r-0 border-stone-200 rounded-l-xl shrink-0">
+              <Phone className="w-3.5 h-3.5 text-[#E75A24]" />
+              +221
+            </span>
+            <input
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="77 123 45 67"
+              required
+              autoComplete="tel-national"
+              className="w-full px-3.5 py-2.5 sm:py-3 text-sm bg-white rounded-r-xl border border-stone-200 text-stone-900 placeholder:text-stone-400 focus:outline-hidden focus:ring-2 focus:ring-[#E75A24]/20 focus:border-[#E75A24] transition-all"
+            />
+          </div>
         </div>
 
         <div>

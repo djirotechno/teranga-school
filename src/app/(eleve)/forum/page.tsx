@@ -15,26 +15,29 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import type { ForumTopic, ForumReply } from '@/types/communication';
-import NewQuestionModal, { NewQuestionData } from '@/components/metier/NewQuestionModal';
-import TopicDetailModal from '@/components/metier/TopicDetailModal';
+import NewQuestionModal, {
+  NewQuestionData,
+  ForumMatiereOption,
+  ForumChapitreOption,
+} from '@/components/metier/NewQuestionModal';
+import TopicDetailModal, {
+  ForumReplyPayload,
+} from '@/components/metier/TopicDetailModal';
 import { useCurrentProfile, getInitials } from '@/hooks/useCurrentProfile';
 import {
   formatRelativeTime,
   formatAudioSeconds,
+  getMatiereTagClasses,
   normalizeMatiereTag,
 } from '@/lib/utils/formatters';
-
-interface MatiereRef {
-  id: string;
-  nom: string;
-}
 
 export default function ForumPage() {
   const { profile } = useCurrentProfile();
   const [topics, setTopics] = useState<ForumTopic[]>([]);
-  const [matieres, setMatieres] = useState<MatiereRef[]>([]);
+  const [matieres, setMatieres] = useState<ForumMatiereOption[]>([]);
+  const [chapitres, setChapitres] = useState<ForumChapitreOption[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTag, setActiveTag] = useState<'Tout' | 'Français' | 'Histoire-Géo' | 'Philosophie'>('Tout');
+  const [activeTag, setActiveTag] = useState<string>('Tout');
   const [searchQuery, setSearchQuery] = useState('');
   const [isNewQuestionOpen, setIsNewQuestionOpen] = useState(false);
   const [selectedTopic, setSelectedTopic] = useState<ForumTopic | null>(null);
@@ -48,18 +51,31 @@ export default function ForumPage() {
   const loadForum = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/forum', { credentials: 'include' });
-      const json = await res.json().catch(() => ({}));
+      const [forumRes, matieresRes] = await Promise.all([
+        fetch('/api/forum', { credentials: 'include' }),
+        fetch('/api/matieres', { credentials: 'include' }).catch(() => null),
+      ]);
+      const json = await forumRes.json().catch(() => ({}));
 
-      if (!res.ok) {
+      if (!forumRes.ok) {
         showToast(`Erreur chargement forum : ${json.error ?? 'Erreur serveur'}`, true);
         return;
       }
 
-      setMatieres(json.matieres ?? []);
+      const matJson = matieresRes && matieresRes.ok ? await matieresRes.json().catch(() => ({})) : {};
+      const dynamicMatieres: ForumMatiereOption[] =
+        Array.isArray(matJson.matieres) && matJson.matieres.length > 0
+          ? matJson.matieres.map((m: { id: string; nom: string }) => ({ id: m.id, nom: m.nom }))
+          : json.matieres ?? [];
+
+      setMatieres(dynamicMatieres);
+      setChapitres(json.chapitres ?? []);
 
       const discData: Array<{
         id: string;
+        author_id: string;
+        matiere_id: string | null;
+        chapitre_id: string | null;
         titre: string;
         contenu: string | null;
         audio_url: string | null;
@@ -72,9 +88,11 @@ export default function ForumPage() {
         author_role: string;
         reponses: Array<{
           id: string;
+          author_id: string;
           contenu: string | null;
           audio_url: string | null;
           audio_duration: number | null;
+          is_validated: boolean;
           is_teacher_reply: boolean;
           created_at: string;
           author_name: string;
@@ -85,23 +103,30 @@ export default function ForumPage() {
       const mapped: ForumTopic[] = discData.map((row) => {
         const replies: ForumReply[] = (row.reponses ?? []).map((r) => {
           const roleLabel: 'Élève' | 'Enseignant' =
-            r.is_teacher_reply || r.author_role === 'enseignant' || r.author_role === 'admin'
+            r.is_teacher_reply ||
+            r.author_role === 'enseignant' ||
+            r.author_role === 'admin'
               ? 'Enseignant'
               : 'Élève';
           return {
             id: r.id,
+            authorId: r.author_id,
             authorName: r.author_name ?? 'Utilisateur',
             authorRole: roleLabel,
             avatarInitials: getInitials(r.author_name),
             time: formatRelativeTime(r.created_at),
             content: r.contenu ?? '',
             hasAudio: Boolean(r.audio_url),
+            audioUrl: r.audio_url,
             audioDuration: formatAudioSeconds(r.audio_duration),
+            audioDurationSeconds: r.audio_duration,
+            isValidated: r.is_validated,
           };
         });
 
         return {
           id: row.id,
+          authorId: row.author_id,
           title: row.titre,
           author: row.author_name ?? 'Utilisateur',
           authorRole:
@@ -111,18 +136,25 @@ export default function ForumPage() {
           avatarInitials: getInitials(row.author_name),
           time: formatRelativeTime(row.created_at),
           tag: normalizeMatiereTag(row.matiere_nom),
+          matiereId: row.matiere_id,
+          matiereNom: row.matiere_nom,
+          chapitreId: row.chapitre_id,
           chapter: row.chapitre_titre ?? undefined,
           content: row.contenu ?? '',
           answers: replies.length,
           isSolved: row.is_resolved,
           hasAudio: Boolean(row.audio_url),
+          audioUrl: row.audio_url,
           audioDuration: formatAudioSeconds(row.audio_duration),
+          audioDurationSeconds: row.audio_duration,
           replies,
         };
       });
 
       setTopics(mapped);
-      setSelectedTopic((prev) => (prev ? mapped.find((t) => t.id === prev.id) ?? null : null));
+      setSelectedTopic((prev) =>
+        prev ? mapped.find((t) => t.id === prev.id) ?? null : null
+      );
     } finally {
       setIsLoading(false);
     }
@@ -131,6 +163,25 @@ export default function ForumPage() {
   useEffect(() => {
     loadForum();
   }, [loadForum]);
+
+  const filterTags = useMemo(() => {
+    const tags = ['Tout'];
+    for (const m of matieres) {
+      const normalized = normalizeMatiereTag(m.nom);
+      if (normalized && !tags.includes(normalized)) {
+        tags.push(normalized);
+      }
+    }
+    for (const t of topics) {
+      if (t.tag && !tags.includes(t.tag)) {
+        tags.push(t.tag);
+      }
+    }
+    if (tags.length === 1) {
+      tags.push('Français', 'Histoire-Géo', 'Philosophie', 'Mathématiques', 'Sciences Physiques', 'SVT');
+    }
+    return tags;
+  }, [matieres, topics]);
 
   const filteredTopics = useMemo(() => {
     return topics.filter((t) => {
@@ -146,38 +197,40 @@ export default function ForumPage() {
     });
   }, [topics, activeTag, searchQuery]);
 
-  const handleCreateQuestion = async (data: NewQuestionData) => {
-    if (!profile) return;
+  const handleCreateQuestion = async (data: NewQuestionData): Promise<boolean> => {
+    if (!profile) return false;
 
-    const matchedMatiere = matieres.find(
-      (m) => normalizeMatiereTag(m.nom) === data.tag
-    );
+    const matchedMatiere =
+      data.matiereId ??
+      matieres.find((m) => normalizeMatiereTag(m.nom) === data.tag)?.id ??
+      null;
 
     const res = await fetch('/api/forum', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
       body: JSON.stringify({
-        matiere_id: matchedMatiere?.id ?? null,
+        matiere_id: matchedMatiere,
+        chapitre_id: data.chapitreId ?? null,
         titre: data.title.trim(),
-        contenu: data.content.trim() || (data.hasAudio ? 'Question vocale' : null),
+        contenu: data.content.trim() || null,
+        audio_url: data.audioUrl ?? null,
+        audio_duration: data.audioDurationSeconds ?? null,
       }),
     });
     const json = await res.json().catch(() => ({}));
 
     if (!res.ok) {
       showToast(`Impossible de publier : ${json.error ?? 'Erreur serveur'}`, true);
-      return;
+      return false;
     }
 
     await loadForum();
     showToast('Votre question a été publiée sur le forum !');
+    return true;
   };
 
-  const handleAddReply = async (
-    topicId: string,
-    replyData: { content: string; hasAudio?: boolean; audioDuration?: string }
-  ) => {
+  const handleAddReply = async (topicId: string, replyData: ForumReplyPayload) => {
     if (!profile) return;
 
     const res = await fetch(`/api/forum/${topicId}/reponses`, {
@@ -185,7 +238,9 @@ export default function ForumPage() {
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
       body: JSON.stringify({
-        contenu: replyData.content.trim() || (replyData.hasAudio ? 'Réponse vocale' : null),
+        contenu: replyData.content.trim() || null,
+        audio_url: replyData.audioUrl ?? null,
+        audio_duration: replyData.audioDurationSeconds ?? null,
       }),
     });
     const json = await res.json().catch(() => ({}));
@@ -227,18 +282,13 @@ export default function ForumPage() {
     );
   };
 
-  const getTagClasses = (tag: string) => {
-    switch (tag) {
-      case 'Français':
-        return 'bg-[#FBECE2] text-[#C85A2B] border-[#F4DACB]';
-      case 'Histoire-Géo':
-        return 'bg-[#EAF7EE] text-[#1B7843] border-[#C8EAD1]';
-      case 'Philosophie':
-        return 'bg-[#EDE9FE] text-[#5B21B6] border-[#DDD6FE]';
-      default:
-        return 'bg-stone-100 text-stone-700 border-stone-200';
-    }
-  };
+  const canResolveSelected = Boolean(
+    selectedTopic &&
+      profile &&
+      (selectedTopic.authorId === profile.id ||
+        profile.role === 'enseignant' ||
+        profile.role === 'admin')
+  );
 
   return (
     <div className="flex flex-col gap-6 max-w-5xl mx-auto w-full pb-14 select-none sm:select-auto">
@@ -272,7 +322,7 @@ export default function ForumPage() {
               Forum d&apos;entraide
             </h1>
             <p className="text-xs sm:text-sm text-stone-500 mt-0.5">
-              Pose tes questions aux enseignants et échange avec les autres élèves
+              Pose tes questions (texte ou vocal) aux enseignants et échange avec les autres élèves
             </p>
           </div>
         </div>
@@ -310,7 +360,7 @@ export default function ForumPage() {
 
       {/* Filter Pills */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-        {(['Tout', 'Français', 'Histoire-Géo', 'Philosophie'] as const).map((tag) => {
+        {filterTags.map((tag) => {
           const isActive = activeTag === tag;
           return (
             <button
@@ -362,7 +412,7 @@ export default function ForumPage() {
                 <div className="flex flex-col gap-2 min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span
-                      className={`text-[11px] font-bold px-2.5 py-0.5 rounded-lg border ${getTagClasses(
+                      className={`text-[11px] font-bold px-2.5 py-0.5 rounded-lg border ${getMatiereTagClasses(
                         t.tag
                       )}`}
                     >
@@ -382,7 +432,7 @@ export default function ForumPage() {
                     {t.hasAudio && (
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C85A2B] bg-[#FCEEE7] px-2 py-0.5 rounded-md">
                         <Mic className="w-3 h-3" />
-                        Note vocale
+                        Note vocale{t.audioDuration ? ` (${t.audioDuration})` : ''}
                       </span>
                     )}
                   </div>
@@ -392,7 +442,8 @@ export default function ForumPage() {
                   </h3>
 
                   <p className="text-xs text-stone-500">
-                    Par <span className="font-semibold text-stone-700">{t.author}</span> ({t.authorRole}) · {t.time}
+                    Par <span className="font-semibold text-stone-700">{t.author}</span> (
+                    {t.authorRole}) · {t.time}
                   </p>
                 </div>
 
@@ -415,6 +466,8 @@ export default function ForumPage() {
         onClose={() => setIsNewQuestionOpen(false)}
         onSubmit={handleCreateQuestion}
         initialMatiere={activeTag === 'Tout' ? 'Français' : activeTag}
+        matieres={matieres}
+        chapitres={chapitres}
       />
 
       <TopicDetailModal
@@ -422,6 +475,7 @@ export default function ForumPage() {
         onClose={() => setSelectedTopic(null)}
         onAddReply={handleAddReply}
         onToggleSolved={handleToggleSolved}
+        canResolve={canResolveSelected}
       />
     </div>
   );

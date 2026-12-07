@@ -39,7 +39,6 @@ interface ApiExerciceRow {
 }
 
 type StatusTab = 'all' | 'todo' | 'submitted' | 'corrected';
-type MatiereFilter = 'Tout' | 'Français' | 'Histoire-Géo' | 'Philosophie';
 
 function formatDate(iso?: string | null): string {
   if (!iso) return 'Sans date limite';
@@ -52,9 +51,10 @@ function formatDate(iso?: string | null): string {
 
 export default function MonSuiviExercicesPage() {
   const [exercices, setExercices] = useState<ApiExerciceRow[]>([]);
+  const [matiereNames, setMatiereNames] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [statusTab, setStatusTab] = useState<StatusTab>('all');
-  const [matiereFilter, setMatiereFilter] = useState<MatiereFilter>('Tout');
+  const [matiereFilter, setMatiereFilter] = useState<string>('Tout');
   const [searchQuery, setSearchQuery] = useState('');
 
   // Active modals
@@ -74,10 +74,20 @@ export default function MonSuiviExercicesPage() {
   const loadExercices = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/exercices', { credentials: 'include' });
-      if (!res.ok) return;
-      const json = await res.json();
-      setExercices((json.exercices as ApiExerciceRow[]) ?? []);
+      const [res, matRes] = await Promise.all([
+        fetch('/api/exercices', { credentials: 'include' }),
+        fetch('/api/matieres', { credentials: 'include' }).catch(() => null),
+      ]);
+      if (res.ok) {
+        const json = await res.json();
+        setExercices((json.exercices as ApiExerciceRow[]) ?? []);
+      }
+      if (matRes && matRes.ok) {
+        const matJson = await matRes.json().catch(() => ({}));
+        if (Array.isArray(matJson.matieres)) {
+          setMatiereNames(matJson.matieres.map((m: { nom: string }) => m.nom));
+        }
+      }
     } finally {
       setIsLoading(false);
     }
@@ -86,6 +96,22 @@ export default function MonSuiviExercicesPage() {
   useEffect(() => {
     loadExercices();
   }, [loadExercices]);
+
+  const matiereFilters = useMemo(() => {
+    const tags = ['Tout'];
+    for (const nom of matiereNames) {
+      const normalized = normalizeMatiereTag(nom);
+      if (normalized && !tags.includes(normalized)) tags.push(normalized);
+    }
+    for (const e of exercices) {
+      const normalized = normalizeMatiereTag(e.matiere_nom);
+      if (normalized && !tags.includes(normalized)) tags.push(normalized);
+    }
+    if (tags.length === 1) {
+      tags.push('Français', 'Histoire-Géo', 'Philosophie', 'Mathématiques', 'Sciences Physiques', 'SVT');
+    }
+    return tags;
+  }, [matiereNames, exercices]);
 
   const counts = useMemo(() => {
     let todo = 0;
@@ -245,7 +271,7 @@ export default function MonSuiviExercicesPage() {
         </div>
 
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-          {(['Tout', 'Français', 'Histoire-Géo', 'Philosophie'] as const).map((m) => (
+          {matiereFilters.map((m) => (
             <button
               key={m}
               type="button"

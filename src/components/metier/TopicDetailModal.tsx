@@ -1,27 +1,38 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import {
   X,
   Send,
   MessageSquare,
   CheckCircle2,
   Mic,
-  Clock,
-  Sparkles,
-  BookOpen,
-  CornerDownRight,
-  UserCheck
+  UserCheck,
+  Award,
+  Trash2,
+  Loader2,
+  ExternalLink,
 } from 'lucide-react';
-import { ForumTopic, ForumReply } from '@/lib/constants/forum';
+import type { ForumTopic } from '@/types/communication';
 import AudioPlayer from '../media/AudioPlayer';
 import AudioRecorder from '../media/AudioRecorder';
+import { getMatiereTagClasses } from '@/lib/utils/formatters';
+
+export interface ForumReplyPayload {
+  content: string;
+  hasAudio?: boolean;
+  audioUrl?: string | null;
+  audioDuration?: string;
+  audioDurationSeconds?: number | null;
+}
 
 interface TopicDetailModalProps {
   topic: ForumTopic | null;
   onClose: () => void;
-  onAddReply: (topicId: string, reply: { content: string; hasAudio?: boolean; audioDuration?: string }) => void;
-  onToggleSolved: (topicId: string) => void;
+  onAddReply: (topicId: string, reply: ForumReplyPayload) => Promise<void> | void;
+  onToggleSolved: (topicId: string) => Promise<void> | void;
+  canResolve?: boolean;
 }
 
 export function TopicDetailModal({
@@ -29,38 +40,38 @@ export function TopicDetailModal({
   onClose,
   onAddReply,
   onToggleSolved,
+  canResolve = true,
 }: TopicDetailModalProps) {
   const [replyText, setReplyText] = useState('');
   const [isRecordingReply, setIsRecordingReply] = useState(false);
-  const [audioDuration, setAudioDuration] = useState<string | null>(null);
+  const [replyAudio, setReplyAudio] = useState<{
+    url: string;
+    formattedDuration: string;
+    durationSeconds: number;
+  } | null>(null);
+  const [isSending, setIsSending] = useState(false);
 
   if (!topic) return null;
 
-  const handleSendReply = (e?: React.FormEvent) => {
+  const handleSendReply = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!replyText.trim() && !audioDuration) return;
+    if ((!replyText.trim() && !replyAudio) || isSending) return;
 
-    onAddReply(topic.id, {
-      content: replyText.trim(),
-      hasAudio: !!audioDuration,
-      audioDuration: audioDuration || undefined,
-    });
+    setIsSending(true);
+    try {
+      await onAddReply(topic.id, {
+        content: replyText.trim(),
+        hasAudio: Boolean(replyAudio),
+        audioUrl: replyAudio?.url ?? null,
+        audioDuration: replyAudio?.formattedDuration,
+        audioDurationSeconds: replyAudio?.durationSeconds ?? null,
+      });
 
-    setReplyText('');
-    setAudioDuration(null);
-    setIsRecordingReply(false);
-  };
-
-  const getTagColor = (tag: string) => {
-    switch (tag) {
-      case 'Français':
-        return 'bg-[#FBECE2] text-[#C85A2B] border-[#F4DACB]';
-      case 'Histoire-Géo':
-        return 'bg-[#EAF7EE] text-[#1B7843] border-[#C8EAD1]';
-      case 'Philosophie':
-        return 'bg-[#EDE9FE] text-[#5B21B6] border-[#DDD6FE]';
-      default:
-        return 'bg-stone-200 text-stone-700 border-stone-300';
+      setReplyText('');
+      setReplyAudio(null);
+      setIsRecordingReply(false);
+    } finally {
+      setIsSending(false);
     }
   };
 
@@ -70,7 +81,11 @@ export function TopicDetailModal({
         {/* Header */}
         <div className="px-5 py-4 border-b border-stone-200/80 bg-[#FAF7F2] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <span className={`text-xs font-bold px-2.5 py-1 rounded-lg border ${getTagColor(topic.tag)} shrink-0`}>
+            <span
+              className={`text-xs font-bold px-2.5 py-1 rounded-lg border ${getMatiereTagClasses(
+                topic.tag
+              )} shrink-0`}
+            >
               {topic.tag}
             </span>
             <span className="text-xs text-stone-500 truncate">
@@ -79,18 +94,34 @@ export function TopicDetailModal({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => onToggleSolved(topic.id)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
-                topic.isSolved
-                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                  : 'bg-stone-100 text-stone-600 border-stone-200 hover:bg-stone-200'
-              }`}
+            <Link
+              href={`/forum/${topic.id}`}
+              className="p-1.5 text-stone-400 hover:text-[#0F3833] hover:bg-stone-200/60 rounded-xl transition-colors"
+              title="Ouvrir en pleine page"
             >
-              <CheckCircle2 className={`w-3.5 h-3.5 ${topic.isSolved ? 'text-emerald-600' : 'text-stone-400'}`} />
-              <span>{topic.isSolved ? 'Résolue' : 'Marquer comme résolue'}</span>
-            </button>
+              <ExternalLink className="w-4 h-4" />
+            </Link>
+
+            {canResolve && (
+              <button
+                type="button"
+                onClick={() => onToggleSolved(topic.id)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                  topic.isSolved
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : 'bg-stone-100 text-stone-600 border-stone-200 hover:bg-stone-200'
+                }`}
+              >
+                <CheckCircle2
+                  className={`w-3.5 h-3.5 ${
+                    topic.isSolved ? 'text-emerald-600' : 'text-stone-400'
+                  }`}
+                />
+                <span className="hidden sm:inline">
+                  {topic.isSolved ? 'Résolue' : 'Marquer comme résolue'}
+                </span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -114,7 +145,9 @@ export function TopicDetailModal({
                 </div>
                 <div>
                   <h4 className="font-bold text-sm text-stone-900">{topic.author}</h4>
-                  <p className="text-[11px] text-stone-500">{topic.authorRole} · {topic.time}</p>
+                  <p className="text-[11px] text-stone-500">
+                    {topic.authorRole} · {topic.time}
+                  </p>
                 </div>
               </div>
             </div>
@@ -123,18 +156,23 @@ export function TopicDetailModal({
               {topic.title}
             </h1>
 
-            <p className="text-sm text-stone-700 leading-relaxed whitespace-pre-wrap">
-              {topic.content}
-            </p>
+            {topic.content && (
+              <p className="text-sm text-stone-700 leading-relaxed whitespace-pre-wrap">
+                {topic.content}
+              </p>
+            )}
 
             {/* Audio player if question has audio */}
-            {topic.hasAudio && topic.audioDuration && (
+            {(topic.hasAudio || topic.audioUrl) && (
               <div className="mt-2 pt-3 border-t border-stone-200/60">
                 <p className="text-xs font-semibold text-emerald-800 mb-2 flex items-center gap-1.5">
                   <Mic className="w-3.5 h-3.5 text-emerald-600" />
-                  Note vocale de l'auteur :
+                  Note vocale de l&apos;auteur :
                 </p>
-                <AudioPlayer duration={topic.audioDuration} />
+                <AudioPlayer
+                  src={topic.audioUrl}
+                  duration={topic.audioDuration ?? '0:30'}
+                />
               </div>
             )}
           </div>
@@ -148,9 +186,9 @@ export function TopicDetailModal({
               </h3>
             </div>
 
-            {(!topic.replies || topic.replies.length === 0) ? (
+            {!topic.replies || topic.replies.length === 0 ? (
               <div className="bg-stone-50 rounded-2xl p-6 text-center border border-dashed border-stone-200 text-stone-500 text-xs sm:text-sm">
-                Aucune réponse pour le moment. Sois le premier à répondre ou attends le retour d'un enseignant !
+                Aucune réponse pour le moment. Sois le premier à répondre ou attends le retour d&apos;un enseignant !
               </div>
             ) : (
               <div className="flex flex-col gap-3">
@@ -162,6 +200,8 @@ export function TopicDetailModal({
                       className={`rounded-2xl p-4 sm:p-5 border transition-all ${
                         isTeacher
                           ? 'bg-[#F9FCFA] border-emerald-200 shadow-2xs'
+                          : reply.isValidated
+                          ? 'bg-[#FFFDF9] border-amber-200 shadow-2xs'
                           : 'bg-white border-stone-200/80 shadow-2xs'
                       }`}
                     >
@@ -177,7 +217,7 @@ export function TopicDetailModal({
                             {reply.avatarInitials}
                           </div>
                           <div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
                               <span className="font-bold text-sm text-stone-900">
                                 {reply.authorName}
                               </span>
@@ -185,6 +225,12 @@ export function TopicDetailModal({
                                 <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
                                   <UserCheck className="w-3 h-3" />
                                   Enseignant certifié
+                                </span>
+                              )}
+                              {!isTeacher && reply.isValidated && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                                  <Award className="w-3 h-3" />
+                                  Validée par un prof
                                 </span>
                               )}
                             </div>
@@ -195,13 +241,18 @@ export function TopicDetailModal({
                         </div>
                       </div>
 
-                      <p className="text-xs sm:text-sm text-stone-700 leading-relaxed whitespace-pre-wrap pl-1">
-                        {reply.content}
-                      </p>
+                      {reply.content && (
+                        <p className="text-xs sm:text-sm text-stone-700 leading-relaxed whitespace-pre-wrap pl-1">
+                          {reply.content}
+                        </p>
+                      )}
 
-                      {reply.hasAudio && reply.audioDuration && (
+                      {(reply.hasAudio || reply.audioUrl) && (
                         <div className="mt-3 pl-1">
-                          <AudioPlayer duration={reply.audioDuration} />
+                          <AudioPlayer
+                            src={reply.audioUrl}
+                            duration={reply.audioDuration ?? '0:30'}
+                          />
                         </div>
                       )}
                     </div>
@@ -216,24 +267,36 @@ export function TopicDetailModal({
         <div className="p-4 border-t border-stone-200/80 bg-[#FAF7F2] flex flex-col gap-2.5 shrink-0">
           {isRecordingReply ? (
             <AudioRecorder
-              onSendAudio={(dur) => {
-                setAudioDuration(dur);
+              prefix="forum-reponses"
+              onSendAudio={(dur, audioUrl, durationSeconds) => {
+                if (audioUrl) {
+                  setReplyAudio({
+                    url: audioUrl,
+                    formattedDuration: dur,
+                    durationSeconds:
+                      durationSeconds && durationSeconds > 0 ? durationSeconds : 1,
+                  });
+                }
                 setIsRecordingReply(false);
               }}
               onCancel={() => setIsRecordingReply(false)}
             />
-          ) : audioDuration ? (
-            <div className="p-2.5 bg-[#EAF7EE] border border-[#CEEFD8] rounded-xl flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs text-emerald-800 font-medium">
-                <Mic className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Note vocale prête ({audioDuration})</span>
+          ) : replyAudio ? (
+            <div className="p-2.5 bg-[#EAF7EE] border border-[#CEEFD8] rounded-xl flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                <AudioPlayer
+                  src={replyAudio.url}
+                  duration={replyAudio.formattedDuration}
+                  className="flex-1"
+                />
               </div>
               <button
                 type="button"
-                onClick={() => setAudioDuration(null)}
-                className="text-xs text-red-600 hover:underline"
+                onClick={() => setReplyAudio(null)}
+                className="p-1.5 text-stone-400 hover:text-red-600 rounded-lg hover:bg-white transition-colors shrink-0"
+                title="Supprimer la note vocale"
               >
-                Supprimer
+                <Trash2 className="w-4 h-4" />
               </button>
             </div>
           ) : null}
@@ -242,7 +305,8 @@ export function TopicDetailModal({
             <button
               type="button"
               onClick={() => setIsRecordingReply(true)}
-              className="p-2.5 rounded-xl text-stone-500 hover:text-[#E75A24] hover:bg-[#FCEEE7] bg-white border border-stone-200/80 transition-colors shrink-0"
+              disabled={isRecordingReply || isSending}
+              className="p-2.5 rounded-xl text-stone-500 hover:text-[#E75A24] hover:bg-[#FCEEE7] bg-white border border-stone-200/80 transition-colors shrink-0 disabled:opacity-40 cursor-pointer"
               title="Répondre par message vocal"
             >
               <Mic className="w-5 h-5" />
@@ -258,11 +322,15 @@ export function TopicDetailModal({
 
             <button
               type="submit"
-              disabled={!replyText.trim() && !audioDuration}
+              disabled={(!replyText.trim() && !replyAudio) || isSending || isRecordingReply}
               className="p-2.5 bg-[#E75A24] hover:bg-[#D04D1B] disabled:opacity-40 text-white rounded-xl shadow-xs transition-all shrink-0 cursor-pointer"
               title="Envoyer la réponse"
             >
-              <Send className="w-5 h-5" />
+              {isSending ? (
+                <Loader2 className="w-5 h-5 animate-spin" />
+              ) : (
+                <Send className="w-5 h-5" />
+              )}
             </button>
           </form>
         </div>

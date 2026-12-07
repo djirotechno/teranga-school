@@ -35,11 +35,37 @@ export function formatAudioSeconds(seconds?: number | null): string | undefined 
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
-export function normalizeMatiereTag(
-  nom?: string | null
-): 'Français' | 'Histoire-Géo' | 'Philosophie' {
-  const n = (nom || '').toLowerCase();
+export function normalizeMatiereTag(nom?: string | null): string {
+  const raw = (nom || '').trim();
+  if (!raw) return 'Général';
+  const n = raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  if (n.includes('fran')) return 'Français';
   if (n.includes('hist')) return 'Histoire-Géo';
   if (n.includes('philo')) return 'Philosophie';
-  return 'Français';
+  if (n.includes('math')) return 'Mathématiques';
+  if (n.includes('phys') || n.includes('chim')) return 'Sciences Physiques';
+  if (n.includes('svt') || n.includes('sciences de la vie')) return 'SVT';
+  return raw;
+}
+
+export function getMatiereTagClasses(tag: string): string {
+  switch (normalizeMatiereTag(tag)) {
+    case 'Français':
+      return 'bg-[#FBECE2] text-[#C85A2B] border-[#F4DACB]';
+    case 'Histoire-Géo':
+      return 'bg-[#EBF4EE] text-[#236B48] border-[#C8EAD1]';
+    case 'Philosophie':
+      return 'bg-[#F0EDFA] text-[#6644B8] border-[#DDD6FE]';
+    case 'Mathématiques':
+      return 'bg-[#E6F0FA] text-[#1D63B8] border-[#C5DCF6]';
+    case 'Sciences Physiques':
+      return 'bg-[#FEF3E2] text-[#B86B1D] border-[#F7E0B8]';
+    case 'SVT':
+      return 'bg-[#E8F6F1] text-[#157A5E] border-[#C1E8DA]';
+    default:
+      return 'bg-stone-100 text-stone-700 border-stone-200';
+  }
 }
