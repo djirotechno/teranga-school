@@ -11,7 +11,7 @@ export async function POST(
   _request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const { errorResponse } = await requireApiAuth();
+  const { errorResponse } = await requireApiAuth(["enseignant", "admin"]);
   if (errorResponse) return errorResponse;
 
   const { id } = await context.params;

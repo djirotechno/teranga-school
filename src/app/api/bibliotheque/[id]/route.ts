@@ -5,6 +5,7 @@ import { db } from "@/db";
 import {
   bibliothequeDocuments,
   chapitres,
+  cours,
   matieres,
   profiles,
 } from "@/db/schema";
@@ -60,6 +61,60 @@ export async function GET(
       )
     )
     .limit(1);
+
+  if (!row && isUuid) {
+    const [pdfCours] = await db
+      .select({
+        id: cours.id,
+        titre: cours.titre,
+        description: cours.description,
+        mediaUrl: cours.mediaUrl,
+        createdAt: cours.createdAt,
+        matiereNom: matieres.nom,
+        matiereSlug: matieres.slug,
+        couleurBg: matieres.couleurBg,
+        couleurText: matieres.couleurText,
+        chapitreTitre: chapitres.titre,
+        chapitreSlug: chapitres.slug,
+        enseignantNom: profiles.fullName,
+      })
+      .from(cours)
+      .innerJoin(chapitres, eq(cours.chapitreId, chapitres.id))
+      .innerJoin(matieres, eq(chapitres.matiereId, matieres.id))
+      .leftJoin(profiles, eq(cours.enseignantId, profiles.id))
+      .where(
+        and(
+          eq(cours.id, identifier),
+          eq(cours.statut, "publie"),
+          eq(cours.type, "document")
+        )
+      )
+      .limit(1);
+
+    if (pdfCours && pdfCours.mediaUrl) {
+      return NextResponse.json({
+        document: {
+          id: pdfCours.id,
+          titre: pdfCours.titre,
+          slug: pdfCours.id,
+          description: pdfCours.description,
+          categorie: "pdf",
+          fichier_url: pdfCours.mediaUrl,
+          taille_octets: 0,
+          nombre_pages: null,
+          telechargements_count: 0,
+          matiere_nom: pdfCours.matiereNom,
+          matiere_slug: pdfCours.matiereSlug,
+          couleur_bg: pdfCours.couleurBg,
+          couleur_text: pdfCours.couleurText,
+          chapitre_titre: pdfCours.chapitreTitre ?? null,
+          chapitre_slug: pdfCours.chapitreSlug ?? null,
+          enseignant_nom: pdfCours.enseignantNom ?? null,
+          created_at: pdfCours.createdAt.toISOString(),
+        },
+      });
+    }
+  }
 
   if (!row) {
     return NextResponse.json({ error: "Document introuvable." }, { status: 404 });

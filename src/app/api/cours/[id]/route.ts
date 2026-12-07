@@ -4,12 +4,14 @@ import { z } from "zod";
 import { db } from "@/db";
 import { cours } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import { deleteUploadedFile, parseStoredFileUrl } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
 const updateCoursSchema = z.object({
   titre: z.string().trim().min(3, "Le titre est trop court.").max(200).optional(),
   description: z.string().trim().max(2000).optional(),
+  media_url: z.string().trim().max(500).nullable().optional(),
   duree_secondes: z.number().int().min(0).max(86400).optional(),
   statut: z.enum(["brouillon", "publie", "archive"]).optional(),
 });
@@ -27,7 +29,11 @@ export async function PATCH(
   }
 
   const [existing] = await db
-    .select({ id: cours.id, enseignantId: cours.enseignantId })
+    .select({
+      id: cours.id,
+      enseignantId: cours.enseignantId,
+      mediaUrl: cours.mediaUrl,
+    })
     .from(cours)
     .where(eq(cours.id, id))
     .limit(1);
@@ -57,10 +63,22 @@ export async function PATCH(
     const patch: Partial<typeof cours.$inferInsert> = {};
     if (d.titre !== undefined) patch.titre = d.titre;
     if (d.description !== undefined) patch.description = d.description;
+    if (d.media_url !== undefined) patch.mediaUrl = d.media_url;
     if (d.duree_secondes !== undefined) patch.dureeSecondes = d.duree_secondes;
     if (d.statut !== undefined) patch.statut = d.statut;
 
     await db.update(cours).set(patch).where(eq(cours.id, id));
+
+    // Si le média a été remplacé ou retiré, supprimer l'ancien fichier du stockage
+    if (d.media_url !== undefined && existing.mediaUrl && existing.mediaUrl !== d.media_url) {
+      const oldRef = parseStoredFileUrl(existing.mediaUrl);
+      if (oldRef) {
+        await deleteUploadedFile(oldRef.bucket, oldRef.key).catch((err) => {
+          console.warn("[PATCH /api/cours/[id]] Suppression ancien média ignorée:", err);
+        });
+      }
+    }
+
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("[PATCH /api/cours/[id]]", err);
@@ -84,7 +102,11 @@ export async function DELETE(
   }
 
   const [existing] = await db
-    .select({ id: cours.id, enseignantId: cours.enseignantId })
+    .select({
+      id: cours.id,
+      enseignantId: cours.enseignantId,
+      mediaUrl: cours.mediaUrl,
+    })
     .from(cours)
     .where(eq(cours.id, id))
     .limit(1);
@@ -101,5 +123,15 @@ export async function DELETE(
   }
 
   await db.delete(cours).where(eq(cours.id, id));
+
+  if (existing.mediaUrl) {
+    const fileRef = parseStoredFileUrl(existing.mediaUrl);
+    if (fileRef) {
+      await deleteUploadedFile(fileRef.bucket, fileRef.key).catch((err) => {
+        console.warn("[DELETE /api/cours/[id]] Suppression média ignorée:", err);
+      });
+    }
+  }
+
   return NextResponse.json({ ok: true });
 }

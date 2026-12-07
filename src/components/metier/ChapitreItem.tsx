@@ -105,23 +105,21 @@ export function ChapitreItem({
               <span>Lire</span>
             </button>
 
-            {/* Download button */}
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (onDownload) {
+            {/* Download button (affiché uniquement si onDownload est fourni) */}
+            {onDownload && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
                   onDownload();
-                } else if (onClick) {
-                  onClick();
-                }
-              }}
-              className="p-2 sm:p-2.5 rounded-xl text-stone-600 hover:text-stone-900 hover:bg-stone-100 active:scale-95 transition-all cursor-pointer"
-              title="Télécharger le document"
-              aria-label="Télécharger"
-            >
-              <Download className="w-5 h-5" />
-            </button>
+                }}
+                className="p-2 sm:p-2.5 rounded-xl text-stone-600 hover:text-stone-900 hover:bg-stone-100 active:scale-95 transition-all cursor-pointer"
+                title="Télécharger le document"
+                aria-label="Télécharger"
+              >
+                <Download className="w-5 h-5" />
+              </button>
+            )}
           </>
         ) : (
           <div className="p-1.5 rounded-lg text-stone-400 group-hover:text-stone-700 group-hover:translate-x-0.5 transition-all">

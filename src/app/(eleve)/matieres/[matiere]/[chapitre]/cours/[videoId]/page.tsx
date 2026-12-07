@@ -7,7 +7,6 @@ import {
   ArrowLeft,
   CheckCircle2,
   FileText,
-  Download,
   BookOpen,
   X,
   ExternalLink,
@@ -15,6 +14,7 @@ import {
   BookMarked,
 } from 'lucide-react';
 import VideoPlayer from '@/components/media/VideoPlayer';
+import PdfViewer from '@/components/media/PdfViewer';
 import ChapitreItem from '@/components/metier/ChapitreItem';
 import CourseComments from '@/components/metier/CourseComments';
 import { useCourseProgress } from '@/hooks/useCourseProgress';
@@ -134,34 +134,6 @@ export default function CoursVideoPage() {
     }, 3500);
   };
 
-  const handleDownloadResource = async (resItem: {
-    id?: string;
-    title: string;
-    url?: string | null;
-    isBiblioDoc?: boolean;
-  }) => {
-    let targetUrl = resItem.url || null;
-    if (resItem.isBiblioDoc && resItem.id) {
-      try {
-        const resp = await fetch(`/api/bibliotheque/${resItem.id}/download`, {
-          method: 'POST',
-          credentials: 'include',
-        });
-        if (resp.ok) {
-          const j = await resp.json();
-          if (j.fichier_url) targetUrl = j.fichier_url;
-        }
-      } catch {
-        // ignore
-      }
-    }
-
-    if (isLivePdfUrl(targetUrl) && targetUrl) {
-      window.open(targetUrl, '_blank', 'noopener,noreferrer');
-    }
-    showToast(`Téléchargement de « ${resItem.title} » démarré.`);
-  };
-
   const handleReadPdf = (item: {
     id?: string;
     title: string;
@@ -222,6 +194,12 @@ export default function CoursVideoPage() {
   }
 
   const { matiere, chapitre, cours: coursList, exercices, ressources } = data;
+  const coursMediaUrls = new Set(
+    coursList.map((c) => c.media_url).filter((u): u is string => Boolean(u))
+  );
+  const uniqueRessourcesInChapter = ressources.filter(
+    (r) => !coursMediaUrls.has(r.fichier_url)
+  );
 
   return (
     <div className="flex flex-col gap-6 max-w-5xl mx-auto pb-14 select-none sm:select-auto">
@@ -257,22 +235,32 @@ export default function CoursVideoPage() {
         </div>
       </div>
 
-      {/* Primary Video Player Area */}
+      {/* Primary Media Player Area (Vidéo ou Document PDF) */}
       <div className="w-full">
-        <VideoPlayer
-          title={activeLesson.titre}
-          duration={formatDuration(activeLesson.duree_secondes)}
-          durationSeconds={activeLesson.duree_secondes}
-          mediaUrl={activeLesson.media_url}
-          thumbnailUrl={activeLesson.thumbnail_url || '/images/course-thumbnail.png'}
-          initialProgressPercent={activeLesson.pourcentage}
-          initialPositionSeconds={activeLesson.derniere_position_secondes}
-          onProgressUpdate={(pct, pos) => reportProgress(pct, pos)}
-          onEnded={() => {
-            void markCompleted();
-            showToast('Bravo ! Cours terminé et progression enregistrée.');
-          }}
-        />
+        {activeLesson.type === 'document' ? (
+          <PdfViewer
+            title={activeLesson.titre}
+            matiere={matiere.nom}
+            url={activeLesson.media_url}
+            allowDownload={false}
+            heightClassName="h-[70vh] min-h-[460px]"
+          />
+        ) : (
+          <VideoPlayer
+            title={activeLesson.titre}
+            duration={formatDuration(activeLesson.duree_secondes)}
+            durationSeconds={activeLesson.duree_secondes}
+            mediaUrl={activeLesson.media_url}
+            thumbnailUrl={activeLesson.thumbnail_url || '/images/course-thumbnail.png'}
+            initialProgressPercent={activeLesson.pourcentage}
+            initialPositionSeconds={activeLesson.derniere_position_secondes}
+            onProgressUpdate={(pct, pos) => reportProgress(pct, pos)}
+            onEnded={() => {
+              void markCompleted();
+              showToast('Bravo ! Cours terminé et progression enregistrée.');
+            }}
+          />
+        )}
       </div>
 
       {/* Course Title, Chapter and Progress Meta */}
@@ -290,7 +278,9 @@ export default function CoursVideoPage() {
             </>
           )}
           <span>•</span>
-          <span className="text-emerald-700 font-semibold">Vidéo en cours</span>
+          <span className="text-emerald-700 font-semibold">
+            {activeLesson.type === 'document' ? 'Document PDF' : 'Vidéo en cours'}
+          </span>
         </div>
 
         <h1 className="text-2xl sm:text-3xl font-extrabold text-stone-900 tracking-tight leading-tight">
@@ -400,15 +390,6 @@ export default function CoursVideoPage() {
                             })
                         : undefined
                     }
-                    onDownload={
-                      !isVideo
-                        ? () =>
-                            handleDownloadResource({
-                              title: lesson.titre,
-                              url: lesson.media_url,
-                            })
-                        : undefined
-                    }
                     onClick={
                       !isVideo
                         ? () =>
@@ -423,7 +404,7 @@ export default function CoursVideoPage() {
                 );
               })}
 
-              {ressources.map((res: ChapitreRessourceApiItem) => (
+              {uniqueRessourcesInChapter.map((res: ChapitreRessourceApiItem) => (
                 <ChapitreItem
                   key={`res-${res.id}`}
                   title={res.titre}
@@ -435,14 +416,6 @@ export default function CoursVideoPage() {
                       title: res.titre,
                       description: res.description,
                       url: res.fichier_url,
-                    })
-                  }
-                  onDownload={() =>
-                    handleDownloadResource({
-                      id: res.id,
-                      title: res.titre,
-                      url: res.fichier_url,
-                      isBiblioDoc: true,
                     })
                   }
                   onClick={() =>
@@ -576,22 +549,6 @@ export default function CoursVideoPage() {
                       <BookOpen className="w-4 h-4 text-[#C85A2B]" />
                       <span>Lire</span>
                     </Link>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleDownloadResource({
-                          id: res.id,
-                          title: res.titre,
-                          url: res.fichier_url,
-                          isBiblioDoc: true,
-                        })
-                      }
-                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-stone-100 hover:bg-[#E75A24] hover:text-white text-stone-700 active:scale-95 transition-all"
-                      title="Télécharger le document"
-                    >
-                      <Download className="w-4 h-4" />
-                      <span className="hidden sm:inline">Télécharger</span>
-                    </button>
                   </div>
                 </div>
               ))}
@@ -648,21 +605,6 @@ export default function CoursVideoPage() {
                 )}
                 <button
                   type="button"
-                  onClick={() =>
-                    handleDownloadResource({
-                      id: readingPdf.id,
-                      title: readingPdf.title,
-                      url: readingPdf.url,
-                      isBiblioDoc: Boolean(readingPdf.id),
-                    })
-                  }
-                  className="p-2 text-stone-600 hover:text-[#C85A2B] hover:bg-[#FCEEE7] rounded-xl transition-colors"
-                  title="Télécharger"
-                >
-                  <Download className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
                   onClick={() => setReadingPdf(null)}
                   className="p-2 text-stone-500 hover:text-stone-900 hover:bg-stone-200/80 rounded-xl transition-colors"
                   title="Fermer"
@@ -675,7 +617,7 @@ export default function CoursVideoPage() {
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#EFECE6]/70 flex justify-center">
               {isLivePdfUrl(readingPdf.url) && readingPdf.url ? (
                 <iframe
-                  src={readingPdf.url}
+                  src={`${readingPdf.url.split('#')[0]}#toolbar=0&navpanes=0`}
                   title={readingPdf.title}
                   className="w-full min-h-[65vh] rounded-2xl bg-white border border-stone-200 shadow-sm"
                 />

@@ -237,23 +237,66 @@ export function getMimeTypeForFilename(filename: string): string {
   return MIME_BY_EXT[ext] ?? "application/octet-stream";
 }
 
-export function validateUploadFile(bucket: StorageBucket, file: File): string | null {
+export function getBucketRule(bucket: StorageBucket): {
+  maxBytes: number;
+  allowedExtensions: string[];
+} {
+  return BUCKET_RULES[bucket];
+}
+
+export function validateUploadMetadata(
+  bucket: StorageBucket,
+  filename: string,
+  size: number
+): string | null {
   const rule = BUCKET_RULES[bucket];
-  if (file.size === 0) {
+  if (!Number.isFinite(size) || size <= 0) {
     return "Le fichier sélectionné est vide.";
   }
-  if (file.size > rule.maxBytes) {
+  if (size > rule.maxBytes) {
     const maxMb = Math.round(rule.maxBytes / (1024 * 1024));
     return `Fichier trop lourd (maximum ${maxMb} Mo).`;
   }
-  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  const ext = filename.split(".").pop()?.toLowerCase() ?? "";
   if (!rule.allowedExtensions.includes(ext)) {
     return `Format non autorisé (.${ext || "?"}). Formats acceptés : ${rule.allowedExtensions.join(", ")}.`;
   }
   return null;
 }
 
-function sanitizeSubPath(subPath: string): string {
+export function validateUploadFile(bucket: StorageBucket, file: File): string | null {
+  return validateUploadMetadata(bucket, file.name, file.size);
+}
+
+export function parseStoredFileUrl(
+  url: string | null | undefined
+): { bucket: StorageBucket; key: string } | null {
+  if (!url) return null;
+  let relative = "";
+
+  if (url.startsWith("/api/uploads/")) {
+    relative = url.slice("/api/uploads/".length);
+  } else {
+    const publicBase = process.env.S3_PUBLIC_URL?.replace(/\/$/, "");
+    if (publicBase && url.startsWith(`${publicBase}/`)) {
+      relative = url.slice(publicBase.length + 1);
+    } else {
+      return null;
+    }
+  }
+
+  const clean = relative.split("?")[0].split("#")[0];
+  const slashIdx = clean.indexOf("/");
+  if (slashIdx <= 0) return null;
+
+  const maybeBucket = clean.slice(0, slashIdx);
+  const key = decodeURIComponent(clean.slice(slashIdx + 1));
+  if (!isValidBucket(maybeBucket) || !key) return null;
+
+  return { bucket: maybeBucket, key };
+}
+
+export function sanitizeSubPath(subPath: string): string {
   return subPath
     .replace(/\\/g, "/")
     .split("/")

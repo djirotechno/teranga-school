@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { asc, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { chapitres, cours, enseignantMatieres, matieres } from "@/db/schema";
+import { bibliothequeDocuments, chapitres, cours, enseignantMatieres, matieres } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +16,21 @@ const createCoursSchema = z.object({
   thumbnail_url: z.string().trim().max(500).nullable().optional(),
   duree_secondes: z.number().int().min(0).max(86400).optional().default(0),
   statut: z.enum(["brouillon", "publie", "archive"]).optional().default("publie"),
+  ajouter_bibliotheque: z.boolean().optional().default(true),
+  categorie_document: z.enum(["pdf", "fiche", "fascicule", "annales"]).optional().default("fiche"),
+  taille_octets: z.number().int().min(0).optional().default(0),
 });
+
+function slugifyTitre(value: string): string {
+  const base = value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64);
+  return `${base || "document"}-${Date.now().toString(36)}`;
+}
 
 export async function GET() {
   const { profile, errorResponse } = await requireApiAuth(["enseignant", "admin"]);
@@ -128,6 +142,16 @@ export async function POST(request: Request) {
     }
 
     const d = parsed.data;
+    const [chapRow] = await db
+      .select({ id: chapitres.id, matiereId: chapitres.matiereId })
+      .from(chapitres)
+      .where(eq(chapitres.id, d.chapitre_id))
+      .limit(1);
+
+    if (!chapRow) {
+      return NextResponse.json({ error: "Chapitre introuvable." }, { status: 404 });
+    }
+
     const [created] = await db
       .insert(cours)
       .values({
@@ -143,7 +167,27 @@ export async function POST(request: Request) {
       })
       .returning();
 
-    return NextResponse.json({ id: created.id }, { status: 201 });
+    let documentId: string | null = null;
+    if (d.type === "document" && d.media_url && d.ajouter_bibliotheque) {
+      const [docRow] = await db
+        .insert(bibliothequeDocuments)
+        .values({
+          matiereId: chapRow.matiereId,
+          chapitreId: chapRow.id,
+          enseignantId: profile.id,
+          titre: d.titre,
+          slug: slugifyTitre(d.titre),
+          description: d.description,
+          categorie: d.categorie_document,
+          fichierUrl: d.media_url,
+          tailleOctets: d.taille_octets,
+          statut: d.statut,
+        })
+        .returning({ id: bibliothequeDocuments.id });
+      documentId = docRow?.id ?? null;
+    }
+
+    return NextResponse.json({ id: created.id, document_id: documentId }, { status: 201 });
   } catch (err) {
     console.error("[POST /api/cours]", err);
     return NextResponse.json(

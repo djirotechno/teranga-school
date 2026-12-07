@@ -5,14 +5,11 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
   ArrowLeft,
-  Download,
-  CheckCircle,
   BookMarked,
   ZoomIn,
   ZoomOut,
   ChevronLeft,
   ChevronRight,
-  ExternalLink,
   Loader2,
   FileText,
 } from 'lucide-react';
@@ -41,7 +38,6 @@ export default function DocumentDetailPage() {
 
   const [zoomLevel, setZoomLevel] = useState<number>(100);
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const [downloadToast, setDownloadToast] = useState<string | null>(null);
 
   useEffect(() => {
     if (!documentId) {
@@ -81,38 +77,6 @@ export default function DocumentDetailPage() {
       active = false;
     };
   }, [documentId]);
-
-  const handleDownload = async () => {
-    if (!doc) return;
-    let targetUrl = doc.fichier_url;
-    try {
-      const res = await fetch(`/api/bibliotheque/${doc.id}/download`, {
-        method: 'POST',
-        credentials: 'include',
-      });
-      if (res.ok) {
-        const json = await res.json();
-        if (json.fichier_url) targetUrl = json.fichier_url;
-        setDoc((prev) =>
-          prev
-            ? { ...prev, telechargements_count: prev.telechargements_count + 1 }
-            : prev
-        );
-      }
-    } catch {
-      // ignore network error
-    }
-
-    if (isLivePdfUrl(targetUrl)) {
-      window.open(targetUrl, '_blank', 'noopener,noreferrer');
-    }
-
-    const sizeLabel = formatFileSize(doc.taille_octets);
-    setDownloadToast(`Téléchargement lancé : ${doc.titre} (${sizeLabel})`);
-    setTimeout(() => {
-      setDownloadToast(null);
-    }, 3500);
-  };
 
   if (loading) {
     return (
@@ -168,14 +132,6 @@ export default function DocumentDetailPage() {
 
   return (
     <div className="flex flex-col gap-5 max-w-4xl mx-auto w-full pb-12">
-      {/* Toast notification */}
-      {downloadToast && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 bg-[#0F3833] text-white text-sm rounded-2xl shadow-xl border border-white/10">
-          <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0" />
-          <span>{downloadToast}</span>
-        </div>
-      )}
-
       {/* Top navigation bar */}
       <div className="flex items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-stone-200/80 shadow-xs">
         <div className="flex items-center gap-3 min-w-0">
@@ -234,25 +190,10 @@ export default function DocumentDetailPage() {
           )}
 
           {hasLivePdf && (
-            <a
-              href={doc.fichier_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs sm:text-sm font-semibold transition-colors"
-            >
-              <ExternalLink className="w-4 h-4" />
-              <span>Ouvrir</span>
-            </a>
+            <span className="hidden sm:inline-flex items-center px-3 py-1.5 rounded-xl bg-stone-100 text-stone-500 text-xs font-semibold">
+              Lecture en ligne
+            </span>
           )}
-
-          <button
-            type="button"
-            onClick={handleDownload}
-            className="flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-[#E75A24] hover:bg-[#d44f1c] text-white text-xs sm:text-sm font-semibold shadow-xs transition-colors"
-          >
-            <Download className="w-4 h-4" />
-            <span className="hidden sm:inline">Télécharger</span>
-          </button>
         </div>
       </div>
 
@@ -260,7 +201,7 @@ export default function DocumentDetailPage() {
       {hasLivePdf ? (
         <div className="bg-white rounded-3xl p-3 sm:p-4 border border-stone-200/80 shadow-xs flex flex-col gap-3">
           <iframe
-            src={doc.fichier_url}
+            src={`${doc.fichier_url.split('#')[0]}#toolbar=0&navpanes=0`}
             title={doc.titre}
             className="w-full h-[75vh] rounded-2xl border border-stone-200 bg-stone-50"
           />
@@ -269,9 +210,7 @@ export default function DocumentDetailPage() {
               {doc.chapitre_titre ? `Chapitre : ${doc.chapitre_titre}` : doc.matiere_nom}
               {doc.enseignant_nom ? ` · Publié par ${doc.enseignant_nom}` : ''}
             </span>
-            <span>
-              {doc.telechargements_count} téléchargement{doc.telechargements_count > 1 ? 's' : ''}
-            </span>
+            <span>Lecture en ligne uniquement</span>
           </div>
         </div>
       ) : (
@@ -320,7 +259,7 @@ export default function DocumentDetailPage() {
                 <BookMarked className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                 <div>
                   <span className="font-bold">Conseil pour l&apos;examen : </span>
-                  Téléchargez cette fiche pour la réviser hors ligne et vous entraîner sur les exercices associés.
+                  Consultez régulièrement cette fiche en ligne et entraînez-vous sur les exercices associés.
                 </div>
               </div>
 

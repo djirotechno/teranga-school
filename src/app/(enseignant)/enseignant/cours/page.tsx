@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import {
   Plus,
@@ -14,8 +14,13 @@ import {
   Loader2,
   CheckCircle2,
   AlertCircle,
+  Upload,
+  BookOpen,
 } from 'lucide-react';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
+import { VideoPlayer } from '@/components/media/VideoPlayer';
+import PdfViewer from '@/components/media/PdfViewer';
+import { uploadMediaFile, type UploadProgressInfo } from '@/lib/upload-client';
 import type { CoursItem, CoursType, PublicationStatus } from '@/types/pedagogie';
 
 function formatDuration(seconds: number, type: CoursType): string {
@@ -33,11 +38,25 @@ function formatDate(iso: string): string {
   });
 }
 
+function formatBytes(bytes: number): string {
+  if (!bytes || bytes <= 0) return '0 Ko';
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} Mo`;
+  }
+  return `${Math.max(1, Math.round(bytes / 1024))} Ko`;
+}
+
 export default function MesCoursPage() {
   const { profile } = useCurrentProfile();
+  const editFileInputRef = useRef<HTMLInputElement>(null);
+
   const [coursList, setCoursList] = useState<CoursItem[]>([]);
+  const [filterType, setFilterType] = useState<'all' | 'video' | 'document'>('all');
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Preview / Player modal state
+  const [previewing, setPreviewing] = useState<CoursItem | null>(null);
 
   // Edit modal state
   const [editing, setEditing] = useState<CoursItem | null>(null);
@@ -45,6 +64,8 @@ export default function MesCoursPage() {
   const [editDesc, setEditDesc] = useState('');
   const [editMinutes, setEditMinutes] = useState(15);
   const [editStatut, setEditStatut] = useState<PublicationStatus>('publie');
+  const [editReplacementFile, setEditReplacementFile] = useState<File | null>(null);
+  const [editUploadProgress, setEditUploadProgress] = useState<UploadProgressInfo | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
 
   // Delete loading id
@@ -85,23 +106,45 @@ export default function MesCoursPage() {
     setEditDesc(item.description);
     setEditMinutes(Math.max(0, Math.round(item.duree_secondes / 60)));
     setEditStatut(item.statut);
+    setEditReplacementFile(null);
+    setEditUploadProgress(null);
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing) return;
     setSavingEdit(true);
+    setEditUploadProgress(null);
+
     try {
+      let nextMediaUrl: string | undefined = undefined;
+
+      if (editReplacementFile) {
+        const bucket = editing.type === 'video' ? 'cours-videos' : 'bibliotheque-pdf';
+        const uploaded = await uploadMediaFile({
+          file: editReplacementFile,
+          bucket,
+          prefix: `cours/${editing.id}`,
+          onProgress: (info) => setEditUploadProgress(info),
+        });
+        nextMediaUrl = uploaded.url;
+      }
+
+      const payload: Record<string, unknown> = {
+        titre: editTitre.trim(),
+        description: editDesc.trim(),
+        duree_secondes: editing.type === 'video' ? Math.max(0, Number(editMinutes) * 60) : 0,
+        statut: editStatut,
+      };
+      if (nextMediaUrl !== undefined) {
+        payload.media_url = nextMediaUrl;
+      }
+
       const res = await fetch(`/api/cours/${editing.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({
-          titre: editTitre.trim(),
-          description: editDesc.trim(),
-          duree_secondes: Math.max(0, Number(editMinutes) * 60),
-          statut: editStatut,
-        }),
+        body: JSON.stringify(payload),
       });
       const json = await res.json().catch(() => ({}));
 
@@ -117,21 +160,28 @@ export default function MesCoursPage() {
                 ...c,
                 titre: editTitre.trim(),
                 description: editDesc.trim(),
-                duree_secondes: Math.max(0, Number(editMinutes) * 60),
+                duree_secondes: editing.type === 'video' ? Math.max(0, Number(editMinutes) * 60) : 0,
                 statut: editStatut,
+                media_url: nextMediaUrl !== undefined ? nextMediaUrl : c.media_url,
               }
             : c
         )
       );
       setEditing(null);
-      showToast('Cours mis à jour avec succès !');
+      setEditReplacementFile(null);
+      showToast(
+        nextMediaUrl ? 'Cours et fichier média mis à jour !' : 'Cours mis à jour avec succès !'
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erreur réseau';
+      showToast(`Échec de l’envoi du fichier : ${msg}`, true);
     } finally {
       setSavingEdit(false);
     }
   };
 
   const handleDelete = async (item: CoursItem) => {
-    if (!window.confirm(`Supprimer définitivement le cours « ${item.titre} » ?`)) {
+    if (!window.confirm(`Supprimer définitivement le cours « ${item.titre} » et son fichier ?`)) {
       return;
     }
     setDeletingId(item.id);
@@ -146,11 +196,18 @@ export default function MesCoursPage() {
         return;
       }
       setCoursList((prev) => prev.filter((c) => c.id !== item.id));
-      showToast('Cours supprimé.');
+      if (previewing?.id === item.id) setPreviewing(null);
+      showToast('Cours et média supprimés.');
     } finally {
       setDeletingId(null);
     }
   };
+
+  const filteredCours = coursList.filter((c) =>
+    filterType === 'all' ? true : c.type === filterType
+  );
+  const videoCount = coursList.filter((c) => c.type === 'video').length;
+  const pdfCount = coursList.filter((c) => c.type === 'document').length;
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
@@ -175,7 +232,7 @@ export default function MesCoursPage() {
             Mes cours publiés
           </h1>
           <p className="text-stone-500 text-sm sm:text-base mt-1">
-            Gérez vos {coursList.length} cours et fiches méthodologiques en ligne.
+            Gérez et prévisualisez vos {coursList.length} cours vidéos et fiches PDF en ligne.
           </p>
         </div>
 
@@ -188,6 +245,47 @@ export default function MesCoursPage() {
         </Link>
       </div>
 
+      {/* Filtres par format */}
+      {!isLoading && coursList.length > 0 && (
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setFilterType('all')}
+            className={`px-4 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+              filterType === 'all'
+                ? 'bg-[#0F3833] text-white'
+                : 'bg-white border border-[#EAE3D6] text-stone-600 hover:bg-stone-50'
+            }`}
+          >
+            Tous ({coursList.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilterType('video')}
+            className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+              filterType === 'video'
+                ? 'bg-[#E75A24] text-white'
+                : 'bg-white border border-[#EAE3D6] text-stone-600 hover:bg-stone-50'
+            }`}
+          >
+            <Play className="w-3.5 h-3.5" />
+            Vidéos ({videoCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilterType('document')}
+            className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer ${
+              filterType === 'document'
+                ? 'bg-[#0F3833] text-white'
+                : 'bg-white border border-[#EAE3D6] text-stone-600 hover:bg-stone-50'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            Documents PDF ({pdfCount})
+          </button>
+        </div>
+      )}
+
       {errorMsg && (
         <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-sm text-red-700">
           {errorMsg}
@@ -199,20 +297,25 @@ export default function MesCoursPage() {
           <Loader2 className="w-5 h-5 animate-spin text-[#E75A24]" />
           <span>Chargement de vos cours...</span>
         </div>
-      ) : coursList.length === 0 ? (
+      ) : filteredCours.length === 0 ? (
         <div className="bg-white rounded-3xl p-10 border border-[#EAE3D6] text-center space-y-3">
-          <p className="text-stone-700 font-bold">Aucun cours publié pour le moment.</p>
+          <p className="text-stone-700 font-bold">
+            {coursList.length === 0
+              ? 'Aucun cours publié pour le moment.'
+              : 'Aucun contenu dans cette catégorie.'}
+          </p>
           <p className="text-sm text-stone-500">
-            Cliquez sur « Publier un cours » pour ajouter votre première leçon.
+            Cliquez sur « Publier un cours » pour ajouter votre première vidéo ou fiche PDF.
           </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {coursList.map((cours) => {
+          {filteredCours.map((cours) => {
             const matiere = cours.chapitres?.matieres;
             const niveauLabel = [cours.chapitres?.niveau, cours.chapitres?.serie]
               .filter(Boolean)
               .join(' ');
+            const hasMedia = Boolean(cours.media_url);
 
             return (
               <div
@@ -262,6 +365,13 @@ export default function MesCoursPage() {
                       {cours.description}
                     </p>
                   )}
+
+                  {!hasMedia && (
+                    <p className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-lg">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      Aucun fichier {cours.type === 'video' ? 'vidéo' : 'PDF'} attaché
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-3 pt-3 border-t border-stone-100">
@@ -291,17 +401,36 @@ export default function MesCoursPage() {
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
+                      onClick={() => setPreviewing(cours)}
+                      className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                        hasMedia
+                          ? 'bg-[#0F3833] hover:bg-[#184540] text-white'
+                          : 'bg-stone-100 hover:bg-stone-200 text-stone-600'
+                      }`}
+                    >
+                      {cours.type === 'video' ? (
+                        <Play className="w-3.5 h-3.5" />
+                      ) : (
+                        <BookOpen className="w-3.5 h-3.5" />
+                      )}
+                      <span>{cours.type === 'video' ? 'Lire' : 'Ouvrir PDF'}</span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => openEditModal(cours)}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF7F2] hover:bg-stone-200/70 text-stone-700 text-xs font-semibold transition-colors cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF7F2] hover:bg-stone-200/70 text-stone-700 text-xs font-semibold transition-colors cursor-pointer"
+                      title="Modifier ce cours"
                     >
                       <Pencil className="w-3.5 h-3.5" />
-                      Modifier
+                      <span>Modifier</span>
                     </button>
+
                     <button
                       type="button"
                       onClick={() => handleDelete(cours)}
                       disabled={deletingId === cours.id}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
                       title="Supprimer ce cours"
                     >
                       {deletingId === cours.id ? (
@@ -318,14 +447,107 @@ export default function MesCoursPage() {
         </div>
       )}
 
+      {/* Modal de lecture / prévisualisation (Vidéo ou PDF) */}
+      {previewing && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6"
+          onClick={() => setPreviewing(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-4xl w-full max-h-[92vh] overflow-y-auto p-5 sm:p-6 border border-stone-200 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap mb-1">
+                  {previewing.chapitres?.matieres && (
+                    <span
+                      className="text-xs font-bold px-2.5 py-0.5 rounded-full"
+                      style={{
+                        backgroundColor: previewing.chapitres.matieres.couleur_bg,
+                        color: previewing.chapitres.matieres.couleur_text,
+                      }}
+                    >
+                      {previewing.chapitres.matieres.nom}
+                    </span>
+                  )}
+                  {previewing.chapitres?.titre && (
+                    <span className="text-xs text-stone-500 truncate">
+                      {previewing.chapitres.titre}
+                    </span>
+                  )}
+                </div>
+                <h2 className="text-lg sm:text-xl font-extrabold text-[#0F3833]">
+                  {previewing.titre}
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setPreviewing(null)}
+                className="p-2 rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-100 cursor-pointer shrink-0"
+                title="Fermer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {previewing.type === 'video' ? (
+              previewing.media_url ? (
+                <VideoPlayer
+                  title={previewing.titre}
+                  duration={formatDuration(previewing.duree_secondes, previewing.type)}
+                  durationSeconds={previewing.duree_secondes}
+                  mediaUrl={previewing.media_url}
+                  thumbnailUrl={previewing.thumbnail_url || '/images/course-thumbnail.png'}
+                />
+              ) : (
+                <div className="rounded-2xl bg-[#FAF7F2] border border-stone-200 p-10 text-center space-y-3">
+                  <p className="text-sm font-bold text-stone-800">
+                    Aucune vidéo n&apos;est encore attachée à ce cours.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = previewing;
+                      setPreviewing(null);
+                      openEditModal(target);
+                    }}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-xs font-bold cursor-pointer"
+                  >
+                    <Upload className="w-4 h-4" />
+                    Importer une vidéo
+                  </button>
+                </div>
+              )
+            ) : (
+              <PdfViewer
+                title={previewing.titre}
+                matiere={previewing.chapitres?.matieres?.nom ?? 'Cours'}
+                url={previewing.media_url}
+                heightClassName="h-[65vh] min-h-[420px]"
+              />
+            )}
+
+            {previewing.description && (
+              <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-[#EAE3D6] text-xs sm:text-sm text-stone-700">
+                <p className="font-bold text-stone-900 mb-1">Description pédagogique</p>
+                <p className="whitespace-pre-line">{previewing.description}</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Modal de modification */}
       {editing && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 border border-stone-200 shadow-2xl space-y-5">
+          <div className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 border border-stone-200 shadow-2xl space-y-5">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-extrabold text-[#0F3833]">Modifier le cours</h2>
               <button
                 type="button"
+                disabled={savingEdit}
                 onClick={() => setEditing(null)}
                 className="p-1.5 rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-100 cursor-pointer"
               >
@@ -339,6 +561,7 @@ export default function MesCoursPage() {
                 <input
                   type="text"
                   required
+                  disabled={savingEdit}
                   value={editTitre}
                   onChange={(e) => setEditTitre(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-[#E75A24]"
@@ -349,6 +572,7 @@ export default function MesCoursPage() {
                 <label className="block text-xs font-bold text-stone-700 mb-1">Description</label>
                 <textarea
                   rows={3}
+                  disabled={savingEdit}
                   value={editDesc}
                   onChange={(e) => setEditDesc(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-[#E75A24]"
@@ -356,22 +580,30 @@ export default function MesCoursPage() {
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">
-                    Durée (minutes)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={editMinutes}
-                    onChange={(e) => setEditMinutes(Number(e.target.value))}
-                    className="w-full px-4 py-2.5 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-[#E75A24]"
-                  />
-                </div>
+                {editing.type === 'video' ? (
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Durée (minutes)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      disabled={savingEdit}
+                      value={editMinutes}
+                      onChange={(e) => setEditMinutes(Number(e.target.value))}
+                      className="w-full px-4 py-2.5 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-[#E75A24]"
+                    />
+                  </div>
+                ) : (
+                  <div className="flex items-end pb-2 text-xs text-stone-500">
+                    Format : Document PDF
+                  </div>
+                )}
                 <div>
                   <label className="block text-xs font-bold text-stone-700 mb-1">Statut</label>
                   <select
                     value={editStatut}
+                    disabled={savingEdit}
                     onChange={(e) => setEditStatut(e.target.value as PublicationStatus)}
                     className="w-full px-4 py-2.5 rounded-xl border border-stone-200 text-sm bg-white focus:outline-none focus:border-[#E75A24]"
                   >
@@ -382,11 +614,59 @@ export default function MesCoursPage() {
                 </div>
               </div>
 
+              {/* Remplacement / ajout du fichier vidéo ou PDF */}
+              <div className="space-y-2 pt-1">
+                <label className="block text-xs font-bold text-stone-700">
+                  {editing.media_url
+                    ? `Remplacer le fichier ${editing.type === 'video' ? 'vidéo' : 'PDF'} (optionnel)`
+                    : `Ajouter un fichier ${editing.type === 'video' ? 'vidéo' : 'PDF'}`}
+                </label>
+                <div
+                  onClick={() => !savingEdit && editFileInputRef.current?.click()}
+                  className="border-2 border-dashed border-stone-300 hover:border-[#E75A24] rounded-2xl p-4 bg-[#FAF7F2] text-center cursor-pointer transition-colors"
+                >
+                  <input
+                    ref={editFileInputRef}
+                    type="file"
+                    disabled={savingEdit}
+                    accept={editing.type === 'video' ? 'video/mp4,video/webm' : 'application/pdf'}
+                    onChange={(e) => setEditReplacementFile(e.target.files?.[0] ?? null)}
+                    className="hidden"
+                  />
+                  <div className="flex items-center justify-center gap-2 text-xs font-semibold text-stone-700">
+                    <Upload className="w-4 h-4 text-[#E75A24]" />
+                    <span>
+                      {editReplacementFile
+                        ? `${editReplacementFile.name} (${formatBytes(editReplacementFile.size)})`
+                        : editing.type === 'video'
+                        ? 'Choisir une nouvelle vidéo (MP4 / WEBM)'
+                        : 'Choisir un nouveau document PDF'}
+                    </span>
+                  </div>
+                </div>
+
+                {savingEdit && editReplacementFile && editUploadProgress && (
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between text-[11px] font-semibold text-stone-600">
+                      <span>Transfert en cours...</span>
+                      <span className="text-[#E75A24]">{editUploadProgress.percent} %</span>
+                    </div>
+                    <div className="w-full h-2 rounded-full bg-stone-200 overflow-hidden">
+                      <div
+                        className="h-full bg-[#E75A24] rounded-full transition-all"
+                        style={{ width: `${editUploadProgress.percent}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <div className="flex justify-end gap-3 pt-2">
                 <button
                   type="button"
+                  disabled={savingEdit}
                   onClick={() => setEditing(null)}
-                  className="px-4 py-2 rounded-xl border border-stone-200 text-stone-600 text-sm font-semibold hover:bg-stone-50 cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-stone-200 text-stone-600 text-sm font-semibold hover:bg-stone-50 cursor-pointer disabled:opacity-50"
                 >
                   Annuler
                 </button>
@@ -400,7 +680,11 @@ export default function MesCoursPage() {
                   ) : (
                     <Save className="w-4 h-4" />
                   )}
-                  Enregistrer
+                  <span>
+                    {savingEdit && editUploadProgress
+                      ? `Envoi (${editUploadProgress.percent} %)...`
+                      : 'Enregistrer'}
+                  </span>
                 </button>
               </div>
             </form>

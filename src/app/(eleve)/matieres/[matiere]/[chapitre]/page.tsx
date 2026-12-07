@@ -8,7 +8,6 @@ import {
   Play,
   ArrowLeft,
   FileText,
-  Download,
   BookOpen,
   CheckCircle2,
   X,
@@ -61,7 +60,6 @@ export default function ChapitreDetailPage() {
 
   const [activeTab, setActiveTab] = useState<'cours' | 'exercices' | 'ressources' | 'discussions'>('cours');
   const [discussionsCount, setDiscussionsCount] = useState(0);
-  const [downloadNotification, setDownloadNotification] = useState<string | null>(null);
   const [readingPdf, setReadingPdf] = useState<{
     id?: string;
     title: string;
@@ -117,41 +115,6 @@ export default function ChapitreDetailPage() {
     const inProgress = videos.find((v) => v.pourcentage > 0 && v.pourcentage < 100);
     return inProgress || videos[0];
   }, [data]);
-
-  const showToast = (msg: string) => {
-    setDownloadNotification(msg);
-    setTimeout(() => {
-      setDownloadNotification((prev) => (prev === msg ? null : prev));
-    }, 3500);
-  };
-
-  const handleDownloadResource = async (resItem: {
-    id?: string;
-    title: string;
-    url?: string | null;
-    isBiblioDoc?: boolean;
-  }) => {
-    let targetUrl = resItem.url || null;
-    if (resItem.isBiblioDoc && resItem.id) {
-      try {
-        const resp = await fetch(`/api/bibliotheque/${resItem.id}/download`, {
-          method: 'POST',
-          credentials: 'include',
-        });
-        if (resp.ok) {
-          const j = await resp.json();
-          if (j.fichier_url) targetUrl = j.fichier_url;
-        }
-      } catch {
-        // fallback to existing URL
-      }
-    }
-
-    if (isLivePdfUrl(targetUrl) && targetUrl) {
-      window.open(targetUrl, '_blank', 'noopener,noreferrer');
-    }
-    showToast(`Téléchargement de « ${resItem.title} » démarré.`);
-  };
 
   const handleReadPdf = (item: {
     id?: string;
@@ -216,16 +179,21 @@ export default function ChapitreDetailPage() {
   const { matiere, chapitre, cours: coursList, exercices, ressources } = data;
   const firstCourseId = featuredVideo?.id ?? coursList[0]?.id ?? null;
 
+  // Éviter les doublons quand un PDF publié est à la fois dans `cours` et dans `bibliotheque_documents`
+  const coursMediaUrls = new Set(
+    coursList.map((c) => c.media_url).filter((u): u is string => Boolean(u))
+  );
+  const uniqueRessourcesInChapter = ressources.filter(
+    (r) => !coursMediaUrls.has(r.fichier_url)
+  );
+  const ressourceUrls = new Set(ressources.map((r) => r.fichier_url));
+  const pdfCoursOnly = coursList.filter(
+    (c) => c.type === 'document' && (!c.media_url || !ressourceUrls.has(c.media_url))
+  );
+  const totalRessourcesCount = ressources.length + pdfCoursOnly.length;
+
   return (
     <div className="flex flex-col gap-6 max-w-5xl mx-auto pb-14 select-none sm:select-auto">
-      {/* Toast Notification */}
-      {downloadNotification && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#0F3833] text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 border border-white/10 animate-in fade-in slide-in-from-bottom-2 duration-200">
-          <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-          <p className="text-xs sm:text-sm font-medium">{downloadNotification}</p>
-        </div>
-      )}
-
       {/* 1. Header with Breadcrumb pill & Title */}
       <section className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
@@ -288,7 +256,7 @@ export default function ChapitreDetailPage() {
               : 'bg-stone-200/60 text-stone-600 hover:text-stone-900 hover:bg-stone-200'
           }`}
         >
-          Ressources {ressources.length > 0 && `(${ressources.length})`}
+          Ressources {totalRessourcesCount > 0 && `(${totalRessourcesCount})`}
         </button>
 
         <button
@@ -422,15 +390,6 @@ export default function ChapitreDetailPage() {
                               })
                           : undefined
                       }
-                      onDownload={
-                        !isVideo
-                          ? () =>
-                              handleDownloadResource({
-                                title: lesson.titre,
-                                url: lesson.media_url,
-                              })
-                          : undefined
-                      }
                       onClick={
                         !isVideo
                           ? () =>
@@ -445,7 +404,7 @@ export default function ChapitreDetailPage() {
                   );
                 })}
 
-                {ressources.map((res: ChapitreRessourceApiItem) => (
+                {uniqueRessourcesInChapter.map((res: ChapitreRessourceApiItem) => (
                   <ChapitreItem
                     key={`res-${res.id}`}
                     title={res.titre}
@@ -460,14 +419,6 @@ export default function ChapitreDetailPage() {
                         description: res.description,
                         url: res.fichier_url,
                         fileSize: formatFileSize(res.taille_octets),
-                      })
-                    }
-                    onDownload={() =>
-                      handleDownloadResource({
-                        id: res.id,
-                        title: res.titre,
-                        url: res.fichier_url,
-                        isBiblioDoc: true,
                       })
                     }
                     onClick={() =>
@@ -566,16 +517,56 @@ export default function ChapitreDetailPage() {
         <div className="flex flex-col gap-4 animate-in fade-in duration-200">
           <div className="flex items-center justify-between">
             <h2 className="text-lg sm:text-xl font-bold text-stone-900 tracking-tight">
-              Fiches PDF &amp; Annales à télécharger
+              Fiches PDF &amp; Annales à consulter
             </h2>
           </div>
 
-          {ressources.length === 0 ? (
+          {totalRessourcesCount === 0 ? (
             <div className="bg-white rounded-3xl p-8 text-center border border-stone-200/80 shadow-xs text-stone-500 text-sm">
               Aucune ressource supplémentaire pour ce chapitre.
             </div>
           ) : (
             <div className="flex flex-col gap-3">
+              {pdfCoursOnly.map((pdfCours) => (
+                <div
+                  key={`cours-pdf-${pdfCours.id}`}
+                  className="bg-white rounded-2xl p-5 border border-stone-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div className="flex items-start gap-3.5">
+                    <div className="w-10 h-10 rounded-xl bg-[#FBECE2] text-[#C85A2B] flex items-center justify-center shrink-0 mt-0.5">
+                      <FileText className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-stone-900 text-base">{pdfCours.titre}</h4>
+                      {pdfCours.description && (
+                        <p className="text-xs text-stone-500 mt-0.5">{pdfCours.description}</p>
+                      )}
+                      <span className="inline-block text-[11px] font-semibold text-stone-400 mt-1">
+                        PDF DU COURS
+                        {pdfCours.enseignant_nom ? ` · Par ${pdfCours.enseignant_nom}` : ''}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleReadPdf({
+                          title: pdfCours.titre,
+                          description: pdfCours.description,
+                          url: pdfCours.media_url,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium text-stone-700 bg-stone-100 hover:bg-[#FCEEE7] hover:text-[#C85A2B] active:scale-95 transition-all cursor-pointer"
+                      title="Lire le document"
+                    >
+                      <BookOpen className="w-4 h-4 text-[#C85A2B]" />
+                      <span>Lire</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
               {ressources.map((res) => (
                 <div
                   key={res.id}
@@ -606,22 +597,6 @@ export default function ChapitreDetailPage() {
                       <BookOpen className="w-4 h-4 text-[#C85A2B]" />
                       <span>Lire</span>
                     </Link>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleDownloadResource({
-                          id: res.id,
-                          title: res.titre,
-                          url: res.fichier_url,
-                          isBiblioDoc: true,
-                        })
-                      }
-                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-stone-100 hover:bg-[#E75A24] hover:text-white text-stone-700 active:scale-95 transition-all"
-                      title="Télécharger le document"
-                    >
-                      <Download className="w-4 h-4" />
-                      <span className="hidden sm:inline">Télécharger</span>
-                    </button>
                   </div>
                 </div>
               ))}
@@ -678,21 +653,6 @@ export default function ChapitreDetailPage() {
                 )}
                 <button
                   type="button"
-                  onClick={() =>
-                    handleDownloadResource({
-                      id: readingPdf.id,
-                      title: readingPdf.title,
-                      url: readingPdf.url,
-                      isBiblioDoc: Boolean(readingPdf.id),
-                    })
-                  }
-                  className="p-2 text-stone-600 hover:text-[#C85A2B] hover:bg-[#FCEEE7] rounded-xl transition-colors"
-                  title="Télécharger"
-                >
-                  <Download className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
                   onClick={() => setReadingPdf(null)}
                   className="p-2 text-stone-500 hover:text-stone-900 hover:bg-stone-200/80 rounded-xl transition-colors"
                   title="Fermer"
@@ -705,7 +665,7 @@ export default function ChapitreDetailPage() {
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#EFECE6]/70 flex justify-center">
               {isLivePdfUrl(readingPdf.url) && readingPdf.url ? (
                 <iframe
-                  src={readingPdf.url}
+                  src={`${readingPdf.url.split('#')[0]}#toolbar=0&navpanes=0`}
                   title={readingPdf.title}
                   className="w-full min-h-[65vh] rounded-2xl bg-white border border-stone-200 shadow-sm"
                 />

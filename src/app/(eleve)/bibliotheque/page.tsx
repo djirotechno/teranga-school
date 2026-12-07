@@ -5,7 +5,6 @@ import Link from 'next/link';
 import {
   Search,
   FileText,
-  Download,
   BookOpen,
   X,
   ChevronLeft,
@@ -20,20 +19,28 @@ import { BIBLIOTHEQUE_DOCUMENTS, DocumentItem } from '@/lib/constants/bibliotheq
 import { normalizeMatiereTag } from '@/lib/utils/formatters';
 import type { BibliothequeApiDoc } from '@/types/pedagogie';
 
+interface LiveDocumentItem extends DocumentItem {
+  fichierUrl?: string | null;
+}
+
+function isLivePdfUrl(url?: string | null): url is string {
+  if (!url) return false;
+  return url.startsWith('/api/uploads/') || url.startsWith('http://') || url.startsWith('https://');
+}
+
 function formatFileSize(bytes: number): string {
-  if (!bytes || bytes <= 0) return '1,2 Mo';
+  if (!bytes || bytes <= 0) return 'PDF';
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} Mo`;
   return `${Math.max(1, Math.round(bytes / 1024))} Ko`;
 }
 
 export default function BibliothequePage() {
-  const [documents, setDocuments] = useState<DocumentItem[]>(BIBLIOTHEQUE_DOCUMENTS);
-  const [activeMatiere, setActiveMatiere] = useState<'Tout' | 'Français' | 'Histoire-Géo' | 'Philosophie'>('Tout');
+  const [documents, setDocuments] = useState<LiveDocumentItem[]>(BIBLIOTHEQUE_DOCUMENTS);
+  const [activeMatiere, setActiveMatiere] = useState<string>('Tout');
   const [searchQuery, setSearchQuery] = useState('');
-  const [readingDoc, setReadingDoc] = useState<DocumentItem | null>(null);
+  const [readingDoc, setReadingDoc] = useState<LiveDocumentItem | null>(null);
   const [zoomLevel, setZoomLevel] = useState<number>(100);
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const [downloadToast, setDownloadToast] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -45,7 +52,7 @@ export default function BibliothequePage() {
         const rows: BibliothequeApiDoc[] = json.documents ?? [];
         if (!active || rows.length === 0) return;
 
-        const mapped: DocumentItem[] = rows.map((row) => {
+        const mapped: LiveDocumentItem[] = rows.map((row) => {
           const fallback = BIBLIOTHEQUE_DOCUMENTS.find((d) => d.id === row.slug);
           return {
             id: row.id,
@@ -55,6 +62,7 @@ export default function BibliothequePage() {
             size: formatFileSize(row.taille_octets),
             pagesCount: row.nombre_pages ?? fallback?.pagesCount ?? 1,
             description: row.description,
+            fichierUrl: row.fichier_url,
             content: fallback?.content ?? {
               title: row.titre,
               level: 'Terminale',
@@ -79,6 +87,16 @@ export default function BibliothequePage() {
     };
   }, []);
 
+  const matiereFilters = useMemo(() => {
+    const base = ['Tout', 'Français', 'Histoire-Géo', 'Philosophie'];
+    for (const d of documents) {
+      if (d.matiere && !base.includes(d.matiere)) {
+        base.push(d.matiere);
+      }
+    }
+    return base;
+  }, [documents]);
+
   // Filtered documents according to selected filter tab and search bar
   const filteredDocuments = useMemo(() => {
     return documents.filter((doc) => {
@@ -93,7 +111,7 @@ export default function BibliothequePage() {
     });
   }, [documents, activeMatiere, searchQuery]);
 
-  const handleOpenReader = (doc: DocumentItem) => {
+  const handleOpenReader = (doc: LiveDocumentItem) => {
     setReadingDoc(doc);
     setCurrentPage(1);
     setZoomLevel(100);
@@ -103,28 +121,8 @@ export default function BibliothequePage() {
     setReadingDoc(null);
   };
 
-  const handleDownload = async (doc: DocumentItem) => {
-    if (/^[0-9a-f-]{36}$/i.test(doc.id)) {
-      await fetch(`/api/bibliotheque/${doc.id}/download`, {
-        method: 'POST',
-        credentials: 'include',
-      }).catch(() => {});
-    }
-    setDownloadToast(`Téléchargement lancé : ${doc.title}.pdf (${doc.size})`);
-    setTimeout(() => {
-      setDownloadToast(null);
-    }, 3500);
-  };
-
   return (
     <div className="flex flex-col gap-5 max-w-5xl mx-auto w-full pb-12 select-none sm:select-auto">
-      {/* Toast notification */}
-      {downloadToast && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 bg-[#0F3833] text-white text-sm rounded-2xl shadow-xl border border-white/10 animate-bounce">
-          <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0" />
-          <span>{downloadToast}</span>
-        </div>
-      )}
 
       {/* Header section matching exact layout */}
       <div className="flex flex-col gap-1">
@@ -159,7 +157,7 @@ export default function BibliothequePage() {
 
       {/* Category Filter Pills matching exact styling in image */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-        {(['Tout', 'Français', 'Histoire-Géo', 'Philosophie'] as const).map(
+        {matiereFilters.map(
           (matiere) => {
             const isActive = activeMatiere === matiere;
             return (
@@ -222,28 +220,16 @@ export default function BibliothequePage() {
                 </div>
               </div>
 
-              {/* Right: Reading option + Download button */}
+              {/* Right: Reading option only (téléchargement désactivé côté élève) */}
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                {/* Reading button requested by user next to download button */}
                 <button
                   type="button"
                   onClick={() => handleOpenReader(doc)}
-                  className="flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium rounded-xl text-stone-700 bg-stone-100 hover:bg-[#FCEEE7] hover:text-[#C85A2B] active:scale-95 transition-all"
+                  className="flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-xl text-stone-700 bg-stone-100 hover:bg-[#FCEEE7] hover:text-[#C85A2B] active:scale-95 transition-all cursor-pointer"
                   title="Lire le document"
                 >
                   <BookOpen className="w-4 h-4 text-[#C85A2B]" />
                   <span>Lire</span>
-                </button>
-
-                {/* Download button */}
-                <button
-                  type="button"
-                  onClick={() => handleDownload(doc)}
-                  className="p-2 sm:p-2.5 text-stone-600 hover:text-stone-900 hover:bg-stone-100 active:scale-95 rounded-xl transition-all"
-                  title="Télécharger le document"
-                  aria-label="Télécharger"
-                >
-                  <Download className="w-5 h-5" />
                 </button>
               </div>
             </div>
@@ -278,26 +264,28 @@ export default function BibliothequePage() {
 
               {/* Reader Controls */}
               <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                {/* Zoom buttons */}
-                <div className="hidden sm:flex items-center bg-stone-200/70 rounded-xl p-0.5">
-                  <button
-                    onClick={() => setZoomLevel((z) => Math.max(80, z - 10))}
-                    className="p-1.5 text-stone-600 hover:text-stone-900 hover:bg-white rounded-lg transition-colors"
-                    title="Zoom arrière"
-                  >
-                    <ZoomOut className="w-4 h-4" />
-                  </button>
-                  <span className="text-xs font-semibold px-2 text-stone-600">
-                    {zoomLevel}%
-                  </span>
-                  <button
-                    onClick={() => setZoomLevel((z) => Math.min(140, z + 10))}
-                    className="p-1.5 text-stone-600 hover:text-stone-900 hover:bg-white rounded-lg transition-colors"
-                    title="Zoom avant"
-                  >
-                    <ZoomIn className="w-4 h-4" />
-                  </button>
-                </div>
+                {/* Zoom buttons (uniquement pour l'aperçu statique) */}
+                {!isLivePdfUrl(readingDoc.fichierUrl) && (
+                  <div className="hidden sm:flex items-center bg-stone-200/70 rounded-xl p-0.5">
+                    <button
+                      onClick={() => setZoomLevel((z) => Math.max(80, z - 10))}
+                      className="p-1.5 text-stone-600 hover:text-stone-900 hover:bg-white rounded-lg transition-colors"
+                      title="Zoom arrière"
+                    >
+                      <ZoomOut className="w-4 h-4" />
+                    </button>
+                    <span className="text-xs font-semibold px-2 text-stone-600">
+                      {zoomLevel}%
+                    </span>
+                    <button
+                      onClick={() => setZoomLevel((z) => Math.min(140, z + 10))}
+                      className="p-1.5 text-stone-600 hover:text-stone-900 hover:bg-white rounded-lg transition-colors"
+                      title="Zoom avant"
+                    >
+                      <ZoomIn className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
 
                 {/* Direct link to dedicated page */}
                 <Link
@@ -307,15 +295,6 @@ export default function BibliothequePage() {
                 >
                   <Maximize2 className="w-4 h-4" />
                 </Link>
-
-                {/* Download inside reader */}
-                <button
-                  onClick={() => handleDownload(readingDoc)}
-                  className="p-2 text-stone-600 hover:text-[#C85A2B] hover:bg-[#FCEEE7] rounded-xl transition-colors"
-                  title="Télécharger"
-                >
-                  <Download className="w-4 h-4" />
-                </button>
 
                 {/* Close modal */}
                 <button
@@ -328,12 +307,19 @@ export default function BibliothequePage() {
               </div>
             </div>
 
-            {/* Document Viewer Body (Scrollable Sheet) */}
-            <div className="flex-1 overflow-y-auto p-4 sm:p-8 bg-[#EFECE6]/70 flex justify-center">
-              <div
-                style={{ transform: `scale(${zoomLevel / 100})`, transformOrigin: 'top center' }}
-                className="w-full max-w-2xl bg-white rounded-2xl shadow-md border border-stone-200/90 p-6 sm:p-10 transition-transform duration-150 flex flex-col gap-6"
-              >
+            {/* Document Viewer Body */}
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#EFECE6]/70 flex justify-center">
+              {isLivePdfUrl(readingDoc.fichierUrl) ? (
+                <iframe
+                  src={`${readingDoc.fichierUrl.split('#')[0]}#toolbar=0&navpanes=0`}
+                  title={readingDoc.title}
+                  className="w-full min-h-[68vh] rounded-2xl bg-white border border-stone-200 shadow-sm"
+                />
+              ) : (
+                <div
+                  style={{ transform: `scale(${zoomLevel / 100})`, transformOrigin: 'top center' }}
+                  className="w-full max-w-2xl bg-white rounded-2xl shadow-md border border-stone-200/90 p-6 sm:p-10 transition-transform duration-150 flex flex-col gap-6"
+                >
                 {/* Academic Header Banner */}
                 <div className="border-b border-stone-200 pb-5 text-center">
                   <p className="text-[11px] uppercase tracking-wider font-semibold text-stone-400">
@@ -401,51 +387,47 @@ export default function BibliothequePage() {
                   </ul>
                 </div>
 
-                {/* Sheet Footer */}
-                <div className="pt-4 border-t border-stone-100 flex items-center justify-between text-xs text-stone-400">
-                  <span>Page {currentPage} sur {readingDoc.pagesCount}</span>
-                  <span>Téranga S'cool — Tous droits réservés</span>
+                  {/* Sheet Footer */}
+                  <div className="pt-4 border-t border-stone-100 flex items-center justify-between text-xs text-stone-400">
+                    <span>Page {currentPage} sur {readingDoc.pagesCount}</span>
+                    <span>Téranga S&apos;cool — Tous droits réservés</span>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
-            {/* Modal Bottom Pagination & Actions Bar */}
-            <div className="px-5 py-3 border-t border-stone-200/80 bg-white flex items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-2">
-                <button
-                  disabled={currentPage <= 1}
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-xl border border-stone-200 text-stone-700 hover:bg-stone-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                  <span className="hidden sm:inline">Précédent</span>
-                </button>
-                <span className="text-xs text-stone-600 font-medium">
-                  Page {currentPage} / {readingDoc.pagesCount}
+            {/* Modal Bottom Pagination Bar */}
+            {!isLivePdfUrl(readingDoc.fichierUrl) && (
+              <div className="px-5 py-3 border-t border-stone-200/80 bg-white flex items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-2">
+                  <button
+                    disabled={currentPage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-xl border border-stone-200 text-stone-700 hover:bg-stone-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    <span className="hidden sm:inline">Précédent</span>
+                  </button>
+                  <span className="text-xs text-stone-600 font-medium">
+                    Page {currentPage} / {readingDoc.pagesCount}
+                  </span>
+                  <button
+                    disabled={currentPage >= readingDoc.pagesCount}
+                    onClick={() =>
+                      setCurrentPage((p) => Math.min(readingDoc.pagesCount, p + 1))
+                    }
+                    className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-xl border border-stone-200 text-stone-700 hover:bg-stone-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  >
+                    <span className="hidden sm:inline">Suivant</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <span className="text-xs text-stone-400 font-medium">
+                  Lecture en ligne uniquement
                 </span>
-                <button
-                  disabled={currentPage >= readingDoc.pagesCount}
-                  onClick={() =>
-                    setCurrentPage((p) => Math.min(readingDoc.pagesCount, p + 1))
-                  }
-                  className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-xl border border-stone-200 text-stone-700 hover:bg-stone-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                >
-                  <span className="hidden sm:inline">Suivant</span>
-                  <ChevronRight className="w-4 h-4" />
-                </button>
               </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleDownload(readingDoc)}
-                  className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#E75A24] hover:bg-[#d44f1c] text-white text-xs sm:text-sm font-semibold shadow-xs transition-colors"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>Télécharger ({readingDoc.size})</span>
-                </button>
-              </div>
-            </div>
+            )}
           </div>
         </div>
       )}

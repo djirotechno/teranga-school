@@ -11,6 +11,9 @@ import {
   VolumeX,
   Maximize,
   Minimize,
+  Loader2,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 
 interface VideoPlayerProps {
@@ -62,6 +65,8 @@ export function VideoPlayer({
   const [speed, setSpeed] = useState<number>(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
+  const [isBuffering, setIsBuffering] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const playerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -70,7 +75,17 @@ export function VideoPlayer({
     setCurrentSeconds(initialPositionSeconds);
     setTotalSeconds(durationSeconds);
     setIsPlaying(false);
+    setIsBuffering(false);
+    setLoadError(null);
   }, [mediaUrl, initialProgressPercent, initialPositionSeconds, durationSeconds]);
+
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, []);
 
   // Simulate progress when playing without a real video file
   useEffect(() => {
@@ -211,10 +226,29 @@ export function VideoPlayer({
             setCurrentSeconds(Math.round(vid.currentTime));
             onProgressUpdate?.(pct, Math.round(vid.currentTime));
           }}
-          onPlay={() => setIsPlaying(true)}
-          onPause={() => setIsPlaying(false)}
+          onPlay={() => {
+            setIsPlaying(true);
+            setLoadError(null);
+          }}
+          onPlaying={() => {
+            setIsPlaying(true);
+            setIsBuffering(false);
+            setLoadError(null);
+          }}
+          onPause={() => {
+            setIsPlaying(false);
+            setIsBuffering(false);
+          }}
+          onWaiting={() => setIsBuffering(true)}
+          onCanPlay={() => setIsBuffering(false)}
+          onError={() => {
+            setIsPlaying(false);
+            setIsBuffering(false);
+            setLoadError('Impossible de charger la vidéo. Vérifiez votre connexion ou réessayez.');
+          }}
           onEnded={() => {
             setIsPlaying(false);
+            setIsBuffering(false);
             setProgress(100);
             onProgressUpdate?.(100, totalSeconds);
             onEnded?.();
@@ -236,21 +270,54 @@ export function VideoPlayer({
         </div>
       )}
 
+      {/* Buffering indicator */}
+      {isBuffering && !loadError && (
+        <div className="absolute inset-0 flex items-center justify-center bg-black/30 pointer-events-none">
+          <div className="w-14 h-14 rounded-full bg-black/70 text-white flex items-center justify-center">
+            <Loader2 className="w-7 h-7 animate-spin text-[#E75A24]" />
+          </div>
+        </div>
+      )}
+
+      {/* Error overlay */}
+      {loadError && (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-stone-950/90 p-6 text-center text-white">
+          <AlertCircle className="w-9 h-9 text-[#E75A24]" />
+          <p className="text-sm font-semibold max-w-md">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setLoadError(null);
+              if (videoRef.current) {
+                videoRef.current.load();
+                videoRef.current.play().catch(() => {});
+              }
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-xs font-bold cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Réessayer</span>
+          </button>
+        </div>
+      )}
+
       {/* Large Center Play/Pause Trigger */}
-      <button
-        type="button"
-        onClick={togglePlay}
-        aria-label={isPlaying ? 'Mettre en pause' : 'Lire la vidéo'}
-        className={`absolute inset-0 m-auto w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/90 text-stone-900 flex items-center justify-center shadow-2xl transition-all duration-300 hover:scale-110 hover:bg-white cursor-pointer ${
-          isPlaying ? 'opacity-0 group-hover:opacity-90' : 'opacity-100 scale-100'
-        }`}
-      >
-        {isPlaying ? (
-          <Pause className="w-7 h-7 sm:w-8 sm:h-8 fill-current" />
-        ) : (
-          <Play className="w-7 h-7 sm:w-8 sm:h-8 fill-current ml-1" />
-        )}
-      </button>
+      {!loadError && !isBuffering && (
+        <button
+          type="button"
+          onClick={togglePlay}
+          aria-label={isPlaying ? 'Mettre en pause' : 'Lire la vidéo'}
+          className={`absolute inset-0 m-auto w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/90 text-stone-900 flex items-center justify-center shadow-2xl transition-all duration-300 hover:scale-110 hover:bg-white cursor-pointer ${
+            isPlaying ? 'opacity-0 group-hover:opacity-90' : 'opacity-100 scale-100'
+          }`}
+        >
+          {isPlaying ? (
+            <Pause className="w-7 h-7 sm:w-8 sm:h-8 fill-current" />
+          ) : (
+            <Play className="w-7 h-7 sm:w-8 sm:h-8 fill-current ml-1" />
+          )}
+        </button>
+      )}
 
       {/* Top Bar inside Player */}
       <div className="absolute top-0 inset-x-0 p-4 sm:p-5 flex items-center justify-between text-white/90 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
