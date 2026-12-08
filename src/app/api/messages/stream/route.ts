@@ -1,5 +1,8 @@
 import { requireApiAuth } from "@/lib/auth-guard";
-import { subscribeUserMessages } from "@/lib/realtime";
+import {
+  subscribeUserMessages,
+  subscribeUserNotifications,
+} from "@/lib/realtime";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -25,8 +28,12 @@ export async function GET(request: Request) {
 
       safeEnqueue(`event: connected\ndata: ${JSON.stringify({ userId: profile.id })}\n\n`);
 
-      const unsubscribe = subscribeUserMessages(profile.id, (payload) => {
+      const unsubscribeMessages = subscribeUserMessages(profile.id, (payload) => {
         safeEnqueue(`event: new_message\ndata: ${JSON.stringify(payload)}\n\n`);
+      });
+
+      const unsubscribeNotifications = subscribeUserNotifications(profile.id, (payload) => {
+        safeEnqueue(`event: notification\ndata: ${JSON.stringify(payload)}\n\n`);
       });
 
       const heartbeat = setInterval(() => {
@@ -37,7 +44,8 @@ export async function GET(request: Request) {
         if (closed) return;
         closed = true;
         clearInterval(heartbeat);
-        unsubscribe();
+        unsubscribeMessages();
+        unsubscribeNotifications();
         try {
           controller.close();
         } catch {

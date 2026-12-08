@@ -1,4 +1,4 @@
-type MessageEventPayload = {
+export type MessageEventPayload = {
   type: "new_message";
   conversationId: string;
   messageId: string;
@@ -6,20 +6,42 @@ type MessageEventPayload = {
   createdAt: string;
 };
 
-type Listener = (payload: MessageEventPayload) => void;
-
-const globalForRealtime = globalThis as unknown as {
-  terangaMessageListeners?: Map<string, Set<Listener>>;
+export type NotificationEventPayload = {
+  type: "notification";
+  id: string;
+  notificationType:
+    | "message"
+    | "forum_reply"
+    | "exercice_corrige"
+    | "nouvelle_matiere"
+    | "system";
+  title: string;
+  body: string | null;
+  linkUrl: string | null;
+  createdAt: string;
 };
 
-const listenersMap: Map<string, Set<Listener>> =
-  globalForRealtime.terangaMessageListeners ?? new Map();
+type MessageListener = (payload: MessageEventPayload) => void;
+type NotificationListener = (payload: NotificationEventPayload) => void;
 
+const globalForRealtime = globalThis as unknown as {
+  terangaMessageListeners?: Map<string, Set<MessageListener>>;
+  terangaNotificationListeners?: Map<string, Set<NotificationListener>>;
+};
+
+const listenersMap: Map<string, Set<MessageListener>> =
+  globalForRealtime.terangaMessageListeners ?? new Map();
 if (!globalForRealtime.terangaMessageListeners) {
   globalForRealtime.terangaMessageListeners = listenersMap;
 }
 
-export function subscribeUserMessages(userId: string, listener: Listener): () => void {
+const notifListenersMap: Map<string, Set<NotificationListener>> =
+  globalForRealtime.terangaNotificationListeners ?? new Map();
+if (!globalForRealtime.terangaNotificationListeners) {
+  globalForRealtime.terangaNotificationListeners = notifListenersMap;
+}
+
+export function subscribeUserMessages(userId: string, listener: MessageListener): () => void {
   let userSet = listenersMap.get(userId);
   if (!userSet) {
     userSet = new Set();
@@ -52,6 +74,43 @@ export function publishNewMessage(
       } catch {
         // Ignore broken stream listeners
       }
+    }
+  }
+}
+
+export function subscribeUserNotifications(
+  userId: string,
+  listener: NotificationListener
+): () => void {
+  let userSet = notifListenersMap.get(userId);
+  if (!userSet) {
+    userSet = new Set();
+    notifListenersMap.set(userId, userSet);
+  }
+  userSet.add(listener);
+
+  return () => {
+    const current = notifListenersMap.get(userId);
+    if (!current) return;
+    current.delete(listener);
+    if (current.size === 0) {
+      notifListenersMap.delete(userId);
+    }
+  };
+}
+
+export function publishUserNotification(
+  recipientUserId: string,
+  payload: Omit<NotificationEventPayload, "type">
+): void {
+  const event: NotificationEventPayload = { type: "notification", ...payload };
+  const userSet = notifListenersMap.get(recipientUserId);
+  if (!userSet) return;
+  for (const listener of userSet) {
+    try {
+      listener(event);
+    } catch {
+      // Ignore broken stream listeners
     }
   }
 }

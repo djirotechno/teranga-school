@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { forumDiscussions, forumReponses } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import { createNotification } from "@/lib/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +47,7 @@ export async function POST(
     .select({
       id: forumDiscussions.id,
       authorId: forumDiscussions.authorId,
+      titre: forumDiscussions.titre,
     })
     .from(forumDiscussions)
     .where(eq(forumDiscussions.id, discussionId))
@@ -94,6 +96,16 @@ export async function POST(
         .update(forumDiscussions)
         .set({ isResolved: true, updatedAt: new Date() })
         .where(eq(forumDiscussions.id, discussionId));
+    }
+
+    if (disc.authorId !== profile.id) {
+      await createNotification({
+        userId: disc.authorId,
+        type: "forum_reply",
+        title: `${profile.fullName} a répondu sur le forum`,
+        body: `Discussion : ${disc.titre}`.slice(0, 140),
+        linkUrl: `/forum/${discussionId}`,
+      });
     }
 
     return NextResponse.json({ id: created.id }, { status: 201 });

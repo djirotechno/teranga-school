@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { chapitres, matieres } from "@/db/schema";
+import { chapitres, matiereNotifications, matieres, profiles } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import { createNotifications } from "@/lib/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -157,6 +158,23 @@ export async function POST(request: Request) {
       })
       .returning();
 
+    if (created.statut === "disponible") {
+      const activeStudents = await db
+        .select({ id: profiles.id })
+        .from(profiles)
+        .where(and(eq(profiles.role, "eleve"), eq(profiles.statut, "actif")));
+
+      await createNotifications(
+        activeStudents.map((s) => ({
+          userId: s.id,
+          type: "nouvelle_matiere",
+          title: `Nouvelle matière disponible : ${created.nom}`,
+          body: `Découvre les chapitres et cours de ${created.nom} dès maintenant.`,
+          linkUrl: `/matieres/${created.slug}`,
+        }))
+      );
+    }
+
     return NextResponse.json({ matiere: created }, { status: 201 });
   } catch (err) {
     console.error("[POST /api/admin/matieres]", err);
@@ -182,6 +200,12 @@ export async function PATCH(request: Request) {
     }
 
     const d = parsed.data;
+    const [before] = await db
+      .select({ statut: matieres.statut })
+      .from(matieres)
+      .where(eq(matieres.id, d.id))
+      .limit(1);
+
     const updates: Partial<typeof matieres.$inferInsert> = {};
     if (d.nom !== undefined) updates.nom = d.nom;
     if (d.description !== undefined) updates.description = d.description;
@@ -200,6 +224,40 @@ export async function PATCH(request: Request) {
 
     if (!updated) {
       return NextResponse.json({ error: "Matière introuvable." }, { status: 404 });
+    }
+
+    if (before && before.statut !== "disponible" && updated.statut === "disponible") {
+      const subscribers = await db
+        .select({ eleveId: matiereNotifications.eleveId })
+        .from(matiereNotifications)
+        .where(eq(matiereNotifications.matiereId, updated.id));
+
+      const recipientIds =
+        subscribers.length > 0
+          ? subscribers.map((s) => s.eleveId)
+          : (
+              await db
+                .select({ id: profiles.id })
+                .from(profiles)
+                .where(and(eq(profiles.role, "eleve"), eq(profiles.statut, "actif")))
+            ).map((s) => s.id);
+
+      await createNotifications(
+        recipientIds.map((uid) => ({
+          userId: uid,
+          type: "nouvelle_matiere",
+          title: `${updated.nom} est maintenant disponible !`,
+          body: `Les cours de ${updated.nom} sont ouverts dans ton catalogue.`,
+          linkUrl: `/matieres/${updated.slug}`,
+        }))
+      );
+
+      if (subscribers.length > 0) {
+        await db
+          .update(matiereNotifications)
+          .set({ notifiedAt: new Date() })
+          .where(eq(matiereNotifications.matiereId, updated.id));
+      }
     }
 
     return NextResponse.json({ matiere: updated });

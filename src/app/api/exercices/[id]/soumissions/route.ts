@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { exercices, soumissionsExercices } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import { createNotification } from "@/lib/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -107,8 +108,13 @@ export async function PATCH(
   }
 
   const [existing] = await db
-    .select({ id: soumissionsExercices.id })
+    .select({
+      id: soumissionsExercices.id,
+      eleveId: soumissionsExercices.eleveId,
+      exerciceTitre: exercices.titre,
+    })
     .from(soumissionsExercices)
+    .leftJoin(exercices, eq(soumissionsExercices.exerciceId, exercices.id))
     .where(eq(soumissionsExercices.id, soumissionId))
     .limit(1);
 
@@ -136,6 +142,16 @@ export async function PATCH(
         corrigeAt: new Date(),
       })
       .where(eq(soumissionsExercices.id, soumissionId));
+
+    await createNotification({
+      userId: existing.eleveId,
+      type: "exercice_corrige",
+      title: `Exercice corrigé : ${parsed.data.note}/20`,
+      body: existing.exerciceTitre
+        ? `${existing.exerciceTitre} — corrigé par ${profile.fullName}`
+        : `Corrigé par ${profile.fullName}`,
+      linkUrl: "/mon-suivi/exercices",
+    });
 
     return NextResponse.json({ ok: true });
   } catch (err) {

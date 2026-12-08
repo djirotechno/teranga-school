@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { conversations, messages } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import { createNotification } from "@/lib/notifications";
 import { publishNewMessage } from "@/lib/realtime";
 
 export const dynamic = "force-dynamic";
@@ -164,6 +165,20 @@ export async function POST(
       messageId: created.id,
       senderId: profile.id,
       createdAt: created.createdAt.toISOString(),
+    });
+
+    const recipientId = profile.id === conv.eleveId ? conv.enseignantId : conv.eleveId;
+    const recipientIsStudent = recipientId === conv.eleveId;
+    const previewBody =
+      d.contenu?.trim() ||
+      (audioUrl ? "Nouvelle note vocale reçue" : d.attachment_name ? `Pièce jointe : ${d.attachment_name}` : "Nouveau message");
+
+    await createNotification({
+      userId: recipientId,
+      type: "message",
+      title: `Nouveau message de ${profile.fullName}`,
+      body: previewBody.slice(0, 140),
+      linkUrl: recipientIsStudent ? `/messages/${conv.id}` : "/enseignant/messages",
     });
 
     return NextResponse.json({ id: created.id }, { status: 201 });

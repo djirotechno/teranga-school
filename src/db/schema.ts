@@ -57,6 +57,13 @@ export const signalementTargetTypeEnum = pgEnum("signalement_target_type", [
   "commentaire",
 ]);
 export const signalementStatusEnum = pgEnum("signalement_status", ["en_attente", "traite", "rejete"]);
+export const notificationTypeEnum = pgEnum("notification_type", [
+  "message",
+  "forum_reply",
+  "exercice_corrige",
+  "nouvelle_matiere",
+  "system",
+]);
 
 // ----------------------------------------------------------------------------
 // 2. Tables Better Auth
@@ -450,4 +457,20 @@ export const signalements = pgTable("signalements", {
   notesModeration: text("notes_moderation"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// ----------------------------------------------------------------------------
+// 8. Domaine F : Centre de Notifications In-App
+// ----------------------------------------------------------------------------
+export const notifications = pgTable("notifications", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => profiles.id, { onDelete: "cascade" }),
+  type: notificationTypeEnum("type").notNull().default("system"),
+  title: text("title").notNull(),
+  body: text("body"),
+  linkUrl: text("link_url"),
+  isRead: boolean("is_read").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
