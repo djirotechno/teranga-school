@@ -11,9 +11,29 @@ export const dynamic = "force-dynamic";
 const sendMessageSchema = z
   .object({
     contenu: z.string().trim().max(4000).nullable().optional(),
-    audio_url: z.string().trim().max(500).nullable().optional(),
-    audio_duration: z.number().int().min(0).max(3600).nullable().optional(),
-    attachment_url: z.string().trim().max(500).nullable().optional(),
+    audio_url: z
+      .string()
+      .trim()
+      .max(500)
+      .refine(
+        (val) => val.startsWith("/api/uploads/notes-vocales/"),
+        "URL de note vocale invalide."
+      )
+      .nullable()
+      .optional(),
+    audio_duration: z.number().int().min(1).max(3600).nullable().optional(),
+    attachment_url: z
+      .string()
+      .trim()
+      .max(500)
+      .refine(
+        (val) =>
+          val.startsWith("/api/uploads/pieces-jointes/") ||
+          val.startsWith("/api/uploads/devoirs-eleves/"),
+        "URL de pièce jointe invalide."
+      )
+      .nullable()
+      .optional(),
     attachment_name: z.string().trim().max(255).nullable().optional(),
     attachment_size_bytes: z.number().int().min(0).nullable().optional(),
   })
@@ -114,14 +134,20 @@ export async function POST(
     }
 
     const d = parsed.data;
+    const audioUrl = d.audio_url ?? null;
+    const audioDuration =
+      audioUrl && d.audio_duration && d.audio_duration > 0
+        ? Math.round(d.audio_duration)
+        : null;
+
     const [created] = await db
       .insert(messages)
       .values({
         conversationId: conv.id,
         senderId: profile.id,
         contenu: d.contenu?.trim() || null,
-        audioUrl: d.audio_url ?? null,
-        audioDuration: d.audio_duration ?? null,
+        audioUrl,
+        audioDuration,
         attachmentUrl: d.attachment_url ?? null,
         attachmentName: d.attachment_name ?? null,
         attachmentSizeBytes: d.attachment_size_bytes ?? null,

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import {
@@ -50,7 +50,7 @@ export async function GET() {
     new Set(convRows.map((c) => c.matiereId).filter((id): id is string => Boolean(id)))
   );
 
-  const [msgRows, profileRows, matRows, teacherRows, teacherMatRows] = await Promise.all([
+  const [msgRows, profileRows, matRows, teacherRows, teacherMatRows, studentRows] = await Promise.all([
     convIds.length > 0
       ? db
           .select()
@@ -79,17 +79,29 @@ export async function GET() {
       ? db
           .select({ id: profiles.id, fullName: profiles.fullName })
           .from(profiles)
-          .where(eq(profiles.role, "enseignant"))
+          .where(and(eq(profiles.role, "enseignant"), eq(profiles.statut, "actif")))
+          .orderBy(asc(profiles.fullName))
       : Promise.resolve([]),
-    profile.role === "eleve" || profile.role === "admin"
+    db
+      .select({
+        enseignantId: enseignantMatieres.enseignantId,
+        matiereId: enseignantMatieres.matiereId,
+        matiereNom: matieres.nom,
+      })
+      .from(enseignantMatieres)
+      .leftJoin(matieres, eq(enseignantMatieres.matiereId, matieres.id))
+      .orderBy(asc(matieres.ordre)),
+    profile.role === "enseignant" || profile.role === "admin"
       ? db
           .select({
-            enseignantId: enseignantMatieres.enseignantId,
-            matiereId: enseignantMatieres.matiereId,
-            matiereNom: matieres.nom,
+            id: profiles.id,
+            fullName: profiles.fullName,
+            niveau: profiles.niveau,
+            serie: profiles.serie,
           })
-          .from(enseignantMatieres)
-          .leftJoin(matieres, eq(enseignantMatieres.matiereId, matieres.id))
+          .from(profiles)
+          .where(and(eq(profiles.role, "eleve"), eq(profiles.statut, "actif")))
+          .orderBy(asc(profiles.fullName))
       : Promise.resolve([]),
   ]);
 
@@ -102,28 +114,38 @@ export async function GET() {
     msgsByConv.set(m.conversationId, arr);
   }
 
-  const firstMatByTeacher = new Map<string, { matiereId: string; matiereNom: string }>();
+  const matsByTeacher = new Map<string, Array<{ matiereId: string; matiereNom: string }>>();
   for (const tm of teacherMatRows) {
-    if (!firstMatByTeacher.has(tm.enseignantId)) {
-      firstMatByTeacher.set(tm.enseignantId, {
-        matiereId: tm.matiereId,
-        matiereNom: tm.matiereNom ?? "Enseignant",
-      });
+    if (!tm.matiereNom) continue;
+    const arr = matsByTeacher.get(tm.enseignantId) ?? [];
+    if (!arr.some((item) => item.matiereId === tm.matiereId)) {
+      arr.push({ matiereId: tm.matiereId, matiereNom: tm.matiereNom });
     }
+    matsByTeacher.set(tm.enseignantId, arr);
   }
+
+  const getTeacherSubjectLabel = (teacherId: string): string | null => {
+    const list = matsByTeacher.get(teacherId);
+    if (!list || list.length === 0) return null;
+    if (list.length <= 2) return list.map((x) => x.matiereNom).join(" · ");
+    return `${list[0].matiereNom} (+${list.length - 1})`;
+  };
 
   return NextResponse.json({
     conversations: convRows.map((c) => {
       const eleve = profileMap.get(c.eleveId);
       const enseignant = profileMap.get(c.enseignantId);
       const cMsgs = msgsByConv.get(c.id) ?? [];
+      const resolvedMatiereNom =
+        (c.matiereId ? matMap.get(c.matiereId) ?? null : null) ??
+        getTeacherSubjectLabel(c.enseignantId);
 
       return {
         id: c.id,
         eleve_id: c.eleveId,
         enseignant_id: c.enseignantId,
         last_message_at: c.lastMessageAt.toISOString(),
-        matiere_nom: c.matiereId ? matMap.get(c.matiereId) ?? null : null,
+        matiere_nom: resolvedMatiereNom,
         eleve: eleve
           ? {
               id: eleve.id,
@@ -153,14 +175,24 @@ export async function GET() {
       };
     }),
     teachers: teacherRows.map((t) => {
-      const mat = firstMatByTeacher.get(t.id);
+      const list = matsByTeacher.get(t.id) ?? [];
       return {
         id: t.id,
         full_name: t.fullName,
-        matiere_id: mat?.matiereId ?? null,
-        matiere_nom: mat?.matiereNom ?? "Enseignant",
+        matiere_id: list[0]?.matiereId ?? null,
+        matiere_nom: getTeacherSubjectLabel(t.id) ?? "Enseignant",
       };
     }),
+    students: studentRows.map((s) => ({
+      id: s.id,
+      full_name: s.fullName,
+      niveau: s.niveau,
+      serie: s.serie,
+    })),
+    my_matieres: (matsByTeacher.get(profile.id) ?? []).map((m) => ({
+      id: m.matiereId,
+      nom: m.matiereNom,
+    })),
   });
 }
 
@@ -223,16 +255,29 @@ export async function POST(request: Request) {
       );
     }
 
+    let resolvedMatiereId = parsed.data.matiere_id ?? null;
+    if (!resolvedMatiereId) {
+      const [firstTeacherMat] = await db
+        .select({ matiereId: enseignantMatieres.matiereId })
+        .from(enseignantMatieres)
+        .where(eq(enseignantMatieres.enseignantId, enseignantId))
+        .limit(1);
+      resolvedMatiereId = firstTeacherMat?.matiereId ?? null;
+    }
+
     const [created] = await db
       .insert(conversations)
       .values({
         eleveId,
         enseignantId,
-        matiereId: parsed.data.matiere_id ?? null,
+        matiereId: resolvedMatiereId,
       })
       .onConflictDoUpdate({
         target: [conversations.eleveId, conversations.enseignantId],
-        set: { updatedAt: new Date() },
+        set: {
+          updatedAt: new Date(),
+          ...(resolvedMatiereId ? { matiereId: resolvedMatiereId } : {}),
+        },
       })
       .returning({ id: conversations.id });
 

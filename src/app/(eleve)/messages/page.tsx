@@ -6,7 +6,11 @@ import { ArrowLeft, MessageSquare, Search, Plus, Loader2 } from 'lucide-react';
 import type { Conversation, ChatMessage, TeacherOption } from '@/types/communication';
 import ChatConversationView from '@/components/metier/ChatConversationView';
 import { useCurrentProfile, getInitials } from '@/hooks/useCurrentProfile';
-import { formatTimeShort, formatAudioSeconds } from '@/lib/utils/formatters';
+import {
+  formatTimeShort,
+  formatAudioSeconds,
+  getMatiereTagClasses,
+} from '@/lib/utils/formatters';
 
 export default function MessagesPage() {
   const { profile } = useCurrentProfile();
@@ -38,6 +42,7 @@ export default function MessagesPage() {
           contenu: string | null;
           audio_url: string | null;
           audio_duration: number | null;
+          attachment_url: string | null;
           attachment_name: string | null;
           attachment_size_bytes: number | null;
           is_read: boolean;
@@ -50,22 +55,36 @@ export default function MessagesPage() {
           (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
         );
 
-        const messages: ChatMessage[] = sorted.map((m) => ({
-          id: m.id,
-          sender: m.sender_id === profile.id ? 'student' : 'teacher',
-          text: m.contenu ?? undefined,
-          audioDuration: formatAudioSeconds(m.audio_duration),
-          attachment: m.attachment_name
-            ? {
-              title: m.attachment_name,
-              format: m.attachment_name.split('.').pop()?.toUpperCase() || 'PDF',
-              size: m.attachment_size_bytes
-                ? `${Math.round(m.attachment_size_bytes / 1024)} Ko`
-                : 'PDF',
-            }
-            : undefined,
-          time: formatTimeShort(m.created_at),
-        }));
+        const messages: ChatMessage[] = sorted.map((m) => {
+          const sizeBytes = m.attachment_size_bytes ?? 0;
+          const sizeLabel =
+            sizeBytes >= 1024 * 1024
+              ? `${(sizeBytes / (1024 * 1024)).toFixed(1).replace('.', ',')} Mo`
+              : sizeBytes > 0
+              ? `${Math.max(1, Math.round(sizeBytes / 1024))} Ko`
+              : 'Fichier';
+
+          return {
+            id: m.id,
+            sender: m.sender_id === profile.id ? 'student' : 'teacher',
+            text: m.contenu ?? undefined,
+            audioUrl: m.audio_url,
+            audioDuration: formatAudioSeconds(m.audio_duration),
+            audioDurationSeconds: m.audio_duration,
+            attachment:
+              m.attachment_url || m.attachment_name
+                ? {
+                    title: m.attachment_name ?? 'Pièce jointe',
+                    format:
+                      m.attachment_name?.split('.').pop()?.toUpperCase() || 'PDF',
+                    size: sizeLabel,
+                    url: m.attachment_url,
+                    sizeBytes: m.attachment_size_bytes,
+                  }
+                : undefined,
+            time: formatTimeShort(m.created_at),
+          };
+        });
 
         const last = sorted[sorted.length - 1];
         const unread = sorted.some((m) => m.sender_id !== profile.id && !m.is_read);
@@ -141,17 +160,29 @@ export default function MessagesPage() {
 
   const handleSendMessage = async (conversationId: string, newMsg: Partial<ChatMessage>) => {
     if (!profile) return;
-    const contenu = newMsg.text?.trim() || (newMsg.audioDuration ? 'Note vocale' : null);
+    const payload = {
+      contenu: newMsg.text?.trim() || null,
+      audio_url: newMsg.audioUrl ?? null,
+      audio_duration:
+        newMsg.audioUrl && newMsg.audioDurationSeconds && newMsg.audioDurationSeconds > 0
+          ? Math.round(newMsg.audioDurationSeconds)
+          : null,
+      attachment_url: newMsg.attachment?.url ?? null,
+      attachment_name: newMsg.attachment?.title ?? null,
+      attachment_size_bytes: newMsg.attachment?.sizeBytes ?? null,
+    };
 
     const res = await fetch(`/api/messages/${conversationId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
-      body: JSON.stringify({ contenu }),
+      body: JSON.stringify(payload),
     });
 
     if (res.ok) {
       await loadConversations();
+    } else {
+      throw new Error('send_failed');
     }
   };
 
@@ -263,7 +294,11 @@ export default function MessagesPage() {
                     <h3 className="font-bold text-sm sm:text-base text-stone-900 group-hover:text-[#E75A24] transition-colors truncate">
                       {c.teacher}
                     </h3>
-                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 font-medium shrink-0">
+                    <span
+                      className={`text-[11px] px-2.5 py-0.5 rounded-full font-semibold border shrink-0 ${getMatiereTagClasses(
+                        c.subject
+                      )}`}
+                    >
                       {c.subject}
                     </span>
                   </div>

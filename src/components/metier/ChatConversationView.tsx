@@ -1,15 +1,37 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import { ArrowLeft, Send, Mic, Paperclip, Download, FileText, Check, CheckCheck } from 'lucide-react';
+import {
+  ArrowLeft,
+  Send,
+  Mic,
+  Paperclip,
+  Download,
+  FileText,
+  CheckCheck,
+  Loader2,
+  AlertCircle,
+  ExternalLink,
+} from 'lucide-react';
 import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { AudioRecorder } from '@/components/media/AudioRecorder';
-import { Conversation, ChatMessage } from '@/lib/constants/messages';
+import type { Conversation, ChatMessage } from '@/types/communication';
+import { getMatiereTagClasses } from '@/lib/utils/formatters';
 
 interface ChatConversationViewProps {
   conversation: Conversation;
   onBack: () => void;
-  onSendMessage: (conversationId: string, message: Partial<ChatMessage>) => void;
+  onSendMessage: (conversationId: string, message: Partial<ChatMessage>) => Promise<void> | void;
+}
+
+const IMAGE_FORMATS = new Set(['PNG', 'JPG', 'JPEG', 'WEBP']);
+
+function formatAttachmentSize(bytes: number): string {
+  if (!bytes || bytes <= 0) return 'Fichier';
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} Mo`;
+  }
+  return `${Math.max(1, Math.round(bytes / 1024))} Ko`;
 }
 
 export function ChatConversationView({
@@ -19,6 +41,9 @@ export function ChatConversationView({
 }: ChatConversationViewProps) {
   const [inputText, setInputText] = useState('');
   const [isRecording, setIsRecording] = useState(false);
+  const [isUploadingFile, setIsUploadingFile] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -30,69 +55,96 @@ export function ChatConversationView({
     scrollToBottom();
   }, [conversation.messages]);
 
-  const handleSendText = (e?: React.FormEvent) => {
+  const handleSendText = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const trimmed = inputText.trim();
-    if (!trimmed) return;
+    if (!trimmed || isSending) return;
 
-    const now = new Date();
-    const timeStr = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
-
-    onSendMessage(conversation.id, {
-      sender: 'student',
-      text: trimmed,
-      time: timeStr,
-    });
-
-    setInputText('');
-  };
-
-  const handleSendAudio = (duration: string) => {
-    const now = new Date();
-    const timeStr = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
-
-    onSendMessage(conversation.id, {
-      sender: 'student',
-      text: 'Note vocale',
-      audioDuration: duration,
-      time: timeStr,
-    });
-
-    setIsRecording(false);
-  };
-
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const now = new Date();
-    const timeStr = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
-    const sizeInKo = Math.round(file.size / 1024);
-
-    onSendMessage(conversation.id, {
-      sender: 'student',
-      attachment: {
-        title: file.name,
-        format: file.name.split('.').pop()?.toUpperCase() || 'DOC',
-        size: `${sizeInKo} Ko`,
-      },
-      time: timeStr,
-    });
-
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
+    setErrorMsg(null);
+    setIsSending(true);
+    try {
+      await onSendMessage(conversation.id, {
+        sender: 'student',
+        text: trimmed,
+      });
+      setInputText('');
+    } catch {
+      setErrorMsg("Impossible d'envoyer le message.");
+    } finally {
+      setIsSending(false);
     }
   };
 
-  const handleDownloadAttachment = (title: string) => {
-    // Simulate downloading/viewing the attached file
-    const blob = new Blob([`Contenu du document: ${title}`], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${title}.pdf`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleSendAudio = async (
+    duration: string,
+    audioUrl?: string,
+    durationSeconds?: number
+  ) => {
+    setIsRecording(false);
+    if (!audioUrl) {
+      setErrorMsg("La note vocale n'a pas pu être enregistrée.");
+      return;
+    }
+
+    setErrorMsg(null);
+    setIsSending(true);
+    try {
+      await onSendMessage(conversation.id, {
+        sender: 'student',
+        audioUrl,
+        audioDuration: duration,
+        audioDurationSeconds: durationSeconds && durationSeconds > 0 ? durationSeconds : 1,
+      });
+    } catch {
+      setErrorMsg("Impossible d'envoyer la note vocale.");
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setErrorMsg(null);
+    setIsUploadingFile(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('bucket', 'pieces-jointes');
+      formData.append('prefix', `chat/${conversation.id}`);
+
+      const upRes = await fetch('/api/uploads', {
+        method: 'POST',
+        credentials: 'include',
+        body: formData,
+      });
+      const upJson = await upRes.json().catch(() => ({}));
+
+      if (!upRes.ok || !upJson.url) {
+        setErrorMsg(upJson.error ?? "Impossible d'envoyer la pièce jointe.");
+        return;
+      }
+
+      const ext = file.name.split('.').pop()?.toUpperCase() || 'DOC';
+      await onSendMessage(conversation.id, {
+        sender: 'student',
+        attachment: {
+          title: file.name,
+          format: ext,
+          size: formatAttachmentSize(file.size),
+          url: String(upJson.url),
+          sizeBytes: file.size,
+        },
+      });
+    } catch {
+      setErrorMsg("Erreur réseau lors de l'envoi du fichier.");
+    } finally {
+      setIsUploadingFile(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
   };
 
   return (
@@ -103,7 +155,7 @@ export function ChatConversationView({
         ref={fileInputRef}
         onChange={handleFileUpload}
         className="hidden"
-        accept=".pdf,.doc,.docx,.png,.jpg,.jpeg"
+        accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp"
       />
 
       {/* Conversation Top Header */}
@@ -112,20 +164,31 @@ export function ChatConversationView({
           onClick={onBack}
           type="button"
           aria-label="Retour à la liste des messages"
-          className="p-2 -ml-1 rounded-xl bg-white text-stone-600 hover:text-stone-900 shadow-xs border border-stone-200/70 transition-colors"
+          className="p-2 -ml-1 rounded-xl bg-white text-stone-600 hover:text-stone-900 shadow-xs border border-stone-200/70 transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <div className="w-10 h-10 rounded-full bg-[#D6EADB] text-[#0F3833] font-bold text-sm flex items-center justify-center shrink-0 shadow-2xs">
             {conversation.initials}
           </div>
-          <div>
-            <h2 className="font-bold text-base text-stone-900 leading-snug">
-              {conversation.teacher}
-            </h2>
-            <p className="text-xs text-stone-500">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="font-bold text-base text-stone-900 leading-snug truncate">
+                {conversation.teacher}
+              </h2>
+              {conversation.subject && (
+                <span
+                  className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border shrink-0 ${getMatiereTagClasses(
+                    conversation.subject
+                  )}`}
+                >
+                  {conversation.subject}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-stone-500 truncate">
               {conversation.role}
             </p>
           </div>
@@ -134,122 +197,185 @@ export function ChatConversationView({
 
       {/* Messages Thread */}
       <div className="flex-1 overflow-y-auto space-y-4 pr-1 sm:pr-2 pb-4">
-        {conversation.messages.map((msg) => {
-          const isStudent = msg.sender === 'student';
+        {conversation.messages.length === 0 ? (
+          <div className="py-12 text-center text-xs sm:text-sm text-stone-400">
+            Démarre la discussion par écrit, note vocale ou photo d&apos;exercice !
+          </div>
+        ) : (
+          conversation.messages.map((msg) => {
+            const isStudent = msg.sender === 'student';
+            const isImageAttachment =
+              Boolean(msg.attachment?.url) &&
+              IMAGE_FORMATS.has((msg.attachment?.format || '').toUpperCase());
 
-          if (isStudent) {
+            if (isStudent) {
+              return (
+                <div key={msg.id} className="flex flex-col items-end">
+                  <div className="bg-[#D6EADB] text-stone-900 px-4 py-3 rounded-2xl rounded-tr-xs max-w-lg shadow-xs space-y-2">
+                    {msg.text && (
+                      <p className="text-sm sm:text-base leading-relaxed select-text font-normal whitespace-pre-wrap">
+                        {msg.text}
+                      </p>
+                    )}
+
+                    {(msg.audioUrl || msg.audioDuration) && (
+                      <div className="pt-1">
+                        <AudioPlayer
+                          src={msg.audioUrl}
+                          duration={msg.audioDuration ?? '0:30'}
+                        />
+                      </div>
+                    )}
+
+                    {msg.attachment && (
+                      <div className="space-y-2 mt-1">
+                        {isImageAttachment && msg.attachment.url && (
+                          <a
+                            href={msg.attachment.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="block rounded-xl overflow-hidden border border-[#CEEFD8] bg-white"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={msg.attachment.url}
+                              alt={msg.attachment.title}
+                              className="max-h-56 w-auto object-contain mx-auto"
+                            />
+                          </a>
+                        )}
+                        <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-white/80 border border-[#CEEFD8]">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-8 h-8 rounded-lg bg-[#E75A24]/10 text-[#E75A24] flex items-center justify-center shrink-0">
+                              <FileText className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-stone-900 truncate">
+                                {msg.attachment.title}
+                              </p>
+                              <p className="text-[10px] text-stone-500">
+                                {msg.attachment.format} · {msg.attachment.size}
+                              </p>
+                            </div>
+                          </div>
+                          {msg.attachment.url && (
+                            <a
+                              href={msg.attachment.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              download={msg.attachment.title}
+                              className="p-1.5 rounded-lg text-stone-600 hover:text-stone-900 hover:bg-white transition-colors shrink-0"
+                              title="Ouvrir / Télécharger"
+                            >
+                              <Download className="w-4 h-4" />
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-end gap-1 pt-0.5">
+                      <span className="text-[11px] text-[#1B4332]/70 font-medium">
+                        {msg.time}
+                      </span>
+                      <CheckCheck className="w-3.5 h-3.5 text-[#1B4332]/70" />
+                    </div>
+                  </div>
+                </div>
+              );
+            }
+
+            // Teacher message
             return (
-              <div key={msg.id} className="flex flex-col items-end">
-                <div className="bg-[#D6EADB] text-stone-900 px-4 py-3 rounded-2xl rounded-tr-xs max-w-lg shadow-xs space-y-2">
+              <div key={msg.id} className="flex flex-col items-start">
+                <div className="bg-white rounded-2xl rounded-tl-xs p-4 sm:p-5 max-w-md sm:max-w-lg border border-stone-100 shadow-[0_2px_8px_rgba(0,0,0,0.02)] space-y-3">
                   {msg.text && (
-                    <p className="text-sm sm:text-base leading-relaxed select-text font-normal">
+                    <p className="text-sm sm:text-base text-stone-900 leading-relaxed font-normal whitespace-pre-wrap">
                       {msg.text}
                     </p>
                   )}
 
-                  {msg.audioDuration && (
-                    <div className="pt-1">
-                      <AudioPlayer duration={msg.audioDuration} />
+                  {(msg.audioUrl || msg.audioDuration) && (
+                    <div className="pt-0.5">
+                      <AudioPlayer
+                        src={msg.audioUrl}
+                        duration={msg.audioDuration ?? '0:30'}
+                      />
                     </div>
                   )}
 
                   {msg.attachment && (
-                    <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-white/70 border border-[#CEEFD8] mt-1">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-8 h-8 rounded-lg bg-[#E75A24]/10 text-[#E75A24] flex items-center justify-center shrink-0">
-                          <FileText className="w-4 h-4" />
+                    <div className="space-y-2">
+                      {isImageAttachment && msg.attachment.url && (
+                        <a
+                          href={msg.attachment.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block rounded-xl overflow-hidden border border-stone-200 bg-stone-50"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={msg.attachment.url}
+                            alt={msg.attachment.title}
+                            className="max-h-56 w-auto object-contain mx-auto"
+                          />
+                        </a>
+                      )}
+                      <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#FAF7F2] border border-stone-200/80 hover:border-stone-300 transition-colors">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 rounded-xl bg-[#FDF0EB] text-[#E75A24] flex items-center justify-center shrink-0">
+                            <FileText className="w-5 h-5" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-stone-900 truncate">
+                              {msg.attachment.title}
+                            </p>
+                            <p className="text-xs text-stone-400 font-medium">
+                              {msg.attachment.format} · {msg.attachment.size}
+                            </p>
+                          </div>
                         </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-stone-900 truncate">
-                            {msg.attachment.title}
-                          </p>
-                          <p className="text-[10px] text-stone-500">
-                            {msg.attachment.format} · {msg.attachment.size}
-                          </p>
-                        </div>
+                        {msg.attachment.url && (
+                          <a
+                            href={msg.attachment.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-2 rounded-lg text-stone-500 hover:text-[#E75A24] hover:bg-white transition-colors shrink-0"
+                            title="Ouvrir la pièce jointe"
+                          >
+                            <ExternalLink className="w-4 h-4" />
+                          </a>
+                        )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadAttachment(msg.attachment!.title)}
-                        className="p-1.5 rounded-lg text-stone-600 hover:text-stone-900 hover:bg-white"
-                        title="Télécharger"
-                      >
-                        <Download className="w-4 h-4" />
-                      </button>
                     </div>
                   )}
 
-                  <div className="flex items-center justify-end gap-1 pt-0.5">
-                    <span className="text-[11px] text-[#1B4332]/70 font-medium">
+                  <div className="border-t border-stone-100/80 pt-2 flex items-center justify-end">
+                    <span className="text-[11px] text-stone-400 font-medium">
                       {msg.time}
                     </span>
-                    <CheckCheck className="w-3.5 h-3.5 text-[#1B4332]/70" />
                   </div>
                 </div>
               </div>
             );
-          }
-
-          // Teacher message (Left aligned card matching the screenshot)
-          return (
-            <div key={msg.id} className="flex flex-col items-start">
-              <div className="bg-white rounded-2xl rounded-tl-xs p-4 sm:p-5 max-w-md sm:max-w-lg border border-stone-100 shadow-[0_2px_8px_rgba(0,0,0,0.02)] space-y-3">
-                {msg.text && (
-                  <p className="text-sm sm:text-base text-stone-900 leading-relaxed font-normal">
-                    {msg.text}
-                  </p>
-                )}
-
-                {/* Voice note component */}
-                {msg.audioDuration && (
-                  <div className="pt-0.5">
-                    <AudioPlayer duration={msg.audioDuration} />
-                  </div>
-                )}
-
-                {/* Attachment Card */}
-                {msg.attachment && (
-                  <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white border border-stone-100 hover:border-stone-200 transition-colors">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-[#FDF0EB] text-[#E75A24] flex items-center justify-center shrink-0">
-                        <FileText className="w-5 h-5" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-stone-900 truncate">
-                          {msg.attachment.title}
-                        </p>
-                        <p className="text-xs text-stone-400 font-medium">
-                          {msg.attachment.format} · {msg.attachment.size}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadAttachment(msg.attachment!.title)}
-                      className="p-2 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-50 transition-colors shrink-0"
-                      title="Télécharger la pièce jointe"
-                    >
-                      <Download className="w-4 h-4" />
-                    </button>
-                  </div>
-                )}
-
-                <div className="border-t border-stone-100/80 pt-2 flex items-center justify-end">
-                  <span className="text-[11px] text-stone-400 font-medium">
-                    {msg.time}
-                  </span>
-                </div>
-              </div>
-            </div>
-          );
-        })}
+          })
+        )}
         <div ref={messagesEndRef} />
       </div>
+
+      {/* Error banner */}
+      {errorMsg && (
+        <div className="mb-2 px-3.5 py-2 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700 flex items-center gap-2 shrink-0">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
 
       {/* Bottom Input Area */}
       <div className="pt-3 shrink-0">
         {isRecording ? (
           <AudioRecorder
+            prefix={`chat/${conversation.id}`}
             onSendAudio={handleSendAudio}
             onCancel={() => setIsRecording(false)}
           />
@@ -258,11 +384,17 @@ export function ChatConversationView({
             {/* Attachment Button */}
             <button
               type="button"
+              disabled={isUploadingFile || isSending}
               onClick={() => fileInputRef.current?.click()}
-              aria-label="Ajouter une pièce jointe"
-              className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-white border border-stone-200/80 text-stone-600 hover:text-stone-900 hover:bg-stone-50 shadow-2xs flex items-center justify-center shrink-0 transition-colors"
+              aria-label="Ajouter une pièce jointe (PDF ou photo)"
+              title="Joindre un PDF ou une photo d'exercice (max 15 Mo)"
+              className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-white border border-stone-200/80 text-stone-600 hover:text-[#E75A24] hover:border-[#E75A24]/40 hover:bg-stone-50 shadow-2xs flex items-center justify-center shrink-0 transition-colors disabled:opacity-50 cursor-pointer"
             >
-              <Paperclip className="w-5 h-5" />
+              {isUploadingFile ? (
+                <Loader2 className="w-5 h-5 animate-spin text-[#E75A24]" />
+              ) : (
+                <Paperclip className="w-5 h-5" />
+              )}
             </button>
 
             {/* Input pill */}
@@ -271,6 +403,7 @@ export function ChatConversationView({
                 type="text"
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
+                disabled={isSending}
                 placeholder="Écrire un message..."
                 className="w-full bg-transparent outline-none text-sm sm:text-base text-stone-900 placeholder:text-stone-400"
               />
@@ -278,9 +411,11 @@ export function ChatConversationView({
               {/* Mic Icon */}
               <button
                 type="button"
+                disabled={isUploadingFile || isSending}
                 onClick={() => setIsRecording(true)}
                 aria-label="Enregistrer une note vocale"
-                className="p-1 rounded-lg text-stone-500 hover:text-stone-900 transition-colors shrink-0"
+                title="Enregistrer une note vocale"
+                className="p-1 rounded-lg text-stone-500 hover:text-[#E75A24] transition-colors shrink-0 disabled:opacity-50 cursor-pointer"
               >
                 <Mic className="w-5 h-5" />
               </button>
@@ -289,11 +424,15 @@ export function ChatConversationView({
             {/* Send Button */}
             <button
               type="submit"
-              disabled={!inputText.trim()}
+              disabled={!inputText.trim() || isSending || isUploadingFile}
               aria-label="Envoyer le message"
-              className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[#E75A24] text-white flex items-center justify-center shrink-0 hover:bg-[#D04D1B] disabled:opacity-50 disabled:cursor-not-allowed shadow-xs transition-all active:scale-95"
+              className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[#E75A24] text-white flex items-center justify-center shrink-0 hover:bg-[#D04D1B] disabled:opacity-50 disabled:cursor-not-allowed shadow-xs transition-all active:scale-95 cursor-pointer"
             >
-              <Send className="w-5 h-5 ml-0.5" />
+              {isSending ? (
+                <Loader2 className="w-5 h-5 animate-spin" />
+              ) : (
+                <Send className="w-5 h-5 ml-0.5" />
+              )}
             </button>
           </form>
         )}

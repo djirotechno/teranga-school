@@ -44,16 +44,22 @@ export interface ForumTopic {
   replies: ForumReply[];
 }
 
+export interface ChatAttachment {
+  title: string;
+  format: string;
+  size: string;
+  url?: string | null;
+  sizeBytes?: number | null;
+}
+
 export interface ChatMessage {
   id: string;
   sender: 'teacher' | 'student';
   text?: string;
+  audioUrl?: string | null;
   audioDuration?: string;
-  attachment?: {
-    title: string;
-    format: string;
-    size: string;
-  };
+  audioDurationSeconds?: number | null;
+  attachment?: ChatAttachment;
   time: string;
 }
 
@@ -76,10 +82,21 @@ export interface TeacherOption {
   matiere_nom?: string;
 }
 
+export interface StudentOption {
+  id: string;
+  full_name: string;
+  niveau?: string | null;
+  serie?: string | null;
+}
+
 export interface TeacherConvMessage {
   id: string;
   sender: 'teacher' | 'student';
-  text: string;
+  text?: string;
+  audioUrl?: string | null;
+  audioDuration?: string;
+  audioDurationSeconds?: number | null;
+  attachment?: ChatAttachment;
   time: string;
 }
 
@@ -87,6 +104,7 @@ export interface TeacherConv {
   id: string;
   studentName: string;
   studentClass: string;
+  subject?: string;
   initials: string;
   unread: boolean;
   lastMessage: string;

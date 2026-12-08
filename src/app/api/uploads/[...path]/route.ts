@@ -2,7 +2,11 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
+import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { z } from "zod";
+import { db } from "@/db";
+import { conversations } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
 import {
   createPresignedDownloadUrl,
@@ -44,6 +48,25 @@ export async function GET(
     }
   }
 
+  // Contrôle d'accès strict sur les pièces jointes de messagerie :
+  // seuls les deux participants de la conversation (ou admin) peuvent y accéder.
+  if (bucket === "pieces-jointes" && fileSegments[0] === "chat" && fileSegments[1]) {
+    const convId = fileSegments[1];
+    if (profile.role !== "admin") {
+      if (!z.string().uuid().safeParse(convId).success) {
+        return NextResponse.json({ error: "Accès interdit à cette pièce jointe." }, { status: 403 });
+      }
+      const [conv] = await db
+        .select({ eleveId: conversations.eleveId, enseignantId: conversations.enseignantId })
+        .from(conversations)
+        .where(eq(conversations.id, convId))
+        .limit(1);
+      if (!conv || (conv.eleveId !== profile.id && conv.enseignantId !== profile.id)) {
+        return NextResponse.json({ error: "Accès interdit à cette pièce jointe." }, { status: 403 });
+      }
+    }
+  }
+
   const safeSegments = fileSegments
     .map((s) => s.trim())
     .filter((s) => s.length > 0 && s !== "." && s !== ".." && !s.includes("\\"));
@@ -54,12 +77,10 @@ export async function GET(
 
   const filename = safeSegments[safeSegments.length - 1];
 
-  // Pour les vidéos et notes vocales sur RustFS/S3 : redirection 302 vers une URL présignée (15 min)
-  // Caddy + RustFS gèrent nativement le streaming HTTP Range (206 Partial Content) sans consommer la RAM de Node.js.
-  if (
-    (bucket === "cours-videos" || bucket === "notes-vocales") &&
-    isS3Enabled()
-  ) {
+  // Pour les vidéos lourdes sur RustFS/S3 : redirection 302 vers une URL présignée (15 min)
+  // Les notes vocales (légères) sont servies en same-origin ci-dessous avec HTTP Range (206)
+  // pour garantir une lecture fiable sans problème CORS/redirect sur tous les navigateurs.
+  if (bucket === "cours-videos" && isS3Enabled()) {
     const safeKey = safeSegments.join("/");
     const signedUrl = await createPresignedDownloadUrl({
       bucket,
@@ -160,29 +181,74 @@ export async function GET(
     });
   }
 
-  // Mode S3 pour PDF, avatars, devoirs-eleves : lecture proxy authentifiée
+  // Mode S3 pour notes vocales, pièces jointes, PDF, avatars, devoirs-eleves :
+  // lecture proxy authentifiée same-origin avec support HTTP Range (206 Partial Content).
   const file = await readUploadedFile(bucket, safeSegments);
   if (!file) {
     return NextResponse.json({ error: "Fichier introuvable." }, { status: 404 });
   }
 
-  const headers: Record<string, string> = {
-    "Content-Type": file.mimeType,
-    "Content-Length": String(file.size),
+  const mimeType =
+    bucket === "notes-vocales"
+      ? getMimeTypeForFilename(filename, bucket)
+      : file.mimeType;
+
+  const baseHeaders: Record<string, string> = {
+    "Content-Type": mimeType,
     "Accept-Ranges": "bytes",
     "Cache-Control":
-      bucket === "devoirs-eleves"
+      bucket === "devoirs-eleves" || bucket === "pieces-jointes"
         ? "private, max-age=300"
         : "private, max-age=3600",
     "X-Content-Type-Options": "nosniff",
   };
 
-  if (file.mimeType === "application/pdf") {
-    headers["Content-Disposition"] = `inline; filename="${filename.replace(/"/g, "")}"`;
+  if (mimeType === "application/pdf") {
+    baseHeaders["Content-Disposition"] = `inline; filename="${filename.replace(/"/g, "")}"`;
+  }
+
+  const rangeHeader = request.headers.get("range");
+  if (rangeHeader) {
+    const match = /bytes=(\d*)-(\d*)/.exec(rangeHeader);
+    if (!match) {
+      return new Response(null, {
+        status: 416,
+        headers: { "Content-Range": `bytes */${file.size}` },
+      });
+    }
+
+    const start = match[1] ? Number.parseInt(match[1], 10) : 0;
+    const end = match[2] ? Number.parseInt(match[2], 10) : file.size - 1;
+
+    if (
+      Number.isNaN(start) ||
+      Number.isNaN(end) ||
+      start < 0 ||
+      end >= file.size ||
+      start > end
+    ) {
+      return new Response(null, {
+        status: 416,
+        headers: { "Content-Range": `bytes */${file.size}` },
+      });
+    }
+
+    const slice = file.buffer.subarray(start, end + 1);
+    return new Response(new Uint8Array(slice), {
+      status: 206,
+      headers: {
+        ...baseHeaders,
+        "Content-Range": `bytes ${start}-${end}/${file.size}`,
+        "Content-Length": String(slice.byteLength),
+      },
+    });
   }
 
   return new Response(new Uint8Array(file.buffer), {
     status: 200,
-    headers,
+    headers: {
+      ...baseHeaders,
+      "Content-Length": String(file.size),
+    },
   });
 }

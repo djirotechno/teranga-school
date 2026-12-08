@@ -25,6 +25,14 @@ const ALLOWED_MIME_PREFIXES: Record<StorageBucket, string[]> = {
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   ],
   "notes-vocales": ["audio/webm", "audio/ogg", "audio/mpeg", "audio/mp4", "audio/wav"],
+  "pieces-jointes": [
+    "application/pdf",
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ],
 };
 
 const MAX_BYTES_BY_BUCKET: Record<StorageBucket, number> = {
@@ -33,6 +41,7 @@ const MAX_BYTES_BY_BUCKET: Record<StorageBucket, number> = {
   "bibliotheque-pdf": 50 * 1024 * 1024, // 50 Mo
   "devoirs-eleves": 20 * 1024 * 1024, // 20 Mo
   "notes-vocales": 10 * 1024 * 1024, // 10 Mo
+  "pieces-jointes": 15 * 1024 * 1024, // 15 Mo
 };
 
 const presignSchema = z.object({

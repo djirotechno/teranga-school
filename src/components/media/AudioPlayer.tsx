@@ -1,11 +1,12 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Play, Pause } from 'lucide-react';
+import { Play, Pause, RotateCcw } from 'lucide-react';
 
 interface AudioPlayerProps {
   duration?: string;
   src?: string | null;
+  variant?: 'default' | 'dark';
   className?: string;
 }
 
@@ -25,16 +26,18 @@ function formatTime(secs: number): string {
 }
 
 export function AudioPlayer({
-  duration = '0:38',
+  duration = '0:30',
   src,
+  variant = 'default',
   className = '',
 }: AudioPlayerProps) {
   const hasRealAudio = Boolean(
-    src && (src.startsWith('/') || src.startsWith('http://') || src.startsWith('https://'))
+    src && (src.startsWith('/') || src.startsWith('http://') || src.startsWith('https://') || src.startsWith('blob:'))
   );
 
   const initialTotal = parseDurationString(duration);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [hasError, setHasError] = useState(false);
   const [totalSeconds, setTotalSeconds] = useState<number>(initialTotal);
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -43,6 +46,18 @@ export function AudioPlayer({
     30, 50, 75, 40, 85, 100, 65, 90, 45, 70, 95, 60, 80, 50, 70, 90, 60, 40, 75,
     95, 55, 85, 45, 65, 80, 40, 60, 30,
   ];
+
+  // Reset state whenever src or duration changes (e.g. switching conversations)
+  useEffect(() => {
+    setIsPlaying(false);
+    setHasError(false);
+    setElapsedSeconds(0);
+    setTotalSeconds(parseDurationString(duration));
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+  }, [src, duration]);
 
   // Fallback simulation when no real audio src is present
   useEffect(() => {
@@ -66,9 +81,18 @@ export function AudioPlayer({
 
   const togglePlay = () => {
     if (hasRealAudio && audioRef.current) {
+      if (hasError) {
+        setHasError(false);
+        audioRef.current.load();
+      }
       if (audioRef.current.paused) {
-        audioRef.current.play().catch(() => {});
-        setIsPlaying(true);
+        audioRef.current
+          .play()
+          .then(() => setIsPlaying(true))
+          .catch(() => {
+            setIsPlaying(false);
+            setHasError(true);
+          });
       } else {
         audioRef.current.pause();
         setIsPlaying(false);
@@ -78,12 +102,28 @@ export function AudioPlayer({
     setIsPlaying((p) => !p);
   };
 
+  const handleSeek = (barIndex: number) => {
+    const ratio = (barIndex + 0.5) / barHeights.length;
+    const targetSec = Math.max(0, Math.min(totalSeconds, ratio * totalSeconds));
+    if (hasRealAudio && audioRef.current && Number.isFinite(audioRef.current.duration) && audioRef.current.duration > 0) {
+      audioRef.current.currentTime = ratio * audioRef.current.duration;
+      setElapsedSeconds(Math.floor(audioRef.current.currentTime));
+    } else {
+      setElapsedSeconds(Math.floor(targetSec));
+    }
+  };
+
   const progressRatio = totalSeconds > 0 ? Math.min(1, elapsedSeconds / totalSeconds) : 0;
   const remaining = Math.max(0, totalSeconds - elapsedSeconds);
+  const isDark = variant === 'dark';
 
   return (
     <div
-      className={`bg-[#EAF7EE] px-3.5 py-2.5 rounded-2xl border border-[#CEEFD8] flex items-center gap-3.5 max-w-sm select-none shadow-2xs ${className}`}
+      className={`px-3.5 py-2.5 rounded-2xl border flex items-center gap-3.5 max-w-sm select-none shadow-2xs ${
+        isDark
+          ? 'bg-white/10 border-white/15 text-white'
+          : 'bg-[#EAF7EE] border-[#CEEFD8] text-stone-800'
+      } ${className}`}
     >
       {hasRealAudio && src && (
         <audio
@@ -93,14 +133,19 @@ export function AudioPlayer({
           onLoadedMetadata={(e) => {
             const d = e.currentTarget.duration;
             if (Number.isFinite(d) && d > 0) {
-              setTotalSeconds(Math.round(d));
+              setTotalSeconds(Math.max(1, Math.round(d)));
             }
+            setHasError(false);
           }}
           onTimeUpdate={(e) => {
             setElapsedSeconds(Math.floor(e.currentTarget.currentTime));
           }}
           onPlay={() => setIsPlaying(true)}
           onPause={() => setIsPlaying(false)}
+          onError={() => {
+            setIsPlaying(false);
+            setHasError(true);
+          }}
           onEnded={() => {
             setIsPlaying(false);
             setElapsedSeconds(0);
@@ -112,10 +157,22 @@ export function AudioPlayer({
       <button
         type="button"
         onClick={togglePlay}
-        aria-label={isPlaying ? 'Pause la note vocale' : 'Écouter la note vocale'}
-        className="w-9 h-9 rounded-full bg-[#0F3833] text-white flex items-center justify-center shrink-0 hover:bg-[#184540] transition-colors shadow-xs"
+        aria-label={
+          hasError
+            ? 'Réessayer la lecture'
+            : isPlaying
+            ? 'Mettre en pause la note vocale'
+            : 'Écouter la note vocale'
+        }
+        className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors shadow-xs cursor-pointer ${
+          isDark
+            ? 'bg-[#E75A24] text-white hover:bg-[#D04D1B]'
+            : 'bg-[#0F3833] text-white hover:bg-[#184540]'
+        }`}
       >
-        {isPlaying ? (
+        {hasError ? (
+          <RotateCcw className="w-4 h-4" />
+        ) : isPlaying ? (
           <Pause className="w-4 h-4 fill-current" />
         ) : (
           <Play className="w-4 h-4 fill-current ml-0.5" />
@@ -127,12 +184,19 @@ export function AudioPlayer({
         {barHeights.map((h, i) => {
           const isPlayed = i < Math.floor(progressRatio * barHeights.length);
           return (
-            <span
+            <button
               key={i}
+              type="button"
+              onClick={() => handleSeek(i)}
+              aria-label={`Aller à ${Math.round(((i + 1) / barHeights.length) * 100)}%`}
               style={{ height: `${h}%` }}
-              className={`w-[2.5px] rounded-full transition-all duration-150 ${
+              className={`w-[2.5px] rounded-full transition-all duration-150 cursor-pointer ${
                 isPlayed
                   ? 'bg-[#E75A24]'
+                  : isDark
+                  ? isPlaying
+                    ? 'bg-white/80 animate-pulse'
+                    : 'bg-white/45 hover:bg-white/80'
                   : isPlaying
                   ? 'bg-[#236B48] animate-pulse'
                   : 'bg-[#236B48]/70 hover:bg-[#236B48]'
@@ -143,8 +207,12 @@ export function AudioPlayer({
       </div>
 
       {/* Duration / Timer */}
-      <span className="text-xs font-semibold text-stone-600 shrink-0 tabular-nums">
-        {isPlaying ? formatTime(remaining) : formatTime(totalSeconds)}
+      <span
+        className={`text-xs font-semibold shrink-0 tabular-nums ${
+          isDark ? 'text-white/80' : 'text-stone-600'
+        }`}
+      >
+        {hasError ? 'Erreur' : isPlaying ? formatTime(remaining) : formatTime(totalSeconds)}
       </span>
     </div>
   );

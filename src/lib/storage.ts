@@ -16,6 +16,7 @@ export const STORAGE_BUCKETS = [
   "bibliotheque-pdf",
   "devoirs-eleves",
   "notes-vocales",
+  "pieces-jointes",
 ] as const;
 
 export type StorageBucket = (typeof STORAGE_BUCKETS)[number];
@@ -51,6 +52,10 @@ const BUCKET_RULES: Record<
   "notes-vocales": {
     maxBytes: 10 * 1024 * 1024,
     allowedExtensions: ["webm", "ogg", "mp3", "m4a", "wav"],
+  },
+  "pieces-jointes": {
+    maxBytes: 15 * 1024 * 1024,
+    allowedExtensions: ["pdf", "jpg", "jpeg", "png", "webp", "doc", "docx"],
   },
 };
 
@@ -322,7 +327,10 @@ export async function saveUploadedFile(
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
-  const mimeType = file.type || getMimeTypeForFilename(file.name, bucket);
+  const mimeType =
+    bucket === "notes-vocales"
+      ? getMimeTypeForFilename(file.name, bucket)
+      : file.type || getMimeTypeForFilename(file.name, bucket);
   const relativePath = `${bucket}/${safeSubPath}`;
 
   if (isS3Enabled()) {
