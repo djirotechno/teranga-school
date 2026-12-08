@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 import {
   Home,
   Play,
+  ClipboardCheck,
   Mic,
   MessageSquare,
   User,
@@ -34,6 +35,11 @@ export function SidebarEnseignant({ isOpen = false, onClose }: SidebarEnseignant
       label: 'Mes cours',
       href: '/enseignant/cours',
       icon: Play,
+    },
+    {
+      label: 'Exercices',
+      href: '/enseignant/exercices',
+      icon: ClipboardCheck,
     },
     {
       label: 'Forum',
