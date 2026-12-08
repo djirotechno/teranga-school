@@ -2,7 +2,6 @@
 
 import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Lock, Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
@@ -68,88 +67,89 @@ function ReinitialiserMotDePasseForm() {
 
   return (
     <div className="w-full">
-      <div className="mb-8">
-        <div className="w-12 h-12 rounded-2xl bg-white shadow-xs border border-stone-200/80 p-1 flex items-center justify-center mb-5">
-          <Image
-            src="/images/logo-teranga.jpeg"
-            alt="Téranga S'cool"
-            width={48}
-            height={48}
-            className="w-full h-full object-contain"
-            priority
-          />
-        </div>
-
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-stone-900 tracking-tight">
+      <div className="text-center mb-7">
+        <h1 className="text-2xl sm:text-[1.75rem] font-extrabold text-[#0B1E47] tracking-tight">
           Nouveau mot de passe
         </h1>
-        <p className="text-sm text-stone-500 mt-1">
+        <p className="text-xs sm:text-sm text-[#4B5563] mt-1.5 leading-relaxed">
           Choisis un nouveau mot de passe sécurisé pour ton compte.
         </p>
       </div>
 
       {success ? (
-        <div className="bg-white p-6 rounded-2xl border border-stone-200 text-center space-y-3">
-          <div className="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-full flex items-center justify-center mx-auto font-bold">
+        <div className="text-center space-y-3 py-2">
+          <div className="w-14 h-14 bg-[#FDB813]/20 text-[#0B1E47] rounded-full flex items-center justify-center mx-auto font-extrabold text-xl">
             ✓
           </div>
-          <h3 className="font-bold text-stone-900">Mot de passe mis à jour !</h3>
-          <p className="text-xs text-stone-600">
+          <h3 className="font-extrabold text-lg text-[#0B1E47]">Mot de passe mis à jour !</h3>
+          <p className="text-xs sm:text-sm text-[#4B5563]">
             Redirection vers la page de connexion...
           </p>
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
           {errorMsg && (
-            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700">
+            <div
+              role="alert"
+              className="px-4 py-3 rounded-2xl bg-red-50 border border-red-200 text-xs font-medium text-red-700"
+            >
               {errorMsg}
             </div>
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+            <label htmlFor="new-password" className="sr-only">
               Nouveau mot de passe
             </label>
             <div className="relative flex items-center">
-              <span className="absolute left-3.5 text-stone-400 pointer-events-none">
-                <Lock className="w-4 h-4" />
+              <span className="absolute left-4 text-[#1F2937] pointer-events-none">
+                <Lock className="w-5 h-5" strokeWidth={1.75} />
               </span>
               <input
+                id="new-password"
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Au moins 8 caractères"
+                placeholder="Nouveau mot de passe (8 caractères min.)"
                 required
                 minLength={8}
-                className="w-full pl-10 pr-10 py-2.5 sm:py-3 text-sm bg-white rounded-xl border border-stone-200 text-stone-900 placeholder:text-stone-400 focus:outline-hidden focus:ring-2 focus:ring-[#E75A24]/20 focus:border-[#E75A24] transition-all"
+                autoComplete="new-password"
+                className="w-full pl-12 pr-12 py-3.5 text-sm bg-[#F7F8FA] rounded-full border border-[#D4D8E1] text-[#0B1E47] placeholder:text-[#6B7280] focus:outline-none focus:bg-white focus:border-[#0B1E47] focus:ring-2 focus:ring-[#FDB813]/40 transition-all"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3.5 text-stone-400 hover:text-stone-600 focus:outline-hidden transition-colors"
+                aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                className="absolute right-4 text-[#1F2937] hover:text-[#0B1E47] focus:outline-none transition-colors cursor-pointer"
                 tabIndex={-1}
               >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                {showPassword ? (
+                  <EyeOff className="w-5 h-5" strokeWidth={1.75} />
+                ) : (
+                  <Eye className="w-5 h-5" strokeWidth={1.75} />
+                )}
               </button>
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+            <label htmlFor="confirm-password" className="sr-only">
               Confirmer le mot de passe
             </label>
             <div className="relative flex items-center">
-              <span className="absolute left-3.5 text-stone-400 pointer-events-none">
-                <Lock className="w-4 h-4" />
+              <span className="absolute left-4 text-[#1F2937] pointer-events-none">
+                <Lock className="w-5 h-5" strokeWidth={1.75} />
               </span>
               <input
+                id="confirm-password"
                 type={showPassword ? 'text' : 'password'}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Répète le mot de passe"
+                placeholder="Confirmer le mot de passe"
                 required
                 minLength={8}
-                className="w-full pl-10 pr-4 py-2.5 sm:py-3 text-sm bg-white rounded-xl border border-stone-200 text-stone-900 placeholder:text-stone-400 focus:outline-hidden focus:ring-2 focus:ring-[#E75A24]/20 focus:border-[#E75A24] transition-all"
+                autoComplete="new-password"
+                className="w-full pl-12 pr-4 py-3.5 text-sm bg-[#F7F8FA] rounded-full border border-[#D4D8E1] text-[#0B1E47] placeholder:text-[#6B7280] focus:outline-none focus:bg-white focus:border-[#0B1E47] focus:ring-2 focus:ring-[#FDB813]/40 transition-all"
               />
             </div>
           </div>
@@ -157,18 +157,18 @@ function ReinitialiserMotDePasseForm() {
           <button
             type="submit"
             disabled={isLoading || !token}
-            className="w-full mt-2 py-3 px-4 rounded-xl font-bold text-sm bg-[#E75A24] hover:bg-[#D04D1B] active:bg-[#B83E12] text-white text-center shadow-xs hover:shadow-md transition-all duration-200 flex items-center justify-center cursor-pointer disabled:opacity-70"
+            className="w-full py-3.5 px-6 rounded-full font-extrabold text-[15px] bg-[#FDB813] hover:bg-[#EEA907] active:bg-[#DE9B00] text-[#0B1E47] text-center shadow-[0_4px_14px_rgba(253,184,19,0.35)] hover:shadow-[0_6px_20px_rgba(253,184,19,0.45)] transition-all duration-200 flex items-center justify-center cursor-pointer disabled:opacity-70"
           >
             {isLoading && (
-              <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+              <span className="inline-block w-4 h-4 border-2 border-[#0B1E47] border-t-transparent rounded-full animate-spin mr-2" />
             )}
             Enregistrer le nouveau mot de passe
           </button>
 
-          <div className="pt-4 text-center">
+          <div className="pt-2 text-center">
             <Link
               href="/connexion"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-600 hover:text-[#E75A24] transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-semibold text-[#1E56A0] hover:text-[#0B1E47] hover:underline transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               Retour à la connexion
@@ -182,7 +182,11 @@ function ReinitialiserMotDePasseForm() {
 
 export default function ReinitialiserMotDePassePage() {
   return (
-    <Suspense fallback={<div className="w-full py-12 text-center text-sm text-stone-500">Chargement...</div>}>
+    <Suspense
+      fallback={
+        <div className="w-full py-12 text-center text-sm text-stone-500">Chargement...</div>
+      }
+    >
       <ReinitialiserMotDePasseForm />
     </Suspense>
   );

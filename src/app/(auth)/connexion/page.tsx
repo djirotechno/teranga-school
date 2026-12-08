@@ -2,9 +2,8 @@
 
 import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { User, Lock, Eye, EyeOff } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff } from 'lucide-react';
 import { signIn, signOut } from '@/lib/auth-client';
 import { getHomePathForRole, type UserRole } from '@/types/user';
 
@@ -21,7 +20,7 @@ function ConnexionForm() {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(
     errorParam === 'compte_suspendu'
-      ? 'Ton compte est temporairement suspendu. Contacte le support Téranga S\'cool.'
+      ? "Ton compte est temporairement suspendu. Contacte le support Téranga S'cool."
       : errorParam === 'auth_callback_failed'
       ? 'Le lien de confirmation ou de réinitialisation est invalide ou expiré.'
       : null
@@ -37,9 +36,7 @@ function ConnexionForm() {
       const isEmail = trimmed.includes('@');
 
       if (!isEmail) {
-        setErrorMsg(
-          'Merci d\'utiliser ton adresse e-mail pour te connecter.'
-        );
+        setErrorMsg("Merci d'utiliser ton adresse e-mail pour te connecter.");
         return;
       }
 
@@ -108,30 +105,17 @@ function ConnexionForm() {
 
   return (
     <div className="w-full">
-      {/* En-tête du formulaire */}
-      <div className="mb-8">
-        <div className="w-12 h-12 rounded-2xl bg-white shadow-xs border border-stone-200/80 p-1 flex items-center justify-center mb-5">
-          <Image
-            src="/images/logo-teranga.jpeg"
-            alt="Téranga S'cool"
-            width={48}
-            height={48}
-            className="w-full h-full object-contain"
-            priority
-          />
-        </div>
-
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-stone-900 tracking-tight">
-          Heureux de te revoir !
-        </h1>
-        <p className="text-sm text-stone-500 mt-1">
-          Connecte-toi à ton espace élève ou enseignant.
-        </p>
-      </div>
+      {/* Titre centré */}
+      <h1 className="text-2xl sm:text-[1.85rem] font-extrabold text-[#0B1E47] text-center tracking-tight mb-7">
+        Se connecter
+      </h1>
 
       {/* Message d'erreur */}
       {errorMsg && (
-        <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700">
+        <div
+          role="alert"
+          className="mb-5 px-4 py-3 rounded-2xl bg-red-50 border border-red-200 text-xs font-medium text-red-700 leading-relaxed"
+        >
           {errorMsg}
         </div>
       )}
@@ -139,69 +123,76 @@ function ConnexionForm() {
       {/* Formulaire de connexion */}
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-xs font-semibold text-stone-700 mb-1.5">
-            Téléphone ou adresse e-mail
+          <label htmlFor="connexion-identifier" className="sr-only">
+            E-mail ou numéro de téléphone
           </label>
           <div className="relative flex items-center">
-            <span className="absolute left-3.5 text-stone-400 pointer-events-none">
-              <User className="w-4 h-4" />
+            <span className="absolute left-4 text-[#1F2937] pointer-events-none">
+              <Mail className="w-5 h-5" strokeWidth={1.75} />
             </span>
             <input
+              id="connexion-identifier"
               type="text"
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
-              placeholder="awa.diop@terangascool.sn"
+              placeholder="E-mail ou numéro de téléphone"
               required
               autoComplete="username"
-              className="w-full pl-10 pr-4 py-2.5 sm:py-3 text-sm bg-white rounded-xl border border-stone-200 text-stone-900 placeholder:text-stone-400 focus:outline-hidden focus:ring-2 focus:ring-[#E75A24]/20 focus:border-[#E75A24] transition-all"
+              className="w-full pl-12 pr-4 py-3.5 text-sm bg-[#F7F8FA] rounded-full border border-[#D4D8E1] text-[#0B1E47] placeholder:text-[#6B7280] focus:outline-none focus:bg-white focus:border-[#0B1E47] focus:ring-2 focus:ring-[#FDB813]/40 transition-all"
             />
           </div>
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-stone-700 mb-1.5">
+          <label htmlFor="connexion-password" className="sr-only">
             Mot de passe
           </label>
           <div className="relative flex items-center">
-            <span className="absolute left-3.5 text-stone-400 pointer-events-none">
-              <Lock className="w-4 h-4" />
+            <span className="absolute left-4 text-[#1F2937] pointer-events-none">
+              <Lock className="w-5 h-5" strokeWidth={1.75} />
             </span>
             <input
+              id="connexion-password"
               type={showPassword ? 'text' : 'password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••••"
+              placeholder="Mot de passe"
               required
               autoComplete="current-password"
-              className="w-full pl-10 pr-10 py-2.5 sm:py-3 text-sm bg-white rounded-xl border border-stone-200 text-stone-900 placeholder:text-stone-400 focus:outline-hidden focus:ring-2 focus:ring-[#E75A24]/20 focus:border-[#E75A24] transition-all"
+              className="w-full pl-12 pr-12 py-3.5 text-sm bg-[#F7F8FA] rounded-full border border-[#D4D8E1] text-[#0B1E47] placeholder:text-[#6B7280] focus:outline-none focus:bg-white focus:border-[#0B1E47] focus:ring-2 focus:ring-[#FDB813]/40 transition-all"
             />
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3.5 text-stone-400 hover:text-stone-600 focus:outline-hidden transition-colors"
+              aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+              className="absolute right-4 text-[#1F2937] hover:text-[#0B1E47] focus:outline-none transition-colors cursor-pointer"
               tabIndex={-1}
             >
-              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              {showPassword ? (
+                <EyeOff className="w-5 h-5" strokeWidth={1.75} />
+              ) : (
+                <Eye className="w-5 h-5" strokeWidth={1.75} />
+              )}
             </button>
           </div>
         </div>
 
-        <div className="flex items-center justify-between pt-1">
+        <div className="flex items-center justify-between pt-1 pb-2 gap-2">
           <label className="flex items-center gap-2 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={rememberMe}
               onChange={(e) => setRememberMe(e.target.checked)}
-              className="w-4 h-4 rounded border-stone-300 text-[#E75A24] focus:ring-[#E75A24]/30 accent-[#E75A24] cursor-pointer"
+              className="w-4 h-4 rounded border-[#9CA3AF] text-[#0B1E47] focus:ring-[#FDB813]/40 accent-[#0B1E47] cursor-pointer"
             />
-            <span className="text-xs text-stone-600 font-medium">
+            <span className="text-xs sm:text-[13px] text-[#1F2937] font-medium">
               Se souvenir de moi
             </span>
           </label>
 
           <Link
             href="/mot-de-passe-oublie"
-            className="text-xs font-semibold text-[#E75A24] hover:underline"
+            className="text-xs sm:text-[13px] font-semibold text-[#1E56A0] underline underline-offset-2 hover:text-[#0B1E47] transition-colors"
           >
             Mot de passe oublié ?
           </Link>
@@ -210,31 +201,40 @@ function ConnexionForm() {
         <button
           type="submit"
           disabled={isLoading}
-          className="w-full mt-2 py-3 px-4 rounded-xl font-bold text-sm bg-[#E75A24] hover:bg-[#D04D1B] active:bg-[#B83E12] text-white text-center shadow-xs hover:shadow-md transition-all duration-200 flex items-center justify-center cursor-pointer disabled:opacity-70"
+          className="w-full py-3.5 px-6 rounded-full font-extrabold text-[15px] bg-[#FDB813] hover:bg-[#EEA907] active:bg-[#DE9B00] text-[#0B1E47] text-center shadow-[0_4px_14px_rgba(253,184,19,0.35)] hover:shadow-[0_6px_20px_rgba(253,184,19,0.45)] transition-all duration-200 flex items-center justify-center cursor-pointer disabled:opacity-70"
         >
           {isLoading ? (
-            <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+            <span className="inline-block w-4 h-4 border-2 border-[#0B1E47] border-t-transparent rounded-full animate-spin mr-2" />
           ) : null}
           Se connecter
         </button>
       </form>
 
-      <div className="mt-8 text-center text-xs sm:text-sm text-stone-600">
-        Pas encore de compte ?{' '}
-        <Link
-          href="/inscription"
-          className="font-bold text-stone-900 hover:text-[#E75A24] transition-colors"
-        >
-          Créer un compte
-        </Link>
+      {/* Séparateur "ou" */}
+      <div className="flex items-center gap-3 my-5">
+        <div className="flex-1 h-px bg-[#E5E7EB]" />
+        <span className="text-xs sm:text-sm font-semibold italic text-[#0B1E47]">ou</span>
+        <div className="flex-1 h-px bg-[#E5E7EB]" />
       </div>
+
+      {/* Bouton secondaire : Créer un compte */}
+      <Link
+        href="/inscription"
+        className="w-full py-3.5 px-6 rounded-full font-extrabold text-[15px] bg-white hover:bg-[#0B1E47]/[0.04] active:bg-[#0B1E47]/[0.08] text-[#0B1E47] border-2 border-[#0B1E47] text-center block transition-all duration-200"
+      >
+        Créer un compte
+      </Link>
     </div>
   );
 }
 
 export default function ConnexionPage() {
   return (
-    <Suspense fallback={<div className="w-full py-12 text-center text-sm text-stone-500">Chargement...</div>}>
+    <Suspense
+      fallback={
+        <div className="w-full py-12 text-center text-sm text-stone-500">Chargement...</div>
+      }
+    >
       <ConnexionForm />
     </Suspense>
   );
