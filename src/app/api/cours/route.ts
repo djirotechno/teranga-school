@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { bibliothequeDocuments, chapitres, cours, enseignantMatieres, matieres } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import { ensureCoursPublishedAtColumn } from "@/lib/cours-visibility";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,7 @@ const createCoursSchema = z.object({
   thumbnail_url: z.string().trim().max(500).nullable().optional(),
   duree_secondes: z.number().int().min(0).max(86400).optional().default(0),
   statut: z.enum(["brouillon", "publie", "archive"]).optional().default("publie"),
+  published_at: z.string().trim().nullable().optional(),
   ajouter_bibliotheque: z.boolean().optional().default(true),
   categorie_document: z.enum(["pdf", "fiche", "fascicule", "annales"]).optional().default("fiche"),
   taille_octets: z.number().int().min(0).optional().default(0),
@@ -36,6 +38,8 @@ export async function GET() {
   const { profile, errorResponse } = await requireApiAuth(["enseignant", "admin"]);
   if (errorResponse) return errorResponse;
 
+  await ensureCoursPublishedAtColumn();
+
   const baseCoursQuery = db
     .select({
       id: cours.id,
@@ -47,6 +51,7 @@ export async function GET() {
       dureeSecondes: cours.dureeSecondes,
       vuesCount: cours.vuesCount,
       statut: cours.statut,
+      publishedAt: cours.publishedAt,
       createdAt: cours.createdAt,
       chapitreTitre: chapitres.titre,
       chapitreNiveau: chapitres.niveau,
@@ -106,6 +111,7 @@ export async function GET() {
       duree_secondes: row.dureeSecondes,
       vues_count: row.vuesCount,
       statut: row.statut,
+      published_at: row.publishedAt?.toISOString() ?? null,
       created_at: row.createdAt.toISOString(),
       chapitres: row.chapitreTitre
         ? {
@@ -132,6 +138,8 @@ export async function POST(request: Request) {
   if (errorResponse) return errorResponse;
 
   try {
+    await ensureCoursPublishedAtColumn();
+
     const body = await request.json();
     const parsed = createCoursSchema.safeParse(body);
     if (!parsed.success) {
@@ -142,6 +150,18 @@ export async function POST(request: Request) {
     }
 
     const d = parsed.data;
+    let parsedPublishedAt: Date | null = null;
+    if (d.published_at) {
+      const candidate = new Date(d.published_at);
+      if (Number.isNaN(candidate.getTime())) {
+        return NextResponse.json(
+          { error: "Date de publication programmée invalide." },
+          { status: 400 }
+        );
+      }
+      parsedPublishedAt = candidate;
+    }
+
     const [chapRow] = await db
       .select({ id: chapitres.id, matiereId: chapitres.matiereId })
       .from(chapitres)
@@ -164,6 +184,7 @@ export async function POST(request: Request) {
         thumbnailUrl: d.thumbnail_url ?? "/images/course-thumbnail.png",
         dureeSecondes: d.type === "video" ? d.duree_secondes : 0,
         statut: d.statut,
+        publishedAt: d.statut === "publie" ? parsedPublishedAt : null,
       })
       .returning();
 

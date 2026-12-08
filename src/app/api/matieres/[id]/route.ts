@@ -11,6 +11,10 @@ import {
   progressionCours,
 } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import {
+  ensureCoursPublishedAtColumn,
+  isCoursVisibleToStudent,
+} from "@/lib/cours-visibility";
 
 export const dynamic = "force-dynamic";
 
@@ -71,6 +75,8 @@ export async function GET(
 
   const chapIds = chapRows.map((c) => c.id);
 
+  await ensureCoursPublishedAtColumn();
+
   const coursRows =
     chapIds.length > 0
       ? await db
@@ -81,7 +87,14 @@ export async function GET(
             dureeSecondes: cours.dureeSecondes,
           })
           .from(cours)
-          .where(and(inArray(cours.chapitreId, chapIds), eq(cours.statut, "publie")))
+          .where(
+            and(
+              inArray(cours.chapitreId, chapIds),
+              profile.role === "eleve"
+                ? isCoursVisibleToStudent()
+                : eq(cours.statut, "publie")
+            )
+          )
       : [];
 
   const coursIds = coursRows.map((c) => c.id);

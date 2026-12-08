@@ -242,6 +242,7 @@ export const cours = pgTable("cours", {
   vuesCount: integer("vues_count").notNull().default(0),
   ordre: smallint("ordre").notNull().default(1),
   statut: publicationStatusEnum("statut").notNull().default("publie"),
+  publishedAt: timestamp("published_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

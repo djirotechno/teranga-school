@@ -13,6 +13,7 @@ import {
   X,
   ExternalLink,
   BookOpen,
+  CalendarClock,
 } from 'lucide-react';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
 import { uploadMediaFile, type UploadProgressInfo } from '@/lib/upload-client';
@@ -59,6 +60,8 @@ export default function PublierCoursPage() {
   const [description, setDescription] = useState('');
   const [typeContenu, setTypeContenu] = useState<'video' | 'document'>('video');
   const [statut, setStatut] = useState<PublicationStatus>('publie');
+  const [isScheduled, setIsScheduled] = useState(false);
+  const [scheduledDateTime, setScheduledDateTime] = useState('');
   const [ajouterBibliotheque, setAjouterBibliotheque] = useState(true);
   const [categorieDoc, setCategorieDoc] = useState<DocumentCategory>('fiche');
 
@@ -194,6 +197,20 @@ export default function PublierCoursPage() {
       return;
     }
 
+    let publishedAtIso: string | null = null;
+    if (statut === 'publie' && isScheduled) {
+      if (!scheduledDateTime) {
+        setErrorMsg('Veuillez choisir la date et l’heure de publication programmée.');
+        return;
+      }
+      const parsedDate = new Date(scheduledDateTime);
+      if (Number.isNaN(parsedDate.getTime()) || parsedDate.getTime() <= Date.now()) {
+        setErrorMsg('La date de publication programmée doit être dans le futur.');
+        return;
+      }
+      publishedAtIso = parsedDate.toISOString();
+    }
+
     setIsSubmitting(true);
     setUploadProgress(null);
 
@@ -245,6 +262,7 @@ export default function PublierCoursPage() {
           thumbnail_url: '/images/course-thumbnail.png',
           duree_secondes: finalDurationSeconds,
           statut,
+          published_at: publishedAtIso,
           ajouter_bibliotheque: typeContenu === 'document' && ajouterBibliotheque,
           categorie_document: categorieDoc,
           taille_octets: uploadedSize,
@@ -294,10 +312,24 @@ export default function PublierCoursPage() {
             <CheckCircle2 className="w-8 h-8" />
           </div>
           <h2 className="text-2xl font-bold text-stone-900">
-            {statut === 'publie' ? 'Cours publié avec succès !' : 'Brouillon enregistré !'}
+            {statut === 'publie' && isScheduled
+              ? 'Publication programmée avec succès !'
+              : statut === 'publie'
+              ? 'Cours publié avec succès !'
+              : 'Brouillon enregistré !'}
           </h2>
           <p className="text-stone-600 max-w-md mx-auto text-sm sm:text-base">
-            Votre contenu « {titre} » a bien été stocké et est prêt dans votre espace enseignant.
+            {statut === 'publie' && isScheduled && scheduledDateTime
+              ? `Votre contenu « ${titre} » sera automatiquement visible par les élèves le ${new Date(
+                  scheduledDateTime
+                ).toLocaleString('fr-SN', {
+                  day: '2-digit',
+                  month: 'long',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}.`
+              : `Votre contenu « ${titre} » a bien été stocké et est prêt dans votre espace enseignant.`}
           </p>
           <div className="pt-4 flex flex-wrap justify-center gap-4">
             <Link
@@ -316,6 +348,8 @@ export default function PublierCoursPage() {
                 setDetectedVideoSeconds(null);
                 setDureeMinutes(15);
                 setDureeSecondes(0);
+                setIsScheduled(false);
+                setScheduledDateTime('');
                 setUploadProgress(null);
                 if (fileInputRef.current) fileInputRef.current.value = '';
               }}
@@ -495,16 +529,50 @@ export default function PublierCoursPage() {
             <div className="space-y-2">
               <label className="text-sm font-bold text-stone-900">Visibilité</label>
               <select
-                value={statut}
+                value={statut === 'publie' && isScheduled ? 'programme' : statut}
                 disabled={isSubmitting}
-                onChange={(e) => setStatut(e.target.value as PublicationStatus)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (v === 'programme') {
+                    setStatut('publie');
+                    setIsScheduled(true);
+                  } else {
+                    setStatut(v as PublicationStatus);
+                    setIsScheduled(false);
+                    setScheduledDateTime('');
+                  }
+                }}
                 className="w-full px-4 py-3 rounded-xl border border-stone-200 focus:outline-none focus:border-[#E75A24] text-stone-900 text-sm bg-white disabled:bg-stone-50"
               >
                 <option value="publie">Publier immédiatement</option>
+                <option value="programme">Programmer la publication</option>
                 <option value="brouillon">Enregistrer en brouillon</option>
               </select>
             </div>
           </div>
+
+          {statut === 'publie' && isScheduled && (
+            <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200/80 space-y-2">
+              <label className="text-xs sm:text-sm font-bold text-amber-950 flex items-center gap-2">
+                <CalendarClock className="w-4 h-4 text-[#E75A24]" />
+                <span>Date et heure de publication automatique *</span>
+              </label>
+              <input
+                type="datetime-local"
+                required
+                disabled={isSubmitting}
+                value={scheduledDateTime}
+                min={new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+                  .toISOString()
+                  .slice(0, 16)}
+                onChange={(e) => setScheduledDateTime(e.target.value)}
+                className="w-full sm:w-80 px-3.5 py-2.5 rounded-xl border border-amber-300 bg-white text-sm font-medium text-stone-900 focus:outline-none focus:border-[#E75A24]"
+              />
+              <p className="text-xs text-amber-900/80">
+                Le cours restera masqué aux élèves jusqu&apos;à cette date, puis apparaîtra automatiquement dans leur catalogue.
+              </p>
+            </div>
+          )}
 
           {typeContenu === 'document' && (
             <label className="flex items-center gap-3 p-3.5 rounded-2xl bg-[#FAF7F2] border border-[#EAE3D6] cursor-pointer">
@@ -714,6 +782,8 @@ export default function PublierCoursPage() {
                   ? uploadProgress && uploadProgress.percent < 100
                     ? `Envoi (${uploadProgress.percent} %)...`
                     : 'Enregistrement...'
+                  : statut === 'publie' && isScheduled
+                  ? 'Programmer la publication'
                   : statut === 'publie'
                   ? 'Publier le cours'
                   : 'Enregistrer en brouillon'}

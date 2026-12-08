@@ -10,6 +10,10 @@ import {
   profiles,
 } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import {
+  ensureCoursPublishedAtColumn,
+  isCoursVisibleToStudent,
+} from "@/lib/cours-visibility";
 
 export const dynamic = "force-dynamic";
 
@@ -49,6 +53,8 @@ export async function GET(request: Request) {
   const isTeacher = profile.role === "enseignant";
 
   try {
+    await ensureCoursPublishedAtColumn();
+
     const [matRows, coursRows, docRows, forumRows, profileRows] = await Promise.all([
       // 1. Matières (FTS + trigram/ILIKE)
       db
@@ -89,7 +95,7 @@ export async function GET(request: Request) {
               ? sql`true`
               : isTeacher
               ? or(eq(cours.statut, "publie"), eq(cours.enseignantId, profile.id))
-              : eq(cours.statut, "publie"),
+              : isCoursVisibleToStudent(),
             or(
               ilike(cours.titre, pattern),
               ilike(cours.description, pattern),

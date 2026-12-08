@@ -14,6 +14,10 @@ import {
   soumissionsExercices,
 } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import {
+  ensureCoursPublishedAtColumn,
+  isCoursVisibleToStudent,
+} from "@/lib/cours-visibility";
 
 export const dynamic = "force-dynamic";
 
@@ -65,6 +69,8 @@ export async function GET(
     return NextResponse.json({ error: "Chapitre introuvable." }, { status: 404 });
   }
 
+  await ensureCoursPublishedAtColumn();
+
   const [coursRows, exerciceRows, docRows] = await Promise.all([
     db
       .select({
@@ -81,7 +87,14 @@ export async function GET(
       })
       .from(cours)
       .leftJoin(profiles, eq(cours.enseignantId, profiles.id))
-      .where(and(eq(cours.chapitreId, chapitre.id), eq(cours.statut, "publie")))
+      .where(
+        and(
+          eq(cours.chapitreId, chapitre.id),
+          profile.role === "eleve"
+            ? isCoursVisibleToStudent()
+            : eq(cours.statut, "publie")
+        )
+      )
       .orderBy(asc(cours.ordre), asc(cours.createdAt)),
     db
       .select()

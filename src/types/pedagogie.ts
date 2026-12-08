@@ -47,6 +47,7 @@ export interface CoursItem {
   duree_secondes: number;
   vues_count: number;
   statut: PublicationStatus;
+  published_at: string | null;
   created_at: string;
   chapitres: {
     titre: string;

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { cours } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import { ensureCoursPublishedAtColumn } from "@/lib/cours-visibility";
 import { deleteUploadedFile, parseStoredFileUrl } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +15,7 @@ const updateCoursSchema = z.object({
   media_url: z.string().trim().max(500).nullable().optional(),
   duree_secondes: z.number().int().min(0).max(86400).optional(),
   statut: z.enum(["brouillon", "publie", "archive"]).optional(),
+  published_at: z.string().trim().nullable().optional(),
 });
 
 export async function PATCH(
@@ -50,6 +52,8 @@ export async function PATCH(
   }
 
   try {
+    await ensureCoursPublishedAtColumn();
+
     const body = await request.json();
     const parsed = updateCoursSchema.safeParse(body);
     if (!parsed.success) {
@@ -66,6 +70,23 @@ export async function PATCH(
     if (d.media_url !== undefined) patch.mediaUrl = d.media_url;
     if (d.duree_secondes !== undefined) patch.dureeSecondes = d.duree_secondes;
     if (d.statut !== undefined) patch.statut = d.statut;
+    if (d.published_at !== undefined) {
+      if (!d.published_at) {
+        patch.publishedAt = null;
+      } else {
+        const candidate = new Date(d.published_at);
+        if (Number.isNaN(candidate.getTime())) {
+          return NextResponse.json(
+            { error: "Date de publication programmée invalide." },
+            { status: 400 }
+          );
+        }
+        patch.publishedAt = candidate;
+      }
+    }
+    if (d.statut && d.statut !== "publie") {
+      patch.publishedAt = null;
+    }
 
     await db.update(cours).set(patch).where(eq(cours.id, id));
 
