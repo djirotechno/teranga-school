@@ -11,6 +11,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import type {
   AbonnementStatus,
   AdminSubscriptionRow,
@@ -196,20 +197,30 @@ export default function AdminAbonnementsPage() {
         </h2>
 
         <div>
-          <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-2">
+          <label
+            htmlFor="admin-abonnement-eleve"
+            className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-2"
+          >
             Compte élève
           </label>
-          <select
+          <SearchableSelect
+            id="admin-abonnement-eleve"
             value={selectedEleveId}
-            onChange={(e) => setSelectedEleveId(e.target.value)}
-            className="w-full bg-[#FAF8F5] border border-stone-200 rounded-2xl px-4 py-3 text-sm text-stone-900 focus:outline-none focus:border-[#0F3833]"
-          >
-            {students.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.full_name}
-              </option>
-            ))}
-          </select>
+            onChange={setSelectedEleveId}
+            placeholder="Sélectionner un élève..."
+            searchPlaceholder="Rechercher un élève par nom, téléphone, e-mail ou classe..."
+            emptyText="Aucun élève ne correspond à cette recherche."
+            options={students.map((s) => {
+              const classe = [s.niveau, s.serie].filter(Boolean).join(' ');
+              const subtitle = [classe, s.phone, s.email].filter(Boolean).join(' · ');
+              return {
+                value: s.id,
+                label: s.full_name,
+                subtitle: subtitle || undefined,
+                searchText: [s.phone, s.email, s.niveau, s.serie].filter(Boolean).join(' '),
+              };
+            })}
+          />
         </div>
 
         <button

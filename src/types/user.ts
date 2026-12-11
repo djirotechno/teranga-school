@@ -77,6 +77,10 @@ export interface AdminSubscriptionRow {
 export interface StudentOption {
   id: string;
   full_name: string;
+  phone?: string | null;
+  email?: string | null;
+  niveau?: NiveauScolaire | null;
+  serie?: SerieScolaire | null;
 }
 
 export function getHomePathForRole(role?: UserRole | null): string {

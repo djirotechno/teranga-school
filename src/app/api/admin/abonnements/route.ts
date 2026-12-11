@@ -32,7 +32,14 @@ export async function GET() {
       .leftJoin(profiles, eq(abonnements.eleveId, profiles.id))
       .orderBy(desc(abonnements.createdAt)),
     db
-      .select({ id: profiles.id, full_name: profiles.fullName })
+      .select({
+        id: profiles.id,
+        full_name: profiles.fullName,
+        phone: profiles.phone,
+        email: profiles.email,
+        niveau: profiles.niveau,
+        serie: profiles.serie,
+      })
       .from(profiles)
       .where(eq(profiles.role, "eleve"))
       .orderBy(asc(profiles.fullName)),
