@@ -148,6 +148,16 @@ function CompteContent() {
     setNotifRappels(profile.preferences?.notif_rappels ?? true);
   }, [profile]);
 
+  // Gérer le retour depuis PayDunya (?payment=success | cancel)
+  useEffect(() => {
+    const paymentStatus = searchParams?.get('payment');
+    if (paymentStatus === 'success') {
+      showToast('Paiement confirmé ! Votre abonnement est en cours d’activation.');
+    } else if (paymentStatus === 'cancel') {
+      showToast('Paiement annulé. Vous pouvez réessayer à tout moment.', true);
+    }
+  }, [searchParams]);
+
   // Load latest subscription from /api/compte
   useEffect(() => {
     if (!profile?.id) return;
@@ -334,7 +344,7 @@ function CompteContent() {
     if (!profile) return;
     setCreatingAbo(true);
     try {
-      const res = await fetch('/api/abonnements', {
+      const res = await fetch('/api/abonnements/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -346,12 +356,23 @@ function CompteContent() {
       const json = await res.json().catch(() => ({}));
 
       if (!res.ok) {
-        showToast(`Impossible d'initier la demande : ${json.error ?? 'Erreur serveur'}`, true);
+        showToast(`Impossible d'initier le paiement : ${json.error ?? 'Erreur serveur'}`, true);
         return;
       }
 
-      setAbonnement(json.abonnement);
-      showToast('Demande d’abonnement enregistrée ! Un administrateur va valider votre accès.');
+      if (json.abonnement) {
+        setAbonnement(json.abonnement);
+      }
+
+      if (json.mode === 'redirect' && typeof json.checkout_url === 'string' && json.checkout_url) {
+        window.location.href = json.checkout_url;
+        return;
+      }
+
+      showToast(
+        json.message ??
+          'Demande d’abonnement enregistrée ! Un administrateur va valider votre accès.'
+      );
     } finally {
       setCreatingAbo(false);
     }
