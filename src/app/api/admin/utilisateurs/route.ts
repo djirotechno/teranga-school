@@ -1,34 +1,50 @@
 import { NextResponse } from "next/server";
-import { desc, eq, inArray } from "drizzle-orm";
+import { desc, eq, inArray, or, sql } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
 import { z } from "zod";
 import { db } from "@/db";
 import { account, enseignantMatieres, matieres, profiles, user } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import {
+  extractSenegalLocalDigits,
+  normalizeSenegalPhone,
+  phoneToInternalEmail,
+} from "@/lib/utils/phone";
 
 export const dynamic = "force-dynamic";
 
-const createTeacherSchema = z.object({
+const createUserSchema = z.object({
+  role: z.enum(["eleve", "enseignant"]).optional().default("enseignant"),
   full_name: z
     .string()
     .trim()
     .min(2, "Le nom complet doit contenir au moins 2 caractères.")
     .max(120),
+  phone: z
+    .string()
+    .trim()
+    .min(9, "Le numéro de téléphone est obligatoire.")
+    .max(30),
   email: z
     .string()
     .trim()
-    .email("Veuillez saisir une adresse e-mail valide.")
-    .max(255),
+    .max(255)
+    .optional()
+    .nullable()
+    .transform((v) => (v && v.length > 0 ? v.toLowerCase() : null))
+    .refine((v) => v === null || z.string().email().safeParse(v).success, {
+      message: "Veuillez saisir une adresse e-mail valide (ou laisser le champ vide).",
+    }),
   password: z
     .string()
     .min(8, "Le mot de passe doit contenir au moins 8 caractères.")
     .max(128),
-  phone: z
-    .string()
-    .trim()
-    .max(30)
-    .optional()
-    .transform((v) => (v && v.length > 0 ? v : null)),
+  niveau: z
+    .enum(["Terminale", "Première", "Seconde", "Troisième", "Autre"])
+    .optional(),
+  serie: z
+    .enum(["L", "L1", "L2", "S", "S1", "S2", "G", "Autre"])
+    .optional(),
   matiere_ids: z.array(z.string().uuid()).optional().default([]),
 });
 
@@ -59,7 +75,7 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    const parsed = createTeacherSchema.safeParse(body);
+    const parsed = createUserSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
         { error: parsed.error.issues[0]?.message ?? "Données invalides." },
@@ -67,41 +83,81 @@ export async function POST(request: Request) {
       );
     }
 
-    const { full_name, password, phone, matiere_ids } = parsed.data;
-    const normalizedEmail = parsed.data.email.toLowerCase();
+    const { role, full_name, password, email: optionalEmail, matiere_ids } = parsed.data;
+    const normalizedPhone = normalizeSenegalPhone(parsed.data.phone);
+    const localDigits = extractSenegalLocalDigits(parsed.data.phone);
 
-    // Vérifier unicité de l'e-mail
-    const [existingUserByEmail] = await db
+    if (!normalizedPhone || !localDigits) {
+      return NextResponse.json(
+        {
+          error:
+            "Veuillez saisir un numéro de téléphone sénégalais valide (9 chiffres, ex : 77 123 45 67).",
+        },
+        { status: 400 }
+      );
+    }
+
+    // Vérifier unicité du téléphone
+    const [existingUserByPhone] = await db
       .select({ id: user.id })
       .from(user)
-      .where(eq(user.email, normalizedEmail))
+      .where(
+        or(
+          eq(user.phone, normalizedPhone),
+          sql`regexp_replace(coalesce(${user.phone}, ''), '\\D', '', 'g') IN (${localDigits}, ${`221${localDigits}`})`
+        )
+      )
       .limit(1);
 
-    if (existingUserByEmail) {
+    if (existingUserByPhone) {
       return NextResponse.json(
-        { error: "Un compte existe déjà avec cette adresse e-mail." },
+        { error: "Ce numéro de téléphone est déjà associé à un autre compte." },
         { status: 409 }
       );
     }
 
-    // Vérifier unicité du téléphone si renseigné
-    if (phone) {
-      const [existingUserByPhone] = await db
+    const [existingProfileByPhone] = await db
+      .select({ id: profiles.id })
+      .from(profiles)
+      .where(
+        or(
+          eq(profiles.phone, normalizedPhone),
+          sql`regexp_replace(coalesce(${profiles.phone}, ''), '\\D', '', 'g') IN (${localDigits}, ${`221${localDigits}`})`
+        )
+      )
+      .limit(1);
+
+    if (existingProfileByPhone) {
+      return NextResponse.json(
+        { error: "Ce numéro de téléphone est déjà associé à un autre compte." },
+        { status: 409 }
+      );
+    }
+
+    // Vérifier unicité de l'e-mail si renseigné
+    if (optionalEmail) {
+      const [existingUserByEmail] = await db
         .select({ id: user.id })
         .from(user)
-        .where(eq(user.phone, phone))
+        .where(eq(user.email, optionalEmail))
         .limit(1);
 
-      if (existingUserByPhone) {
+      if (existingUserByEmail) {
         return NextResponse.json(
-          { error: "Ce numéro de téléphone est déjà associé à un autre compte." },
+          { error: "Un compte existe déjà avec cette adresse e-mail." },
           { status: 409 }
         );
       }
     }
 
-    // Filtrer les matières existantes si fournies
-    const uniqueMatiereIds = Array.from(new Set(matiere_ids));
+    const authEmail = optionalEmail ?? phoneToInternalEmail(normalizedPhone);
+    const resolvedNiveau =
+      role === "eleve" ? parsed.data.niveau ?? "Terminale" : "Autre";
+    const resolvedSerie =
+      role === "eleve" ? parsed.data.serie ?? "L" : "Autre";
+
+    // Filtrer les matières existantes si enseignant
+    const uniqueMatiereIds = role === "enseignant" ? Array.from(new Set(matiere_ids)) : [];
     let validMatiereIds: string[] = [];
     if (uniqueMatiereIds.length > 0) {
       const existingMatieres = await db
@@ -119,36 +175,36 @@ export async function POST(request: Request) {
       await tx.insert(user).values({
         id: userId,
         name: full_name,
-        email: normalizedEmail,
+        email: authEmail,
         emailVerified: true,
-        role: "enseignant",
-        phone,
-        niveau: "Autre",
-        serie: "Autre",
+        role,
+        phone: normalizedPhone,
+        niveau: resolvedNiveau,
+        serie: resolvedSerie,
       });
 
-      // 2. Profil métier (upsert au cas où le trigger SQL trg_user_create_profile l'a déjà créé)
+      // 2. Profil métier (profiles.email reste null si aucun e-mail réel fourni)
       await tx
         .insert(profiles)
         .values({
           id: userId,
-          role: "enseignant",
+          role,
           fullName: full_name,
-          email: normalizedEmail,
-          phone,
-          niveau: "Autre",
-          serie: "Autre",
+          email: optionalEmail,
+          phone: normalizedPhone,
+          niveau: resolvedNiveau,
+          serie: resolvedSerie,
           statut: "actif",
         })
         .onConflictDoUpdate({
           target: profiles.id,
           set: {
-            role: "enseignant",
+            role,
             fullName: full_name,
-            email: normalizedEmail,
-            phone,
-            niveau: "Autre",
-            serie: "Autre",
+            email: optionalEmail,
+            phone: normalizedPhone,
+            niveau: resolvedNiveau,
+            serie: resolvedSerie,
             statut: "actif",
           },
         });
@@ -180,11 +236,11 @@ export async function POST(request: Request) {
         user: {
           id: userId,
           full_name,
-          email: normalizedEmail,
-          phone,
-          role: "enseignant",
-          niveau: "Autre",
-          serie: "Autre",
+          email: optionalEmail,
+          phone: normalizedPhone,
+          role,
+          niveau: resolvedNiveau,
+          serie: resolvedSerie,
           statut: "actif",
           matiere_ids: validMatiereIds,
         },
@@ -203,7 +259,7 @@ export async function POST(request: Request) {
 
     console.error("[POST /api/admin/utilisateurs]", err);
     return NextResponse.json(
-      { error: "Impossible de créer ce compte enseignant." },
+      { error: "Impossible de créer ce compte utilisateur." },
       { status: 500 }
     );
   }

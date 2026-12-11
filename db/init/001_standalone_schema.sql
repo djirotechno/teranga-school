@@ -427,7 +427,10 @@ BEGIN
     NEW.id,
     COALESCE(NEW.role, 'eleve'::public.user_role),
     COALESCE(NULLIF(trim(NEW.name), ''), 'Utilisateur Téranga'),
-    NEW.email,
+    CASE
+      WHEN NEW.email LIKE '%@phone.terangascool.sn' THEN NULL
+      ELSE NEW.email
+    END,
     NEW.phone,
     COALESCE(NEW.niveau, 'Terminale'::public.niveau_scolaire),
     COALESCE(NEW.serie, 'L'::public.serie_scolaire),

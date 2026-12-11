@@ -1,9 +1,11 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { sendEmail } from "@/lib/email";
+import { isInternalPhoneEmail } from "@/lib/utils/phone";
 
 const configuredOrigins = [
   process.env.BETTER_AUTH_URL,
@@ -39,6 +41,9 @@ export const auth = betterAuth({
     minPasswordLength: 8,
     autoSignIn: true,
     async sendResetPassword({ user, url }) {
+      if (isInternalPhoneEmail(user.email)) {
+        return;
+      }
       await sendEmail({
         to: user.email,
         subject: "Réinitialisation de votre mot de passe — Téranga S'cool",
@@ -96,6 +101,23 @@ export const auth = betterAuth({
       generateId: () => crypto.randomUUID(),
     },
     useSecureCookies: process.env.NODE_ENV === "production",
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        after: async (createdUser) => {
+          if (isInternalPhoneEmail(createdUser.email)) {
+            await db
+              .update(schema.profiles)
+              .set({ email: null })
+              .where(eq(schema.profiles.id, createdUser.id))
+              .catch((err) => {
+                console.error("[auth databaseHook] clear internal email:", err);
+              });
+          }
+        },
+      },
+    },
   },
   plugins: [nextCookies()],
 });

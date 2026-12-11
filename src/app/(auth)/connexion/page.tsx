@@ -33,15 +33,27 @@ function ConnexionForm() {
 
     try {
       const trimmed = identifier.trim();
-      const isEmail = trimmed.includes('@');
+      let resolvedEmail = trimmed.toLowerCase();
 
-      if (!isEmail) {
-        setErrorMsg("Merci d'utiliser ton adresse e-mail pour te connecter.");
-        return;
+      if (!trimmed.includes('@')) {
+        const resolveRes = await fetch('/api/auth/resolve-identifier', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ identifier: trimmed }),
+        });
+        const resolveJson = await resolveRes.json().catch(() => ({}));
+        if (!resolveRes.ok || !resolveJson.email) {
+          setErrorMsg(
+            resolveJson.error ??
+              'Merci de saisir une adresse e-mail ou un numéro de téléphone sénégalais valide.'
+          );
+          return;
+        }
+        resolvedEmail = String(resolveJson.email);
       }
 
       const { data, error } = await signIn.email({
-        email: trimmed.toLowerCase(),
+        email: resolvedEmail,
         password,
         rememberMe,
       });

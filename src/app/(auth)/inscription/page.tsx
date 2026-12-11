@@ -14,19 +14,7 @@ import {
   GraduationCap,
   Info,
 } from 'lucide-react';
-import { signUp } from '@/lib/auth-client';
-
-function normalizeSenegalPhone(raw: string): string | null {
-  const digits = raw.replace(/\D/g, '');
-  let local = digits;
-  if (local.startsWith('00221')) {
-    local = local.slice(5);
-  } else if (local.startsWith('221') && local.length === 12) {
-    local = local.slice(3);
-  }
-  if (!/^\d{9}$/.test(local)) return null;
-  return `+221 ${local.slice(0, 2)} ${local.slice(2, 5)} ${local.slice(5, 7)} ${local.slice(7, 9)}`;
-}
+import { normalizeSenegalPhone } from '@/lib/utils/phone';
 
 export default function InscriptionPage() {
   const router = useRouter();
@@ -56,8 +44,8 @@ export default function InscriptionPage() {
     }
 
     const trimmedEmail = email.trim();
-    if (!trimmedEmail.includes('@')) {
-      setErrorMsg('Merci de saisir une adresse e-mail valide pour créer ton compte.');
+    if (trimmedEmail && !trimmedEmail.includes('@')) {
+      setErrorMsg('Merci de saisir une adresse e-mail valide ou de laisser ce champ vide.');
       return;
     }
 
@@ -71,26 +59,23 @@ export default function InscriptionPage() {
 
     setIsLoading(true);
     try {
-      const { data, error } = await signUp.email({
-        email: trimmedEmail.toLowerCase(),
-        password,
-        name: fullName.trim(),
-        phone: normalizedPhone,
-        niveau,
-        serie: 'L',
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          full_name: fullName.trim(),
+          phone: normalizedPhone,
+          email: trimmedEmail ? trimmedEmail.toLowerCase() : null,
+          password,
+          niveau,
+          serie: 'L',
+        }),
       });
+      const data = await res.json().catch(() => ({}));
 
-      if (error) {
-        const errLower = (error.message || '').toLowerCase();
-        if (errLower.includes('phone') || errLower.includes('téléphone')) {
-          setErrorMsg('Ce numéro de téléphone est déjà associé à un compte.');
-        } else if (errLower.includes('already') || error.code === 'USER_ALREADY_EXISTS') {
-          setErrorMsg(
-            'Un compte existe déjà avec cette adresse e-mail. Essaie de te connecter.'
-          );
-        } else {
-          setErrorMsg(error.message || 'Erreur lors de la création du compte.');
-        }
+      if (!res.ok) {
+        setErrorMsg(data.error || 'Erreur lors de la création du compte.');
         return;
       }
 
@@ -100,7 +85,12 @@ export default function InscriptionPage() {
         return;
       }
 
-      setConfirmationEmail(trimmedEmail);
+      if (trimmedEmail) {
+        setConfirmationEmail(trimmedEmail);
+      } else {
+        router.push('/accueil');
+        router.refresh();
+      }
     } catch {
       setErrorMsg('Une erreur réseau est survenue. Réessaie dans un instant.');
     } finally {
@@ -179,29 +169,8 @@ export default function InscriptionPage() {
         </div>
 
         <div>
-          <label htmlFor="inscription-email" className="sr-only">
-            Adresse e-mail
-          </label>
-          <div className="relative flex items-center">
-            <span className="absolute left-4 text-[#1F2937] pointer-events-none">
-              <Mail className="w-[18px] h-[18px]" strokeWidth={1.75} />
-            </span>
-            <input
-              id="inscription-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="Adresse e-mail"
-              required
-              autoComplete="email"
-              className="w-full pl-11 pr-4 py-3 text-sm bg-[#F7F8FA] rounded-full border border-[#D4D8E1] text-[#0B1E47] placeholder:text-[#6B7280] focus:outline-none focus:bg-white focus:border-[#0B1E47] focus:ring-2 focus:ring-[#FDB813]/40 transition-all"
-            />
-          </div>
-        </div>
-
-        <div>
           <label htmlFor="inscription-phone" className="sr-only">
-            Téléphone (Wave / Orange Money)
+            Téléphone (obligatoire)
           </label>
           <div className="relative flex items-center rounded-full bg-[#F7F8FA] border border-[#D4D8E1] focus-within:bg-white focus-within:border-[#0B1E47] focus-within:ring-2 focus-within:ring-[#FDB813]/40 transition-all overflow-hidden">
             <span className="inline-flex items-center gap-1.5 pl-4 pr-2.5 py-3 text-xs sm:text-sm font-bold text-[#0B1E47] border-r border-[#D4D8E1] shrink-0">
@@ -213,10 +182,30 @@ export default function InscriptionPage() {
               type="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="77 123 45 67 (Wave / OM)"
+              placeholder="77 123 45 67 (obligatoire)"
               required
               autoComplete="tel-national"
               className="w-full px-3.5 py-3 text-sm bg-transparent text-[#0B1E47] placeholder:text-[#6B7280] focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="inscription-email" className="sr-only">
+            Adresse e-mail (facultatif)
+          </label>
+          <div className="relative flex items-center">
+            <span className="absolute left-4 text-[#1F2937] pointer-events-none">
+              <Mail className="w-[18px] h-[18px]" strokeWidth={1.75} />
+            </span>
+            <input
+              id="inscription-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="Adresse e-mail (facultatif)"
+              autoComplete="email"
+              className="w-full pl-11 pr-4 py-3 text-sm bg-[#F7F8FA] rounded-full border border-[#D4D8E1] text-[#0B1E47] placeholder:text-[#6B7280] focus:outline-none focus:bg-white focus:border-[#0B1E47] focus:ring-2 focus:ring-[#FDB813]/40 transition-all"
             />
           </div>
         </div>

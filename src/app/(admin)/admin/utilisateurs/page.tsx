@@ -17,11 +17,13 @@ import {
   Copy,
 } from 'lucide-react';
 import { getInitials } from '@/hooks/useCurrentProfile';
+import { normalizeSenegalPhone } from '@/lib/utils/phone';
 import type {
   AdminUserRow,
   UserRole,
   AccountStatus,
   NiveauScolaire,
+  SerieScolaire,
 } from '@/types/user';
 
 const ROLE_LABELS: Record<UserRole, string> = {
@@ -87,11 +89,14 @@ export default function AdminUtilisateursPage() {
   const [saving, setSaving] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
-  // Create teacher modal state
+  // Create user modal state (élève ou enseignant)
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [createRole, setCreateRole] = useState<'eleve' | 'enseignant'>('enseignant');
   const [teacherName, setTeacherName] = useState('');
   const [teacherEmail, setTeacherEmail] = useState('');
   const [teacherPhone, setTeacherPhone] = useState('');
+  const [createNiveau, setCreateNiveau] = useState<NiveauScolaire>('Terminale');
+  const [createSerie, setCreateSerie] = useState<SerieScolaire>('L');
   const [teacherPassword, setTeacherPassword] = useState('');
   const [showTeacherPassword, setShowTeacherPassword] = useState(false);
   const [copiedPassword, setCopiedPassword] = useState(false);
@@ -148,9 +153,12 @@ export default function AdminUtilisateursPage() {
   }, []);
 
   const handleOpenCreateModal = () => {
+    setCreateRole('enseignant');
     setTeacherName('');
     setTeacherEmail('');
     setTeacherPhone('');
+    setCreateNiveau('Terminale');
+    setCreateSerie('L');
     setTeacherPassword('');
     setShowTeacherPassword(false);
     setCopiedPassword(false);
@@ -189,6 +197,20 @@ export default function AdminUtilisateursPage() {
     e.preventDefault();
     setCreateError(null);
 
+    const normalizedPhone = normalizeSenegalPhone(teacherPhone);
+    if (!normalizedPhone) {
+      setCreateError(
+        'Veuillez saisir un numéro de téléphone sénégalais valide (9 chiffres, ex : 77 123 45 67).'
+      );
+      return;
+    }
+
+    const trimmedEmail = teacherEmail.trim().toLowerCase();
+    if (trimmedEmail && !trimmedEmail.includes('@')) {
+      setCreateError('Veuillez saisir une adresse e-mail valide (ou laisser le champ vide).');
+      return;
+    }
+
     if (teacherPassword.length < 8) {
       setCreateError('Le mot de passe doit contenir au moins 8 caractères.');
       return;
@@ -201,24 +223,28 @@ export default function AdminUtilisateursPage() {
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
+          role: createRole,
           full_name: teacherName.trim(),
-          email: teacherEmail.trim().toLowerCase(),
-          phone: teacherPhone.trim() || undefined,
+          phone: normalizedPhone,
+          email: trimmedEmail || null,
           password: teacherPassword,
-          matiere_ids: selectedMatiereIds,
+          niveau: createRole === 'eleve' ? createNiveau : undefined,
+          serie: createRole === 'eleve' ? createSerie : undefined,
+          matiere_ids: createRole === 'enseignant' ? selectedMatiereIds : [],
         }),
       });
 
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setCreateError(json.error ?? 'Impossible de créer ce compte enseignant.');
+        setCreateError(json.error ?? 'Impossible de créer ce compte.');
         return;
       }
 
       const createdName = teacherName.trim();
+      const roleLabel = createRole === 'eleve' ? 'élève' : 'enseignant';
       setIsCreateOpen(false);
       await loadUsers();
-      showToast(`Compte enseignant « ${createdName} » créé avec succès !`);
+      showToast(`Compte ${roleLabel} « ${createdName} » créé avec succès !`);
     } catch {
       setCreateError('Erreur réseau lors de la création du compte.');
     } finally {
@@ -234,6 +260,7 @@ export default function AdminUtilisateursPage() {
       return (
         user.full_name.toLowerCase().includes(q) ||
         (user.email ?? '').toLowerCase().includes(q) ||
+        (user.phone ?? '').toLowerCase().includes(q) ||
         ROLE_LABELS[user.role].toLowerCase().includes(q) ||
         STATUS_LABELS[user.statut].toLowerCase().includes(q)
       );
@@ -343,7 +370,7 @@ export default function AdminUtilisateursPage() {
           className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#E75A24] hover:bg-[#D04D1B] active:bg-[#B83E12] text-white text-sm font-bold shadow-xs hover:shadow-md transition-all cursor-pointer shrink-0"
         >
           <UserPlus className="w-4 h-4" />
-          <span>+ Créer un enseignant</span>
+          <span>+ Créer un utilisateur</span>
         </button>
       </div>
 
@@ -392,7 +419,7 @@ export default function AdminUtilisateursPage() {
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Rechercher par nom, e-mail, rôle ou statut..."
+          placeholder="Rechercher par nom, téléphone, e-mail, rôle ou statut..."
           className="w-full bg-white border border-stone-200/80 rounded-2xl pl-11 pr-4 py-3 sm:py-3.5 text-sm text-stone-800 placeholder-stone-400 focus:outline-none focus:border-stone-400 shadow-xs"
         />
         {searchQuery && (
@@ -435,6 +462,7 @@ export default function AdminUtilisateursPage() {
                     <span className="text-sm text-stone-500 mt-0.5 truncate">
                       {ROLE_LABELS[user.role]}
                       {user.niveau && user.role === 'eleve' ? ` · ${user.niveau} ${user.serie ?? ''}` : ''}
+                      {user.phone ? ` · ${user.phone}` : ''}
                       {user.email ? ` · ${user.email}` : ''}
                     </span>
                   </div>
@@ -468,10 +496,10 @@ export default function AdminUtilisateursPage() {
             <div className="flex items-center justify-between pb-4 border-b border-stone-100">
               <div>
                 <h3 className="text-xl font-bold text-[#111827]">
-                  Créer un compte enseignant
+                  Créer un compte utilisateur
                 </h3>
                 <p className="text-xs text-stone-500 mt-0.5">
-                  L&apos;enseignant pourra se connecter sur /connexion avec ces identifiants.
+                  L&apos;utilisateur pourra se connecter sur /connexion avec son téléphone ou son e-mail.
                 </p>
               </div>
               <button
@@ -493,6 +521,33 @@ export default function AdminUtilisateursPage() {
             <form onSubmit={handleCreateTeacher} className="space-y-4 pt-4">
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
+                  Rôle du compte *
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      { value: 'eleve', label: 'Élève' },
+                      { value: 'enseignant', label: 'Enseignant' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setCreateRole(opt.value)}
+                      className={`px-4 py-2.5 rounded-xl text-sm font-semibold border transition-all cursor-pointer ${
+                        createRole === opt.value
+                          ? 'bg-[#0F3833] text-white border-[#0F3833]'
+                          : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-stone-300'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
                   Nom complet *
                 </label>
                 <input
@@ -501,37 +556,87 @@ export default function AdminUtilisateursPage() {
                   minLength={2}
                   value={teacherName}
                   onChange={(e) => setTeacherName(e.target.value)}
-                  placeholder="M. Mamadou Ndiaye"
+                  placeholder={createRole === 'eleve' ? 'Awa Diop' : 'M. Mamadou Ndiaye'}
                   className="w-full px-4 py-2.5 rounded-xl border border-stone-200 focus:outline-none focus:border-[#0F3833] text-sm"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
-                  Adresse e-mail (login) *
+                  Téléphone (Sénégal) *
+                </label>
+                <div className="flex items-center rounded-xl border border-stone-200 focus-within:border-[#0F3833] overflow-hidden bg-white">
+                  <span className="px-3 py-2.5 text-xs sm:text-sm font-bold text-[#0F3833] bg-[#F8F5EE] border-r border-stone-200 shrink-0">
+                    +221
+                  </span>
+                  <input
+                    type="tel"
+                    required
+                    value={teacherPhone}
+                    onChange={(e) => setTeacherPhone(e.target.value)}
+                    placeholder="77 123 45 67"
+                    className="w-full px-3.5 py-2.5 focus:outline-none text-sm"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
+                  Adresse e-mail{' '}
+                  <span className="font-normal lowercase text-stone-400">(facultatif)</span>
                 </label>
                 <input
                   type="email"
-                  required
                   value={teacherEmail}
                   onChange={(e) => setTeacherEmail(e.target.value)}
-                  placeholder="mamadou.ndiaye@terangascool.sn"
+                  placeholder={
+                    createRole === 'eleve'
+                      ? 'awa.diop@exemple.sn (optionnel)'
+                      : 'mamadou.ndiaye@terangascool.sn (optionnel)'
+                  }
                   className="w-full px-4 py-2.5 rounded-xl border border-stone-200 focus:outline-none focus:border-[#0F3833] text-sm"
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
-                  Téléphone <span className="font-normal lowercase text-stone-400">(optionnel)</span>
-                </label>
-                <input
-                  type="tel"
-                  value={teacherPhone}
-                  onChange={(e) => setTeacherPhone(e.target.value)}
-                  placeholder="77 000 00 00"
-                  className="w-full px-4 py-2.5 rounded-xl border border-stone-200 focus:outline-none focus:border-[#0F3833] text-sm"
-                />
-              </div>
+              {createRole === 'eleve' && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
+                      Niveau
+                    </label>
+                    <select
+                      value={createNiveau}
+                      onChange={(e) => setCreateNiveau(e.target.value as NiveauScolaire)}
+                      className="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-sm bg-white"
+                    >
+                      <option value="Terminale">Terminale</option>
+                      <option value="Première">Première</option>
+                      <option value="Seconde">Seconde</option>
+                      <option value="Troisième">Troisième</option>
+                      <option value="Autre">Autre</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
+                      Série
+                    </label>
+                    <select
+                      value={createSerie}
+                      onChange={(e) => setCreateSerie(e.target.value as SerieScolaire)}
+                      className="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-sm bg-white"
+                    >
+                      <option value="L">L</option>
+                      <option value="L1">L1</option>
+                      <option value="L2">L2</option>
+                      <option value="S">S</option>
+                      <option value="S1">S1</option>
+                      <option value="S2">S2</option>
+                      <option value="G">G</option>
+                      <option value="Autre">Autre</option>
+                    </select>
+                  </div>
+                </div>
+              )}
 
               <div>
                 <div className="flex items-center justify-between mb-1.5">
@@ -594,7 +699,7 @@ export default function AdminUtilisateursPage() {
                 </p>
               </div>
 
-              {matieresList.length > 0 && (
+              {createRole === 'enseignant' && matieresList.length > 0 && (
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-2">
                     Matières associées{' '}
