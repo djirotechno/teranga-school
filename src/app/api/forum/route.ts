@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import {
@@ -10,6 +10,12 @@ import {
   profiles,
 } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import {
+  createNotifications,
+  getAssignedTeacherIds,
+  getForumLinkForRole,
+  type CreateNotificationInput,
+} from "@/lib/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -180,6 +186,70 @@ export async function POST(request: Request) {
         audioDuration,
       })
       .returning();
+
+    // Notifier les enseignants (affectés à la matière en priorité), les élèves (préférence notif_forum) et les admins
+    try {
+      const [matRow, assignedTeachers, activeUsers] = await Promise.all([
+        d.matiere_id
+          ? db
+              .select({ nom: matieres.nom })
+              .from(matieres)
+              .where(eq(matieres.id, d.matiere_id))
+              .limit(1)
+              .then((rows) => rows[0] ?? null)
+          : Promise.resolve(null),
+        getAssignedTeacherIds(d.matiere_id),
+        db
+          .select({
+            id: profiles.id,
+            role: profiles.role,
+            preferences: profiles.preferences,
+          })
+          .from(profiles)
+          .where(and(eq(profiles.statut, "actif"), ne(profiles.id, profile.id))),
+      ]);
+
+      const assignedSet = new Set(assignedTeachers);
+      const hasAssignedTeachers = assignedSet.size > 0;
+      const matiereSuffix = matRow?.nom ? ` (${matRow.nom})` : "";
+      const title = `Nouvelle question sur le forum${matiereSuffix}`.slice(0, 140);
+      const bodyText = `${profile.fullName} : ${d.titre}`.slice(0, 180);
+
+      const notifInputs: CreateNotificationInput[] = [];
+      for (const user of activeUsers) {
+        if (user.role === "enseignant") {
+          if (hasAssignedTeachers && !assignedSet.has(user.id)) continue;
+          notifInputs.push({
+            userId: user.id,
+            type: "forum_reply",
+            title,
+            body: bodyText,
+            linkUrl: getForumLinkForRole("enseignant", created.id),
+          });
+        } else if (user.role === "eleve") {
+          if (user.preferences?.notif_forum === false) continue;
+          notifInputs.push({
+            userId: user.id,
+            type: "forum_reply",
+            title,
+            body: bodyText,
+            linkUrl: getForumLinkForRole("eleve", created.id),
+          });
+        } else if (user.role === "admin") {
+          notifInputs.push({
+            userId: user.id,
+            type: "forum_reply",
+            title,
+            body: bodyText,
+            linkUrl: getForumLinkForRole("admin", created.id),
+          });
+        }
+      }
+
+      await createNotifications(notifInputs);
+    } catch (notifErr) {
+      console.error("[POST /api/forum] notifications:", notifErr);
+    }
 
     return NextResponse.json({ id: created.id }, { status: 201 });
   } catch (err) {

@@ -12,6 +12,7 @@ import {
   Loader2,
   AlertCircle,
   ExternalLink,
+  Trash2,
 } from 'lucide-react';
 import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { AudioRecorder } from '@/components/media/AudioRecorder';
@@ -22,6 +23,9 @@ interface ChatConversationViewProps {
   conversation: Conversation;
   onBack: () => void;
   onSendMessage: (conversationId: string, message: Partial<ChatMessage>) => Promise<void> | void;
+  onDeleteMessage?: (conversationId: string, messageId: string) => Promise<void> | void;
+  currentUserId?: string;
+  isAdmin?: boolean;
 }
 
 const IMAGE_FORMATS = new Set(['PNG', 'JPG', 'JPEG', 'WEBP']);
@@ -38,11 +42,16 @@ export function ChatConversationView({
   conversation,
   onBack,
   onSendMessage,
+  onDeleteMessage,
+  currentUserId,
+  isAdmin = false,
 }: ChatConversationViewProps) {
   const [inputText, setInputText] = useState('');
   const [isRecording, setIsRecording] = useState(false);
   const [isUploadingFile, setIsUploadingFile] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -54,6 +63,20 @@ export function ChatConversationView({
   useEffect(() => {
     scrollToBottom();
   }, [conversation.messages]);
+
+  const handleConfirmDelete = async (messageId: string) => {
+    if (!onDeleteMessage || deletingId) return;
+    setErrorMsg(null);
+    setDeletingId(messageId);
+    try {
+      await onDeleteMessage(conversation.id, messageId);
+      setConfirmDeleteId(null);
+    } catch {
+      setErrorMsg('Impossible de supprimer ce message.');
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   const handleSendText = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -204,13 +227,19 @@ export function ChatConversationView({
         ) : (
           conversation.messages.map((msg) => {
             const isStudent = msg.sender === 'student';
+            const canDelete =
+              Boolean(onDeleteMessage) &&
+              (isAdmin ||
+                (msg.senderId && currentUserId
+                  ? msg.senderId === currentUserId
+                  : isStudent));
             const isImageAttachment =
               Boolean(msg.attachment?.url) &&
               IMAGE_FORMATS.has((msg.attachment?.format || '').toUpperCase());
 
             if (isStudent) {
               return (
-                <div key={msg.id} className="flex flex-col items-end">
+                <div key={msg.id} className="flex flex-col items-end group">
                   <div className="bg-[#D6EADB] text-stone-900 px-4 py-3 rounded-2xl rounded-tr-xs max-w-lg shadow-xs space-y-2">
                     {msg.text && (
                       <p className="text-sm sm:text-base leading-relaxed select-text font-normal whitespace-pre-wrap">
@@ -274,11 +303,47 @@ export function ChatConversationView({
                       </div>
                     )}
 
-                    <div className="flex items-center justify-end gap-1 pt-0.5">
-                      <span className="text-[11px] text-[#1B4332]/70 font-medium">
-                        {msg.time}
-                      </span>
-                      <CheckCheck className="w-3.5 h-3.5 text-[#1B4332]/70" />
+                    <div className="flex items-center justify-between gap-3 pt-0.5">
+                      {canDelete ? (
+                        confirmDeleteId === msg.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={deletingId === msg.id}
+                              onClick={() => handleConfirmDelete(msg.id)}
+                              className="px-2 py-0.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              {deletingId === msg.id ? '...' : 'Supprimer'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingId === msg.id}
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-2 py-0.5 rounded-md bg-white/70 hover:bg-white text-stone-600 text-[10px] font-semibold transition-colors cursor-pointer"
+                            >
+                              Annuler
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(msg.id)}
+                            aria-label="Supprimer ce message"
+                            title="Supprimer ce message"
+                            className="p-1 rounded-md text-[#1B4332]/50 hover:text-red-600 hover:bg-white/60 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )
+                      ) : (
+                        <span />
+                      )}
+                      <div className="flex items-center gap-1">
+                        <span className="text-[11px] text-[#1B4332]/70 font-medium">
+                          {msg.time}
+                        </span>
+                        <CheckCheck className="w-3.5 h-3.5 text-[#1B4332]/70" />
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -287,7 +352,7 @@ export function ChatConversationView({
 
             // Teacher message
             return (
-              <div key={msg.id} className="flex flex-col items-start">
+              <div key={msg.id} className="flex flex-col items-start group">
                 <div className="bg-white rounded-2xl rounded-tl-xs p-4 sm:p-5 max-w-md sm:max-w-lg border border-stone-100 shadow-[0_2px_8px_rgba(0,0,0,0.02)] space-y-3">
                   {msg.text && (
                     <p className="text-sm sm:text-base text-stone-900 leading-relaxed font-normal whitespace-pre-wrap">
@@ -350,7 +415,41 @@ export function ChatConversationView({
                     </div>
                   )}
 
-                  <div className="border-t border-stone-100/80 pt-2 flex items-center justify-end">
+                  <div className="border-t border-stone-100/80 pt-2 flex items-center justify-between gap-3">
+                    {canDelete ? (
+                      confirmDeleteId === msg.id ? (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={deletingId === msg.id}
+                            onClick={() => handleConfirmDelete(msg.id)}
+                            className="px-2 py-0.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            {deletingId === msg.id ? '...' : 'Supprimer'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingId === msg.id}
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="px-2 py-0.5 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-600 text-[10px] font-semibold transition-colors cursor-pointer"
+                          >
+                            Annuler
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(msg.id)}
+                          aria-label="Supprimer ce message"
+                          title="Supprimer ce message"
+                          className="p-1 rounded-md text-stone-400 hover:text-red-600 hover:bg-red-50 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )
+                    ) : (
+                      <span />
+                    )}
                     <span className="text-[11px] text-stone-400 font-medium">
                       {msg.time}
                     </span>

@@ -32,6 +32,10 @@ interface TopicDetailModalProps {
   onClose: () => void;
   onAddReply: (topicId: string, reply: ForumReplyPayload) => Promise<void> | void;
   onToggleSolved: (topicId: string) => Promise<void> | void;
+  onDeleteTopic?: (topicId: string) => Promise<void> | void;
+  onDeleteReply?: (topicId: string, replyId: string) => Promise<void> | void;
+  currentUserId?: string;
+  isAdmin?: boolean;
   canResolve?: boolean;
 }
 
@@ -40,6 +44,10 @@ export function TopicDetailModal({
   onClose,
   onAddReply,
   onToggleSolved,
+  onDeleteTopic,
+  onDeleteReply,
+  currentUserId,
+  isAdmin = false,
   canResolve = true,
 }: TopicDetailModalProps) {
   const [replyText, setReplyText] = useState('');
@@ -50,8 +58,39 @@ export function TopicDetailModal({
     durationSeconds: number;
   } | null>(null);
   const [isSending, setIsSending] = useState(false);
+  const [confirmDeleteTopic, setConfirmDeleteTopic] = useState(false);
+  const [deletingTopic, setDeletingTopic] = useState(false);
+  const [confirmDeleteReplyId, setConfirmDeleteReplyId] = useState<string | null>(null);
+  const [deletingReplyId, setDeletingReplyId] = useState<string | null>(null);
 
   if (!topic) return null;
+
+  const canDeleteCurrentTopic = Boolean(
+    onDeleteTopic &&
+      (isAdmin || (currentUserId && topic.authorId === currentUserId))
+  );
+
+  const handleConfirmDeleteTopic = async () => {
+    if (!onDeleteTopic || deletingTopic) return;
+    setDeletingTopic(true);
+    try {
+      await onDeleteTopic(topic.id);
+      setConfirmDeleteTopic(false);
+    } finally {
+      setDeletingTopic(false);
+    }
+  };
+
+  const handleConfirmDeleteReply = async (replyId: string) => {
+    if (!onDeleteReply || deletingReplyId) return;
+    setDeletingReplyId(replyId);
+    try {
+      await onDeleteReply(topic.id, replyId);
+      setConfirmDeleteReplyId(null);
+    } finally {
+      setDeletingReplyId(null);
+    }
+  };
 
   const handleSendReply = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -150,6 +189,39 @@ export function TopicDetailModal({
                   </p>
                 </div>
               </div>
+
+              {canDeleteCurrentTopic && (
+                confirmDeleteTopic ? (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={deletingTopic}
+                      onClick={handleConfirmDeleteTopic}
+                      className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {deletingTopic ? '...' : 'Supprimer'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingTopic}
+                      onClick={() => setConfirmDeleteTopic(false)}
+                      className="px-2.5 py-1 rounded-lg bg-white hover:bg-stone-100 text-stone-600 border border-stone-200 text-[11px] font-semibold transition-colors cursor-pointer"
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteTopic(true)}
+                    aria-label="Supprimer cette discussion"
+                    title="Supprimer cette discussion"
+                    className="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 transition-colors shrink-0 cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )
+              )}
             </div>
 
             <h1 className="text-base sm:text-lg font-extrabold text-stone-900 leading-snug">
@@ -194,10 +266,14 @@ export function TopicDetailModal({
               <div className="flex flex-col gap-3">
                 {topic.replies.map((reply) => {
                   const isTeacher = reply.authorRole === 'Enseignant';
+                  const canDeleteReply = Boolean(
+                    onDeleteReply &&
+                      (isAdmin || (currentUserId && reply.authorId === currentUserId))
+                  );
                   return (
                     <div
                       key={reply.id}
-                      className={`rounded-2xl p-4 sm:p-5 border transition-all ${
+                      className={`rounded-2xl p-4 sm:p-5 border transition-all group ${
                         isTeacher
                           ? 'bg-[#F9FCFA] border-emerald-200 shadow-2xs'
                           : reply.isValidated
@@ -205,7 +281,7 @@ export function TopicDetailModal({
                           : 'bg-white border-stone-200/80 shadow-2xs'
                       }`}
                     >
-                      <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center justify-between gap-2 mb-2">
                         <div className="flex items-center gap-2.5">
                           <div
                             className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ${
@@ -239,6 +315,39 @@ export function TopicDetailModal({
                             </span>
                           </div>
                         </div>
+
+                        {canDeleteReply && (
+                          confirmDeleteReplyId === reply.id ? (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={deletingReplyId === reply.id}
+                                onClick={() => handleConfirmDeleteReply(reply.id)}
+                                className="px-2 py-0.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                {deletingReplyId === reply.id ? '...' : 'Supprimer'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={deletingReplyId === reply.id}
+                                onClick={() => setConfirmDeleteReplyId(null)}
+                                className="px-2 py-0.5 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-600 text-[10px] font-semibold transition-colors cursor-pointer"
+                              >
+                                Annuler
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteReplyId(reply.id)}
+                              aria-label="Supprimer cette réponse"
+                              title="Supprimer cette réponse"
+                              className="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all shrink-0 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )
+                        )}
                       </div>
 
                       {reply.content && (

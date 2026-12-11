@@ -1,10 +1,15 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { forumDiscussions, forumReponses } from "@/db/schema";
+import { forumDiscussions, forumReponses, profiles } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
-import { createNotification } from "@/lib/notifications";
+import {
+  createNotifications,
+  getAssignedTeacherIds,
+  getForumLinkForRole,
+  type CreateNotificationInput,
+} from "@/lib/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +52,7 @@ export async function POST(
     .select({
       id: forumDiscussions.id,
       authorId: forumDiscussions.authorId,
+      matiereId: forumDiscussions.matiereId,
       titre: forumDiscussions.titre,
     })
     .from(forumDiscussions)
@@ -98,14 +104,60 @@ export async function POST(
         .where(eq(forumDiscussions.id, discussionId));
     }
 
-    if (disc.authorId !== profile.id) {
-      await createNotification({
-        userId: disc.authorId,
-        type: "forum_reply",
-        title: `${profile.fullName} a répondu sur le forum`,
-        body: `Discussion : ${disc.titre}`.slice(0, 140),
-        linkUrl: `/forum/${discussionId}`,
-      });
+    // Notifier l'auteur de la discussion, les enseignants concernés et les autres participants (sans auto-notification)
+    try {
+      const [participantRows, assignedTeacherIds] = await Promise.all([
+        db
+          .select({ authorId: forumReponses.authorId })
+          .from(forumReponses)
+          .where(eq(forumReponses.discussionId, discussionId)),
+        getAssignedTeacherIds(disc.matiereId),
+      ]);
+
+      const candidateIds = new Set<string>();
+      candidateIds.add(disc.authorId);
+      for (const p of participantRows) {
+        candidateIds.add(p.authorId);
+      }
+      for (const teacherId of assignedTeacherIds) {
+        candidateIds.add(teacherId);
+      }
+      candidateIds.delete(profile.id);
+
+      if (candidateIds.size > 0) {
+        const recipients = await db
+          .select({
+            id: profiles.id,
+            role: profiles.role,
+            preferences: profiles.preferences,
+          })
+          .from(profiles)
+          .where(
+            and(
+              eq(profiles.statut, "actif"),
+              inArray(profiles.id, Array.from(candidateIds)),
+              ne(profiles.id, profile.id)
+            )
+          );
+
+        const notifInputs: CreateNotificationInput[] = [];
+        for (const user of recipients) {
+          if (user.role === "eleve" && user.preferences?.notif_forum === false) {
+            continue;
+          }
+          notifInputs.push({
+            userId: user.id,
+            type: "forum_reply",
+            title: `${profile.fullName} a répondu sur le forum`.slice(0, 140),
+            body: `Discussion : ${disc.titre}`.slice(0, 180),
+            linkUrl: getForumLinkForRole(user.role, discussionId),
+          });
+        }
+
+        await createNotifications(notifInputs);
+      }
+    } catch (notifErr) {
+      console.error("[POST /api/forum/[id]/reponses] notifications:", notifErr);
     }
 
     return NextResponse.json({ id: created.id }, { status: 201 });

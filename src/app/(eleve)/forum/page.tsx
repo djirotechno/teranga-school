@@ -282,6 +282,35 @@ export default function ForumPage() {
     );
   };
 
+  const handleDeleteTopic = async (topicId: string) => {
+    const res = await fetch(`/api/forum/${topicId}`, {
+      method: 'DELETE',
+      credentials: 'include',
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showToast(json.error ?? 'Impossible de supprimer la discussion.', true);
+      return;
+    }
+    setSelectedTopic(null);
+    await loadForum();
+    showToast('Discussion supprimée.');
+  };
+
+  const handleDeleteReply = async (topicId: string, replyId: string) => {
+    const res = await fetch(`/api/forum/${topicId}/reponses/${replyId}`, {
+      method: 'DELETE',
+      credentials: 'include',
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showToast(json.error ?? 'Impossible de supprimer la réponse.', true);
+      return;
+    }
+    await loadForum();
+    showToast('Réponse supprimée.');
+  };
+
   const canResolveSelected = Boolean(
     selectedTopic &&
       profile &&
@@ -475,6 +504,10 @@ export default function ForumPage() {
         onClose={() => setSelectedTopic(null)}
         onAddReply={handleAddReply}
         onToggleSolved={handleToggleSolved}
+        onDeleteTopic={handleDeleteTopic}
+        onDeleteReply={handleDeleteReply}
+        currentUserId={profile?.id}
+        isAdmin={profile?.role === 'admin'}
         canResolve={canResolveSelected}
       />
     </div>

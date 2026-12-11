@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import {
   ArrowLeft,
   MessageSquare,
@@ -28,6 +28,7 @@ import {
 
 export default function ForumDiscussionDetailPage() {
   const params = useParams();
+  const router = useRouter();
   const discussionId = params?.discussionId as string;
   const { profile } = useCurrentProfile();
 
@@ -42,6 +43,10 @@ export default function ForumDiscussionDetailPage() {
     durationSeconds: number;
   } | null>(null);
   const [isSending, setIsSending] = useState(false);
+  const [confirmDeleteTopic, setConfirmDeleteTopic] = useState(false);
+  const [deletingTopic, setDeletingTopic] = useState(false);
+  const [confirmDeleteReplyId, setConfirmDeleteReplyId] = useState<string | null>(null);
+  const [deletingReplyId, setDeletingReplyId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
 
   const showToast = (text: string, error = false) => {
@@ -186,6 +191,46 @@ export default function ForumDiscussionDetailPage() {
     showToast(nextSolved ? 'Discussion marquée comme résolue !' : 'Discussion rouverte.');
   };
 
+  const handleDeleteTopic = async () => {
+    if (!topic || deletingTopic) return;
+    setDeletingTopic(true);
+    try {
+      const res = await fetch(`/api/forum/${topic.id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(json.error ?? 'Impossible de supprimer cette discussion.', true);
+        return;
+      }
+      router.push('/forum');
+    } finally {
+      setDeletingTopic(false);
+    }
+  };
+
+  const handleDeleteReply = async (replyId: string) => {
+    if (!topic || deletingReplyId) return;
+    setDeletingReplyId(replyId);
+    try {
+      const res = await fetch(`/api/forum/${topic.id}/reponses/${replyId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(json.error ?? 'Impossible de supprimer cette réponse.', true);
+        return;
+      }
+      setConfirmDeleteReplyId(null);
+      await loadDiscussion();
+      showToast('Réponse supprimée.');
+    } finally {
+      setDeletingReplyId(null);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="py-20 flex items-center justify-center gap-2 text-stone-500 text-sm">
@@ -220,6 +265,10 @@ export default function ForumDiscussionDetailPage() {
       (topic.authorId === profile.id ||
         profile.role === 'enseignant' ||
         profile.role === 'admin')
+  );
+
+  const canDeleteTopic = Boolean(
+    profile && (topic.authorId === profile.id || profile.role === 'admin')
   );
 
   return (
@@ -285,18 +334,53 @@ export default function ForumDiscussionDetailPage() {
 
       {/* Main Question Card */}
       <div className="bg-white rounded-3xl p-6 sm:p-8 border border-stone-200/80 shadow-xs flex flex-col gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-[#E75A24] text-white flex items-center justify-center font-bold text-sm shadow-xs">
-            {topic.avatarInitials}
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-[#E75A24] text-white flex items-center justify-center font-bold text-sm shadow-xs">
+              {topic.avatarInitials}
+            </div>
+            <div>
+              <h3 className="font-bold text-sm sm:text-base text-stone-900">
+                {topic.author}
+              </h3>
+              <p className="text-xs text-stone-400">
+                {topic.authorRole} · {topic.time}
+              </p>
+            </div>
           </div>
-          <div>
-            <h3 className="font-bold text-sm sm:text-base text-stone-900">
-              {topic.author}
-            </h3>
-            <p className="text-xs text-stone-400">
-              {topic.authorRole} · {topic.time}
-            </p>
-          </div>
+
+          {canDeleteTopic && (
+            confirmDeleteTopic ? (
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={deletingTopic}
+                  onClick={handleDeleteTopic}
+                  className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {deletingTopic ? '...' : 'Supprimer'}
+                </button>
+                <button
+                  type="button"
+                  disabled={deletingTopic}
+                  onClick={() => setConfirmDeleteTopic(false)}
+                  className="px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  Annuler
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteTopic(true)}
+                aria-label="Supprimer cette discussion"
+                title="Supprimer cette discussion"
+                className="p-2 rounded-xl text-stone-400 hover:text-red-600 hover:bg-red-50 transition-colors shrink-0 cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )
+          )}
         </div>
 
         <h1 className="text-xl sm:text-2xl font-black text-stone-900 leading-snug">
@@ -337,10 +421,13 @@ export default function ForumDiscussionDetailPage() {
         ) : (
           topic.replies.map((reply) => {
             const isTeacher = reply.authorRole === 'Enseignant';
+            const canDeleteReply = Boolean(
+              profile && (reply.authorId === profile.id || profile.role === 'admin')
+            );
             return (
               <div
                 key={reply.id}
-                className={`rounded-2xl p-5 border transition-all ${
+                className={`rounded-2xl p-5 border transition-all group ${
                   isTeacher
                     ? 'bg-[#F9FCFA] border-emerald-200 shadow-2xs'
                     : reply.isValidated
@@ -348,36 +435,71 @@ export default function ForumDiscussionDetailPage() {
                     : 'bg-white border-stone-200/80 shadow-2xs'
                 }`}
               >
-                <div className="flex items-center gap-2.5 mb-2">
-                  <div
-                    className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ${
-                      isTeacher
-                        ? 'bg-[#1B7843] text-white shadow-xs'
-                        : 'bg-stone-200 text-stone-700'
-                    }`}
-                  >
-                    {reply.avatarInitials}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-bold text-sm text-stone-900">
-                        {reply.authorName}
-                      </span>
-                      {isTeacher && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                          <UserCheck className="w-3 h-3" />
-                          Enseignant certifié
-                        </span>
-                      )}
-                      {!isTeacher && reply.isValidated && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                          <Award className="w-3 h-3" />
-                          Validée par un prof
-                        </span>
-                      )}
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="flex items-center gap-2.5">
+                    <div
+                      className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ${
+                        isTeacher
+                          ? 'bg-[#1B7843] text-white shadow-xs'
+                          : 'bg-stone-200 text-stone-700'
+                      }`}
+                    >
+                      {reply.avatarInitials}
                     </div>
-                    <span className="text-[11px] text-stone-400">{reply.time}</span>
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-sm text-stone-900">
+                          {reply.authorName}
+                        </span>
+                        {isTeacher && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                            <UserCheck className="w-3 h-3" />
+                            Enseignant certifié
+                          </span>
+                        )}
+                        {!isTeacher && reply.isValidated && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                            <Award className="w-3 h-3" />
+                            Validée par un prof
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[11px] text-stone-400">{reply.time}</span>
+                    </div>
                   </div>
+
+                  {canDeleteReply && (
+                    confirmDeleteReplyId === reply.id ? (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={deletingReplyId === reply.id}
+                          onClick={() => handleDeleteReply(reply.id)}
+                          className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          {deletingReplyId === reply.id ? '...' : 'Supprimer'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingReplyId === reply.id}
+                          onClick={() => setConfirmDeleteReplyId(null)}
+                          className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600 text-[11px] font-semibold transition-colors cursor-pointer"
+                        >
+                          Annuler
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteReplyId(reply.id)}
+                        aria-label="Supprimer cette réponse"
+                        title="Supprimer cette réponse"
+                        className="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all shrink-0 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )
+                  )}
                 </div>
 
                 {reply.content && (

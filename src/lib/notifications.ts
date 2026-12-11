@@ -1,7 +1,14 @@
-import { sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { notifications } from "@/db/schema";
+import {
+  chapitres,
+  enseignantMatieres,
+  matieres,
+  notifications,
+  profiles,
+} from "@/db/schema";
 import { publishUserNotification } from "@/lib/realtime";
+import type { UserRole } from "@/types/user";
 
 export type NotificationKind =
   | "message"
@@ -121,5 +128,115 @@ export async function createNotifications(
     }
   } catch (err) {
     console.error("[createNotifications]", err);
+  }
+}
+
+export function getForumLinkForRole(role: UserRole, discussionId: string): string {
+  if (role === "enseignant") return "/enseignant/forum";
+  if (role === "admin") return "/admin/moderation";
+  return `/forum/${discussionId}`;
+}
+
+export function getCourseLinkForRole(
+  role: UserRole,
+  coursId: string,
+  matiereSlug?: string | null,
+  chapitreSlug?: string | null
+): string {
+  if (role === "enseignant") return "/enseignant/cours";
+  if (role === "admin") return "/admin/contenus";
+  if (matiereSlug && chapitreSlug) {
+    return `/matieres/${matiereSlug}/${chapitreSlug}/cours/${coursId}`;
+  }
+  return "/matieres";
+}
+
+export async function getAssignedTeacherIds(matiereId?: string | null): Promise<string[]> {
+  if (!matiereId) return [];
+  const rows = await db
+    .select({ enseignantId: enseignantMatieres.enseignantId })
+    .from(enseignantMatieres)
+    .where(eq(enseignantMatieres.matiereId, matiereId));
+  return rows.map((r) => r.enseignantId);
+}
+
+export async function notifyCoursePublished(params: {
+  coursId: string;
+  titre: string;
+  type: "video" | "document";
+  chapitreId: string;
+  authorId: string;
+  authorName: string;
+}): Promise<void> {
+  try {
+    const [ctx] = await db
+      .select({
+        chapitreTitre: chapitres.titre,
+        chapitreSlug: chapitres.slug,
+        matiereNom: matieres.nom,
+        matiereSlug: matieres.slug,
+      })
+      .from(chapitres)
+      .leftJoin(matieres, eq(chapitres.matiereId, matieres.id))
+      .where(eq(chapitres.id, params.chapitreId))
+      .limit(1);
+
+    const recipients = await db
+      .select({
+        id: profiles.id,
+        role: profiles.role,
+        preferences: profiles.preferences,
+      })
+      .from(profiles)
+      .where(
+        and(
+          eq(profiles.statut, "actif"),
+          inArray(profiles.role, ["eleve", "admin"]),
+          ne(profiles.id, params.authorId)
+        )
+      );
+
+    const courseLinkEleve = getCourseLinkForRole(
+      "eleve",
+      params.coursId,
+      ctx?.matiereSlug,
+      ctx?.chapitreSlug
+    );
+    const kindLabel = params.type === "video" ? "vidéo" : "document";
+
+    const inputs: CreateNotificationInput[] = [];
+    for (const user of recipients) {
+      if (user.role === "eleve") {
+        if (user.preferences?.notif_cours === false) continue;
+        inputs.push({
+          userId: user.id,
+          type: "nouvelle_matiere",
+          title: `Nouveau cours${ctx?.matiereNom ? ` en ${ctx.matiereNom}` : ""} : ${params.titre}`.slice(
+            0,
+            140
+          ),
+          body: `Publié par ${params.authorName}${ctx?.chapitreTitre ? ` · ${ctx.chapitreTitre}` : ""}`.slice(
+            0,
+            180
+          ),
+          linkUrl: courseLinkEleve,
+        });
+      } else if (user.role === "admin") {
+        inputs.push({
+          userId: user.id,
+          type: "system",
+          title: `Nouveau cours publié : ${params.titre}`.slice(0, 140),
+          body: `${params.authorName} a publié un cours (${kindLabel})${ctx?.matiereNom ? ` en ${ctx.matiereNom}` : ""}.`.slice(
+            0,
+            180
+          ),
+          linkUrl: "/admin/contenus",
+        });
+      }
+    }
+
+    await createNotifications(inputs);
+  } catch (err) {
+    console.error("[notifyCoursePublished]", err);
   }
 }

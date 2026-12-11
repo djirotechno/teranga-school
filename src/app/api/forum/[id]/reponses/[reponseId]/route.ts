@@ -105,14 +105,11 @@ export async function DELETE(
     );
   }
 
-  const canDelete =
-    rep.authorId === profile.id ||
-    profile.role === "enseignant" ||
-    profile.role === "admin";
+  const canDelete = rep.authorId === profile.id || profile.role === "admin";
 
   if (!canDelete) {
     return NextResponse.json(
-      { error: "Action non autorisée." },
+      { error: "Action réservée à l'auteur ou à un administrateur." },
       { status: 403 }
     );
   }

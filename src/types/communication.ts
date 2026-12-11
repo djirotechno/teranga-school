@@ -54,6 +54,7 @@ export interface ChatAttachment {
 
 export interface ChatMessage {
   id: string;
+  senderId?: string;
   sender: 'teacher' | 'student';
   text?: string;
   audioUrl?: string | null;
@@ -91,6 +92,7 @@ export interface StudentOption {
 
 export interface TeacherConvMessage {
   id: string;
+  senderId?: string;
   sender: 'teacher' | 'student';
   text?: string;
   audioUrl?: string | null;

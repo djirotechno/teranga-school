@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { bibliothequeDocuments, chapitres, cours, enseignantMatieres, matieres } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
 import { ensureCoursPublishedAtColumn } from "@/lib/cours-visibility";
+import { notifyCoursePublished } from "@/lib/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -206,6 +207,20 @@ export async function POST(request: Request) {
         })
         .returning({ id: bibliothequeDocuments.id });
       documentId = docRow?.id ?? null;
+    }
+
+    const isPublishedNow =
+      d.statut === "publie" &&
+      (!parsedPublishedAt || parsedPublishedAt.getTime() <= Date.now());
+    if (isPublishedNow) {
+      await notifyCoursePublished({
+        coursId: created.id,
+        titre: created.titre,
+        type: created.type,
+        chapitreId: created.chapitreId,
+        authorId: profile.id,
+        authorName: profile.fullName,
+      });
     }
 
     return NextResponse.json({ id: created.id, document_id: documentId }, { status: 201 });

@@ -67,6 +67,7 @@ export default function ConversationDetailPage({
 
         return {
           id: m.id,
+          senderId: m.sender_id,
           sender: m.sender_id === profile.id ? 'student' : 'teacher',
           text: m.contenu ?? undefined,
           audioUrl: m.audio_url,
@@ -150,6 +151,17 @@ export default function ConversationDetailPage({
     }
   };
 
+  const handleDeleteMessage = async (convId: string, messageId: string) => {
+    const res = await fetch(`/api/messages/${convId}/${messageId}`, {
+      method: 'DELETE',
+      credentials: 'include',
+    });
+    if (!res.ok) {
+      throw new Error('delete_failed');
+    }
+    await loadConversation();
+  };
+
   if (isLoading) {
     return (
       <div className="max-w-5xl mx-auto py-16 flex items-center justify-center gap-2 text-stone-500 text-sm">
@@ -181,6 +193,9 @@ export default function ConversationDetailPage({
         conversation={conversation}
         onBack={() => router.push('/messages')}
         onSendMessage={handleSendMessage}
+        onDeleteMessage={handleDeleteMessage}
+        currentUserId={profile?.id}
+        isAdmin={profile?.role === 'admin'}
       />
     </div>
   );

@@ -14,6 +14,7 @@ import {
   Download,
   ExternalLink,
   AlertCircle,
+  Trash2,
 } from 'lucide-react';
 import { useCurrentProfile, getInitials } from '@/hooks/useCurrentProfile';
 import {
@@ -55,6 +56,8 @@ export default function EnseignantMessagesPage() {
   const [isRecording, setIsRecording] = useState(false);
   const [isUploadingFile, setIsUploadingFile] = useState(false);
   const [sending, setSending] = useState(false);
+  const [confirmDeleteMsgId, setConfirmDeleteMsgId] = useState<string | null>(null);
+  const [deletingMsgId, setDeletingMsgId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -103,6 +106,7 @@ export default function EnseignantMessagesPage() {
 
         const messages: TeacherConvMessage[] = sorted.map((m) => ({
           id: m.id,
+          senderId: m.sender_id,
           sender: m.sender_id === c.eleve_id ? 'student' : 'teacher',
           text: m.contenu ?? undefined,
           audioUrl: m.audio_url,
@@ -260,6 +264,29 @@ export default function EnseignantMessagesPage() {
       return false;
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleDeleteMessage = async (messageId: string) => {
+    if (!activeConv || deletingMsgId) return;
+    setErrorMsg(null);
+    setDeletingMsgId(messageId);
+    try {
+      const res = await fetch(`/api/messages/${activeConv.id}/${messageId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorMsg(json.error ?? 'Impossible de supprimer ce message.');
+        return;
+      }
+      setConfirmDeleteMsgId(null);
+      await loadConversations();
+    } catch {
+      setErrorMsg('Erreur réseau lors de la suppression.');
+    } finally {
+      setDeletingMsgId(null);
     }
   };
 
@@ -521,6 +548,11 @@ export default function EnseignantMessagesPage() {
                 ) : (
                   activeConv.messages.map((msg) => {
                     const isTeacher = msg.sender === 'teacher';
+                    const canDelete = Boolean(
+                      profile &&
+                        (profile.role === 'admin' ||
+                          (msg.senderId ? msg.senderId === profile.id : isTeacher))
+                    );
                     const isImageAttachment =
                       Boolean(msg.attachment?.url) &&
                       IMAGE_FORMATS.has((msg.attachment?.format || '').toUpperCase());
@@ -528,7 +560,7 @@ export default function EnseignantMessagesPage() {
                     return (
                       <div
                         key={msg.id}
-                        className={`flex flex-col ${isTeacher ? 'items-end' : 'items-start'}`}
+                        className={`flex flex-col group ${isTeacher ? 'items-end' : 'items-start'}`}
                       >
                         <div
                           className={`max-w-md p-3.5 rounded-2xl text-sm leading-relaxed space-y-2.5 ${
@@ -624,7 +656,41 @@ export default function EnseignantMessagesPage() {
                             </div>
                           )}
                         </div>
-                        <span className="text-[10px] text-stone-400 mt-1 px-1">{msg.time}</span>
+                        <div className="flex items-center gap-2 mt-1 px-1">
+                          {canDelete && (
+                            confirmDeleteMsgId === msg.id ? (
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={deletingMsgId === msg.id}
+                                  onClick={() => handleDeleteMessage(msg.id)}
+                                  className="px-2 py-0.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                  {deletingMsgId === msg.id ? '...' : 'Supprimer'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={deletingMsgId === msg.id}
+                                  onClick={() => setConfirmDeleteMsgId(null)}
+                                  className="px-2 py-0.5 rounded-md bg-stone-200 hover:bg-stone-300 text-stone-700 text-[10px] font-semibold transition-colors cursor-pointer"
+                                >
+                                  Annuler
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteMsgId(msg.id)}
+                                aria-label="Supprimer ce message"
+                                title="Supprimer ce message"
+                                className="p-0.5 rounded text-stone-400 hover:text-red-600 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )
+                          )}
+                          <span className="text-[10px] text-stone-400">{msg.time}</span>
+                        </div>
                       </div>
                     );
                   })

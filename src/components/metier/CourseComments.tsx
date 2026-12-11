@@ -1,14 +1,16 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Send, Mic, CheckCircle2, Loader2, MessageSquare } from 'lucide-react';
+import { Send, Mic, CheckCircle2, Loader2, MessageSquare, Trash2 } from 'lucide-react';
 import AudioPlayer from '../media/AudioPlayer';
 import AudioRecorder from '../media/AudioRecorder';
+import { useCurrentProfile } from '@/hooks/useCurrentProfile';
 import { formatAudioSeconds, formatRelativeTime } from '@/lib/utils/formatters';
 import type { CoursCommentaireApiItem } from '@/types/pedagogie';
 
 export interface CommentItem {
   id: string;
+  authorId?: string;
   authorName: string;
   authorRole: 'Élève' | 'Enseignant';
   roleBadge?: string;
@@ -51,6 +53,7 @@ function mapApiComment(item: CoursCommentaireApiItem): CommentItem {
   const rel = formatRelativeTime(item.created_at) || 'À l’instant';
   return {
     id: item.id,
+    authorId: item.author_id,
     authorName: item.author_name,
     authorRole: isTeacher ? 'Enseignant' : 'Élève',
     roleBadge: `${isTeacher ? 'Enseignant' : 'Élève'} · ${rel}`,
@@ -70,10 +73,13 @@ export function CourseComments({
   className = '',
   onCountChange,
 }: CourseCommentsProps) {
+  const { profile } = useCurrentProfile();
   const [inputText, setInputText] = useState('');
   const [isRecording, setIsRecording] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [comments, setComments] = useState<CommentItem[]>([]);
 
@@ -105,7 +111,32 @@ export function CourseComments({
       }
     })();
 
-    return () => {
+    const handleDeleteComment = async (commentId: string) => {
+    if (!isRealCourse || !coursId || deletingId) return;
+    setDeletingId(commentId);
+    try {
+      const res = await fetch(`/api/cours/${coursId}/commentaires/${commentId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || 'Impossible de supprimer ce commentaire.');
+        return;
+      }
+      const next = comments.filter((c) => c.id !== commentId);
+      setComments(next);
+      onCountChange?.(next.length);
+      setConfirmDeleteId(null);
+      showToast('Commentaire supprimé.');
+    } catch {
+      showToast('Erreur réseau lors de la suppression.');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  return () => {
       active = false;
     };
   }, [coursId, isRealCourse, onCountChange]);
@@ -191,6 +222,31 @@ export function CourseComments({
       showToast('Erreur réseau lors de l’envoi de la note vocale.');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleDeleteComment = async (commentId: string) => {
+    if (!isRealCourse || !coursId || deletingId) return;
+    setDeletingId(commentId);
+    try {
+      const res = await fetch(`/api/cours/${coursId}/commentaires/${commentId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || 'Impossible de supprimer ce commentaire.');
+        return;
+      }
+      const next = comments.filter((c) => c.id !== commentId);
+      setComments(next);
+      onCountChange?.(next.length);
+      setConfirmDeleteId(null);
+      showToast('Commentaire supprimé.');
+    } catch {
+      showToast('Erreur réseau lors de la suppression.');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -296,31 +352,72 @@ export function CourseComments({
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          {comments.map((comment) => (
+          {comments.map((comment) => {
+            const canDelete = Boolean(
+              profile &&
+                (profile.role === 'admin' ||
+                  (comment.authorId && comment.authorId === profile.id))
+            );
+            return (
             <div
               key={comment.id}
-              className="bg-white rounded-2xl sm:rounded-3xl p-5 border border-stone-200/80 shadow-xs flex flex-col gap-2.5 transition-all hover:border-stone-300"
+              className="bg-white rounded-2xl sm:rounded-3xl p-5 border border-stone-200/80 shadow-xs flex flex-col gap-2.5 transition-all hover:border-stone-300 group"
             >
               {/* Author Header */}
-              <div className="flex items-center gap-3">
-                <div
-                  className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center font-bold text-xs sm:text-sm shrink-0 ${
-                    comment.authorRole === 'Enseignant'
-                      ? 'bg-[#0F3833] text-white'
-                      : 'bg-stone-100 text-stone-700'
-                  }`}
-                >
-                  {comment.avatarInitials}
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center font-bold text-xs sm:text-sm shrink-0 ${
+                      comment.authorRole === 'Enseignant'
+                        ? 'bg-[#0F3833] text-white'
+                        : 'bg-stone-100 text-stone-700'
+                    }`}
+                  >
+                    {comment.avatarInitials}
+                  </div>
+
+                  <div className="flex flex-col leading-snug min-w-0">
+                    <h4 className="font-bold text-sm sm:text-base text-stone-900 truncate">
+                      {comment.authorName}
+                    </h4>
+                    <span className="text-xs text-stone-400 font-normal">
+                      {comment.roleBadge || `${comment.authorRole} · ${comment.timestamp}`}
+                    </span>
+                  </div>
                 </div>
 
-                <div className="flex flex-col leading-snug">
-                  <h4 className="font-bold text-sm sm:text-base text-stone-900">
-                    {comment.authorName}
-                  </h4>
-                  <span className="text-xs text-stone-400 font-normal">
-                    {comment.roleBadge || `${comment.authorRole} · ${comment.timestamp}`}
-                  </span>
-                </div>
+                {canDelete && (
+                  confirmDeleteId === comment.id ? (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={deletingId === comment.id}
+                        onClick={() => handleDeleteComment(comment.id)}
+                        className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {deletingId === comment.id ? '...' : 'Supprimer'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingId === comment.id}
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600 text-[11px] font-semibold transition-colors cursor-pointer"
+                      >
+                        Annuler
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(comment.id)}
+                      aria-label="Supprimer ce commentaire"
+                      title="Supprimer ce commentaire"
+                      className="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all shrink-0 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )
+                )}
               </div>
 
               {/* Comment Body */}
@@ -340,7 +437,8 @@ export function CourseComments({
                 </div>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

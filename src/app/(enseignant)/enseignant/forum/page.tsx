@@ -47,6 +47,10 @@ export default function EnseignantForumPage() {
   const [markResolvedOnSend, setMarkResolvedOnSend] = useState(false);
   const [sending, setSending] = useState(false);
   const [validatingReplyId, setValidatingReplyId] = useState<string | null>(null);
+  const [confirmDeleteTopicId, setConfirmDeleteTopicId] = useState<string | null>(null);
+  const [deletingTopicId, setDeletingTopicId] = useState<string | null>(null);
+  const [confirmDeleteReplyId, setConfirmDeleteReplyId] = useState<string | null>(null);
+  const [deletingReplyId, setDeletingReplyId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
 
   const showToast = (text: string, error = false) => {
@@ -292,6 +296,48 @@ export default function EnseignantForumPage() {
     }
   };
 
+  const handleDeleteTopic = async (topicId: string) => {
+    if (deletingTopicId) return;
+    setDeletingTopicId(topicId);
+    try {
+      const res = await fetch(`/api/forum/${topicId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(json.error ?? 'Impossible de supprimer la discussion.', true);
+        return;
+      }
+      setConfirmDeleteTopicId(null);
+      await loadTopics();
+      showToast('Discussion supprimée.');
+    } finally {
+      setDeletingTopicId(null);
+    }
+  };
+
+  const handleDeleteReply = async (topicId: string, replyId: string) => {
+    if (deletingReplyId) return;
+    setDeletingReplyId(replyId);
+    try {
+      const res = await fetch(`/api/forum/${topicId}/reponses/${replyId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(json.error ?? 'Impossible de supprimer la réponse.', true);
+        return;
+      }
+      setConfirmDeleteReplyId(null);
+      await loadTopics();
+      showToast('Réponse supprimée.');
+    } finally {
+      setDeletingReplyId(null);
+    }
+  };
+
   const unsolvedCount = topics.filter((t) => !t.isSolved).length;
   const audioCount = topics.filter((t) => t.hasAudio).length;
   const solvedCount = topics.filter((t) => t.isSolved).length;
@@ -527,17 +573,52 @@ export default function EnseignantForumPage() {
                       {activeTopic.time}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleToggleResolved(activeTopic)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 cursor-pointer transition-colors ${
-                      activeTopic.isSolved
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                        : 'bg-stone-100 text-stone-700 hover:bg-emerald-50 hover:text-emerald-700'
-                    }`}
-                  >
-                    {activeTopic.isSolved ? '✓ Résolue' : 'Marquer résolue'}
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {profile &&
+                      (activeTopic.authorId === profile.id || profile.role === 'admin') && (
+                        confirmDeleteTopicId === activeTopic.id ? (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={deletingTopicId === activeTopic.id}
+                              onClick={() => handleDeleteTopic(activeTopic.id)}
+                              className="px-2 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              {deletingTopicId === activeTopic.id ? '...' : 'Supprimer'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingTopicId === activeTopic.id}
+                              onClick={() => setConfirmDeleteTopicId(null)}
+                              className="px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600 text-[11px] font-semibold transition-colors cursor-pointer"
+                            >
+                              Annuler
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteTopicId(activeTopic.id)}
+                            aria-label="Supprimer cette discussion"
+                            title="Supprimer cette discussion"
+                            className="p-1.5 rounded-xl text-stone-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )
+                      )}
+                    <button
+                      type="button"
+                      onClick={() => handleToggleResolved(activeTopic)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 cursor-pointer transition-colors ${
+                        activeTopic.isSolved
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : 'bg-stone-100 text-stone-700 hover:bg-emerald-50 hover:text-emerald-700'
+                      }`}
+                    >
+                      {activeTopic.isSolved ? '✓ Résolue' : 'Marquer résolue'}
+                    </button>
+                  </div>
                 </div>
 
                 {/* Question content + Student Voice Note */}
@@ -569,10 +650,14 @@ export default function EnseignantForumPage() {
                   ) : (
                     activeTopic.replies.map((reply) => {
                       const isTeacher = reply.authorRole === 'Enseignant';
+                      const canDeleteReply = Boolean(
+                        profile &&
+                          (reply.authorId === profile.id || profile.role === 'admin')
+                      );
                       return (
                         <div
                           key={reply.id}
-                          className={`p-3.5 rounded-xl border space-y-2 ${
+                          className={`p-3.5 rounded-xl border space-y-2 group ${
                             isTeacher
                               ? 'bg-[#F4FAF6] border-emerald-200/80'
                               : reply.isValidated
@@ -616,6 +701,38 @@ export default function EnseignantForumPage() {
                                 </button>
                               )}
                               <span className="text-stone-400">{reply.time}</span>
+                              {canDeleteReply && (
+                                confirmDeleteReplyId === reply.id ? (
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      disabled={deletingReplyId === reply.id}
+                                      onClick={() => handleDeleteReply(activeTopic.id, reply.id)}
+                                      className="px-2 py-0.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                                    >
+                                      {deletingReplyId === reply.id ? '...' : 'Supprimer'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={deletingReplyId === reply.id}
+                                      onClick={() => setConfirmDeleteReplyId(null)}
+                                      className="px-2 py-0.5 rounded-md bg-stone-200 hover:bg-stone-300 text-stone-700 text-[10px] font-semibold transition-colors cursor-pointer"
+                                    >
+                                      Annuler
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteReplyId(reply.id)}
+                                    aria-label="Supprimer cette réponse"
+                                    title="Supprimer cette réponse"
+                                    className="p-1 rounded-md text-stone-400 hover:text-red-600 hover:bg-red-50 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )
+                              )}
                             </div>
                           </div>
 

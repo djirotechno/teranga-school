@@ -1,9 +1,15 @@
 import { NextResponse } from "next/server";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { cours, coursCommentaires, profiles } from "@/db/schema";
+import { chapitres, cours, coursCommentaires, matieres, profiles } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import {
+  createNotifications,
+  getAssignedTeacherIds,
+  getCourseLinkForRole,
+  type CreateNotificationInput,
+} from "@/lib/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -76,8 +82,17 @@ export async function POST(
 
   try {
     const [existingCourse] = await db
-      .select({ id: cours.id })
+      .select({
+        id: cours.id,
+        titre: cours.titre,
+        enseignantId: cours.enseignantId,
+        chapitreSlug: chapitres.slug,
+        matiereId: chapitres.matiereId,
+        matiereSlug: matieres.slug,
+      })
       .from(cours)
+      .leftJoin(chapitres, eq(cours.chapitreId, chapitres.id))
+      .leftJoin(matieres, eq(chapitres.matiereId, matieres.id))
       .where(eq(cours.id, id))
       .limit(1);
 
@@ -104,6 +119,69 @@ export async function POST(
         audioDuration: parsed.data.audio_duration ?? null,
       })
       .returning();
+
+    // Notifier l'auteur du cours, les enseignants de la matière et les autres participants ayant commenté (sans auto-notification)
+    try {
+      const [participantRows, assignedTeacherIds] = await Promise.all([
+        db
+          .select({ authorId: coursCommentaires.authorId })
+          .from(coursCommentaires)
+          .where(eq(coursCommentaires.coursId, id)),
+        getAssignedTeacherIds(existingCourse.matiereId),
+      ]);
+
+      const candidateIds = new Set<string>();
+      if (existingCourse.enseignantId) {
+        candidateIds.add(existingCourse.enseignantId);
+      }
+      for (const p of participantRows) {
+        candidateIds.add(p.authorId);
+      }
+      for (const teacherId of assignedTeacherIds) {
+        candidateIds.add(teacherId);
+      }
+      candidateIds.delete(profile.id);
+
+      if (candidateIds.size > 0) {
+        const recipients = await db
+          .select({
+            id: profiles.id,
+            role: profiles.role,
+            preferences: profiles.preferences,
+          })
+          .from(profiles)
+          .where(
+            and(
+              eq(profiles.statut, "actif"),
+              inArray(profiles.id, Array.from(candidateIds)),
+              ne(profiles.id, profile.id)
+            )
+          );
+
+        const notifInputs: CreateNotificationInput[] = [];
+        for (const user of recipients) {
+          if (user.role === "eleve" && user.preferences?.notif_cours === false) {
+            continue;
+          }
+          notifInputs.push({
+            userId: user.id,
+            type: "forum_reply",
+            title: `${profile.fullName} a commenté un cours`.slice(0, 140),
+            body: `Cours : ${existingCourse.titre}`.slice(0, 180),
+            linkUrl: getCourseLinkForRole(
+              user.role,
+              existingCourse.id,
+              existingCourse.matiereSlug,
+              existingCourse.chapitreSlug
+            ),
+          });
+        }
+
+        await createNotifications(notifInputs);
+      }
+    } catch (notifErr) {
+      console.error("[POST /api/cours/[id]/commentaires] notifications:", notifErr);
+    }
 
     return NextResponse.json(
       {

@@ -66,6 +66,7 @@ export default function MessagesPage() {
 
           return {
             id: m.id,
+            senderId: m.sender_id,
             sender: m.sender_id === profile.id ? 'student' : 'teacher',
             text: m.contenu ?? undefined,
             audioUrl: m.audio_url,
@@ -186,6 +187,17 @@ export default function MessagesPage() {
     }
   };
 
+  const handleDeleteMessage = async (conversationId: string, messageId: string) => {
+    const res = await fetch(`/api/messages/${conversationId}/${messageId}`, {
+      method: 'DELETE',
+      credentials: 'include',
+    });
+    if (!res.ok) {
+      throw new Error('delete_failed');
+    }
+    await loadConversations();
+  };
+
   if (activeConversation) {
     return (
       <div className="max-w-5xl mx-auto w-full">
@@ -193,6 +205,9 @@ export default function MessagesPage() {
           conversation={activeConversation}
           onBack={() => setSelectedConversationId(null)}
           onSendMessage={handleSendMessage}
+          onDeleteMessage={handleDeleteMessage}
+          currentUserId={profile?.id}
+          isAdmin={profile?.role === 'admin'}
         />
       </div>
     );

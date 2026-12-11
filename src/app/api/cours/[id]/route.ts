@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { cours } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
 import { ensureCoursPublishedAtColumn } from "@/lib/cours-visibility";
+import { notifyCoursePublished } from "@/lib/notifications";
 import { deleteUploadedFile, parseStoredFileUrl } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +34,10 @@ export async function PATCH(
   const [existing] = await db
     .select({
       id: cours.id,
+      chapitreId: cours.chapitreId,
+      titre: cours.titre,
+      type: cours.type,
+      statut: cours.statut,
       enseignantId: cours.enseignantId,
       mediaUrl: cours.mediaUrl,
     })
@@ -90,6 +95,21 @@ export async function PATCH(
 
     await db.update(cours).set(patch).where(eq(cours.id, id));
 
+    const becamePublishedNow =
+      existing.statut !== "publie" &&
+      d.statut === "publie" &&
+      (!patch.publishedAt || patch.publishedAt.getTime() <= Date.now());
+    if (becamePublishedNow) {
+      await notifyCoursePublished({
+        coursId: existing.id,
+        titre: d.titre ?? existing.titre,
+        type: existing.type,
+        chapitreId: existing.chapitreId,
+        authorId: profile.id,
+        authorName: profile.fullName,
+      });
+    }
+
     // Si le média a été remplacé ou retiré, supprimer l'ancien fichier du stockage
     if (d.media_url !== undefined && existing.mediaUrl && existing.mediaUrl !== d.media_url) {
       const oldRef = parseStoredFileUrl(existing.mediaUrl);
@@ -125,6 +145,10 @@ export async function DELETE(
   const [existing] = await db
     .select({
       id: cours.id,
+      chapitreId: cours.chapitreId,
+      titre: cours.titre,
+      type: cours.type,
+      statut: cours.statut,
       enseignantId: cours.enseignantId,
       mediaUrl: cours.mediaUrl,
     })

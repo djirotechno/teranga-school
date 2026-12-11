@@ -210,14 +210,11 @@ export async function DELETE(
     );
   }
 
-  const canDelete =
-    disc.authorId === profile.id ||
-    profile.role === "enseignant" ||
-    profile.role === "admin";
+  const canDelete = disc.authorId === profile.id || profile.role === "admin";
 
   if (!canDelete) {
     return NextResponse.json(
-      { error: "Action réservée à l'auteur ou à l'équipe pédagogique." },
+      { error: "Action réservée à l'auteur ou à un administrateur." },
       { status: 403 }
     );
   }
