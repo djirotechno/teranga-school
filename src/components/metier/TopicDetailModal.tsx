@@ -13,6 +13,7 @@ import {
   Trash2,
   Loader2,
   ExternalLink,
+  Mail,
 } from 'lucide-react';
 import type { ForumTopic } from '@/types/communication';
 import AudioPlayer from '../media/AudioPlayer';
@@ -34,6 +35,7 @@ interface TopicDetailModalProps {
   onToggleSolved: (topicId: string) => Promise<void> | void;
   onDeleteTopic?: (topicId: string) => Promise<void> | void;
   onDeleteReply?: (topicId: string, replyId: string) => Promise<void> | void;
+  onMessageAuthor?: (topic: ForumTopic) => Promise<void> | void;
   currentUserId?: string;
   isAdmin?: boolean;
   canResolve?: boolean;
@@ -46,6 +48,7 @@ export function TopicDetailModal({
   onToggleSolved,
   onDeleteTopic,
   onDeleteReply,
+  onMessageAuthor,
   currentUserId,
   isAdmin = false,
   canResolve = true,
@@ -62,8 +65,26 @@ export function TopicDetailModal({
   const [deletingTopic, setDeletingTopic] = useState(false);
   const [confirmDeleteReplyId, setConfirmDeleteReplyId] = useState<string | null>(null);
   const [deletingReplyId, setDeletingReplyId] = useState<string | null>(null);
+  const [messagingAuthor, setMessagingAuthor] = useState(false);
 
   if (!topic) return null;
+
+  const canMessageAuthor = Boolean(
+    onMessageAuthor &&
+      topic.authorId &&
+      topic.authorRole === 'Élève' &&
+      topic.authorId !== currentUserId
+  );
+
+  const handleMessageAuthor = async () => {
+    if (!onMessageAuthor || messagingAuthor) return;
+    setMessagingAuthor(true);
+    try {
+      await onMessageAuthor(topic);
+    } finally {
+      setMessagingAuthor(false);
+    }
+  };
 
   const canDeleteCurrentTopic = Boolean(
     onDeleteTopic &&
@@ -190,38 +211,57 @@ export function TopicDetailModal({
                 </div>
               </div>
 
-              {canDeleteCurrentTopic && (
-                confirmDeleteTopic ? (
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      disabled={deletingTopic}
-                      onClick={handleConfirmDeleteTopic}
-                      className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      {deletingTopic ? '...' : 'Supprimer'}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={deletingTopic}
-                      onClick={() => setConfirmDeleteTopic(false)}
-                      className="px-2.5 py-1 rounded-lg bg-white hover:bg-stone-100 text-stone-600 border border-stone-200 text-[11px] font-semibold transition-colors cursor-pointer"
-                    >
-                      Annuler
-                    </button>
-                  </div>
-                ) : (
+              <div className="flex items-center gap-2 shrink-0">
+                {canMessageAuthor && (
                   <button
                     type="button"
-                    onClick={() => setConfirmDeleteTopic(true)}
-                    aria-label="Supprimer cette discussion"
-                    title="Supprimer cette discussion"
-                    className="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 transition-colors shrink-0 cursor-pointer"
+                    disabled={messagingAuthor}
+                    onClick={handleMessageAuthor}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0F3833] hover:bg-[#184540] text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-60"
+                    title={`Envoyer un message privé à ${topic.author}`}
                   >
-                    <Trash2 className="w-4 h-4" />
+                    {messagingAuthor ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Mail className="w-3.5 h-3.5" />
+                    )}
+                    <span>Envoyer un message</span>
                   </button>
-                )
-              )}
+                )}
+
+                {canDeleteCurrentTopic && (
+                  confirmDeleteTopic ? (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={deletingTopic}
+                        onClick={handleConfirmDeleteTopic}
+                        className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {deletingTopic ? '...' : 'Supprimer'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingTopic}
+                        onClick={() => setConfirmDeleteTopic(false)}
+                        className="px-2.5 py-1 rounded-lg bg-white hover:bg-stone-100 text-stone-600 border border-stone-200 text-[11px] font-semibold transition-colors cursor-pointer"
+                      >
+                        Annuler
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteTopic(true)}
+                      aria-label="Supprimer cette discussion"
+                      title="Supprimer cette discussion"
+                      className="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 transition-colors shrink-0 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )
+                )}
+              </div>
             </div>
 
             <h1 className="text-base sm:text-lg font-extrabold text-stone-900 leading-snug">

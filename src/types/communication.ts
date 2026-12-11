@@ -104,6 +104,7 @@ export interface TeacherConvMessage {
 
 export interface TeacherConv {
   id: string;
+  eleveId?: string;
   studentName: string;
   studentClass: string;
   subject?: string;

@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import React, { Suspense, useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Send,
   Loader2,
@@ -40,13 +41,20 @@ function formatAttachmentSize(bytes?: number | null): string {
   return `${Math.max(1, Math.round(bytes / 1024))} Ko`;
 }
 
-export default function EnseignantMessagesPage() {
+function EnseignantMessagesContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const targetEleveId = searchParams.get('eleveId');
+  const targetConvId = searchParams.get('conversationId');
+
   const { profile } = useCurrentProfile();
   const [conversations, setConversations] = useState<TeacherConv[]>([]);
   const [students, setStudents] = useState<StudentOption[]>([]);
   const [myMatieres, setMyMatieres] = useState<Array<{ id: string; nom: string }>>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
+  const handledTargetKeyRef = useRef<string | null>(null);
 
   const [showStudentPicker, setShowStudentPicker] = useState(false);
   const [studentSearch, setStudentSearch] = useState('');
@@ -132,6 +140,7 @@ export default function EnseignantMessagesPage() {
 
         return {
           id: c.id,
+          eleveId: c.eleve_id,
           studentName: c.eleve?.full_name ?? 'Élève',
           studentClass,
           subject: c.matiere_nom ?? undefined,
@@ -153,6 +162,7 @@ export default function EnseignantMessagesPage() {
       setActiveConvId((prev) =>
         prev && mapped.some((c) => c.id === prev) ? prev : mapped[0]?.id ?? null
       );
+      setHasLoadedOnce(true);
     } finally {
       setIsLoading(false);
     }
@@ -161,6 +171,74 @@ export default function EnseignantMessagesPage() {
   useEffect(() => {
     loadConversations();
   }, [loadConversations]);
+
+  // Ouverture directe via ?eleveId=<id> (et/ou ?conversationId=<id>) depuis le forum
+  useEffect(() => {
+    if (!profile || !hasLoadedOnce) return;
+    if (!targetEleveId && !targetConvId) return;
+
+    const key = `${targetConvId ?? ''}|${targetEleveId ?? ''}`;
+    if (handledTargetKeyRef.current === key) return;
+    handledTargetKeyRef.current = key;
+
+    (async () => {
+      const existingById = targetConvId
+        ? conversations.find((c) => c.id === targetConvId)
+        : undefined;
+      const existingByEleve = targetEleveId
+        ? conversations.find((c) => c.eleveId === targetEleveId)
+        : undefined;
+      const existing = existingById ?? existingByEleve;
+
+      if (existing) {
+        setActiveConvId(existing.id);
+        setConversations((prev) =>
+          prev.map((c) => (c.id === existing.id ? { ...c, unread: false } : c))
+        );
+        await fetch(`/api/messages/${existing.id}`, {
+          method: 'PATCH',
+          credentials: 'include',
+        }).catch(() => {});
+        router.replace('/enseignant/messages', { scroll: false });
+        return;
+      }
+
+      if (targetEleveId) {
+        try {
+          const res = await fetch('/api/messages', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({
+              eleve_id: targetEleveId,
+              matiere_id: myMatieres[0]?.id ?? null,
+            }),
+          });
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            setErrorMsg(json.error ?? "Impossible d'ouvrir la conversation avec cet élève.");
+            return;
+          }
+          await loadConversations();
+          if (json?.id) {
+            setActiveConvId(String(json.id));
+          }
+          router.replace('/enseignant/messages', { scroll: false });
+        } catch {
+          setErrorMsg("Erreur réseau lors de l'ouverture de la conversation.");
+        }
+      }
+    })();
+  }, [
+    profile,
+    hasLoadedOnce,
+    targetEleveId,
+    targetConvId,
+    conversations,
+    myMatieres,
+    loadConversations,
+    router,
+  ]);
 
   // SSE Temps réel pour les nouveaux messages
   useEffect(() => {
@@ -775,5 +853,20 @@ export default function EnseignantMessagesPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function EnseignantMessagesPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="max-w-6xl mx-auto py-16 flex items-center justify-center gap-2 text-stone-500 text-sm">
+          <Loader2 className="w-5 h-5 animate-spin text-[#E75A24]" />
+          <span>Chargement de la messagerie...</span>
+        </div>
+      }
+    >
+      <EnseignantMessagesContent />
+    </Suspense>
   );
 }

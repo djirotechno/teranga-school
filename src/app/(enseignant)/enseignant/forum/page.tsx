@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   Mic,
   MessageSquare,
+  Mail,
   CheckCircle2,
   Send,
   Loader2,
@@ -28,6 +30,7 @@ import {
 type StatusFilter = 'all' | 'unsolved' | 'audio' | 'solved';
 
 export default function EnseignantForumPage() {
+  const router = useRouter();
   const { profile } = useCurrentProfile();
   const [topics, setTopics] = useState<ForumTopic[]>([]);
   const [matiereNames, setMatiereNames] = useState<string[]>([]);
@@ -51,6 +54,7 @@ export default function EnseignantForumPage() {
   const [deletingTopicId, setDeletingTopicId] = useState<string | null>(null);
   const [confirmDeleteReplyId, setConfirmDeleteReplyId] = useState<string | null>(null);
   const [deletingReplyId, setDeletingReplyId] = useState<string | null>(null);
+  const [messagingAuthorId, setMessagingAuthorId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
 
   const showToast = (text: string, error = false) => {
@@ -338,6 +342,35 @@ export default function EnseignantForumPage() {
     }
   };
 
+  const handleMessageStudent = async (topic: ForumTopic) => {
+    if (!topic.authorId || messagingAuthorId) return;
+    setMessagingAuthorId(topic.authorId);
+    try {
+      const res = await fetch('/api/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          eleve_id: topic.authorId,
+          matiere_id: topic.matiereId ?? null,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json?.id) {
+        router.push(
+          `/enseignant/messages?eleveId=${encodeURIComponent(topic.authorId)}&conversationId=${encodeURIComponent(String(json.id))}`
+        );
+        return;
+      }
+      // Fallback: laisser /enseignant/messages ouvrir ou initialiser via ?eleveId=
+      router.push(`/enseignant/messages?eleveId=${encodeURIComponent(topic.authorId)}`);
+    } catch {
+      router.push(`/enseignant/messages?eleveId=${encodeURIComponent(topic.authorId)}`);
+    } finally {
+      setMessagingAuthorId(null);
+    }
+  };
+
   const unsolvedCount = topics.filter((t) => !t.isSolved).length;
   const audioCount = topics.filter((t) => t.hasAudio).length;
   const solvedCount = topics.filter((t) => t.isSolved).length;
@@ -573,7 +606,25 @@ export default function EnseignantForumPage() {
                       {activeTopic.time}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center flex-wrap justify-end gap-2 shrink-0">
+                    {activeTopic.authorId &&
+                      activeTopic.authorRole === 'Élève' &&
+                      activeTopic.authorId !== profile?.id && (
+                        <button
+                          type="button"
+                          disabled={messagingAuthorId === activeTopic.authorId}
+                          onClick={() => handleMessageStudent(activeTopic)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#0F3833] hover:bg-[#184540] text-white transition-colors cursor-pointer disabled:opacity-60"
+                          title={`Envoyer un message privé à ${activeTopic.author}`}
+                        >
+                          {messagingAuthorId === activeTopic.authorId ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Mail className="w-3.5 h-3.5" />
+                          )}
+                          <span>Envoyer un message</span>
+                        </button>
+                      )}
                     {profile &&
                       (activeTopic.authorId === profile.id || profile.role === 'admin') && (
                         confirmDeleteTopicId === activeTopic.id ? (
