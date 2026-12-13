@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Send, Mic, CheckCircle2, Loader2, MessageSquare, Trash2 } from 'lucide-react';
+import Link from 'next/link';
+import { Send, Mic, CheckCircle2, Loader2, MessageSquare, Trash2, Mail } from 'lucide-react';
 import AudioPlayer from '../media/AudioPlayer';
 import AudioRecorder from '../media/AudioRecorder';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
@@ -294,7 +295,9 @@ export function CourseComments({
               disabled={isSubmitting || !isRealCourse}
               placeholder={
                 isRealCourse
-                  ? 'Écris ta question ici...'
+                  ? profile?.role === 'enseignant' || profile?.role === 'admin'
+                    ? 'Réponds aux questions des élèves sur ce cours...'
+                    : 'Écris ta question ici...'
                   : 'Aucun cours publié pour commenter pour le moment.'
               }
               className="w-full px-4 py-3 rounded-2xl bg-stone-50 border border-stone-200 text-stone-900 placeholder:text-stone-400 focus:outline-hidden focus:ring-2 focus:ring-[#E75A24]/20 focus:border-[#E75A24] text-xs sm:text-sm transition-all disabled:opacity-60"
@@ -356,6 +359,7 @@ export function CourseComments({
             const canDelete = Boolean(
               profile &&
                 (profile.role === 'admin' ||
+                  profile.role === 'enseignant' ||
                   (comment.authorId && comment.authorId === profile.id))
             );
             return (
@@ -386,38 +390,53 @@ export function CourseComments({
                   </div>
                 </div>
 
-                {canDelete && (
-                  confirmDeleteId === comment.id ? (
-                    <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {profile?.role === 'enseignant' &&
+                    comment.authorRole === 'Élève' &&
+                    comment.authorId && (
+                      <Link
+                        href={`/enseignant/messages?eleveId=${encodeURIComponent(comment.authorId)}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FAF7F2] hover:bg-[#FCEEE7] text-stone-700 hover:text-[#C85A2B] border border-stone-200 text-[11px] font-semibold transition-colors"
+                        title={`Envoyer un message privé à ${comment.authorName}`}
+                      >
+                        <Mail className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">Message</span>
+                      </Link>
+                    )}
+
+                  {canDelete && (
+                    confirmDeleteId === comment.id ? (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={deletingId === comment.id}
+                          onClick={() => handleDeleteComment(comment.id)}
+                          className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          {deletingId === comment.id ? '...' : 'Supprimer'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingId === comment.id}
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600 text-[11px] font-semibold transition-colors cursor-pointer"
+                        >
+                          Annuler
+                        </button>
+                      </div>
+                    ) : (
                       <button
                         type="button"
-                        disabled={deletingId === comment.id}
-                        onClick={() => handleDeleteComment(comment.id)}
-                        className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                        onClick={() => setConfirmDeleteId(comment.id)}
+                        aria-label="Supprimer ce commentaire"
+                        title="Supprimer ce commentaire"
+                        className="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all shrink-0 cursor-pointer"
                       >
-                        {deletingId === comment.id ? '...' : 'Supprimer'}
+                        <Trash2 className="w-4 h-4" />
                       </button>
-                      <button
-                        type="button"
-                        disabled={deletingId === comment.id}
-                        onClick={() => setConfirmDeleteId(null)}
-                        className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600 text-[11px] font-semibold transition-colors cursor-pointer"
-                      >
-                        Annuler
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteId(comment.id)}
-                      aria-label="Supprimer ce commentaire"
-                      title="Supprimer ce commentaire"
-                      className="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all shrink-0 cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )
-                )}
+                    )
+                  )}
+                </div>
               </div>
 
               {/* Comment Body */}

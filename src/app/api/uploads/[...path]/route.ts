@@ -8,6 +8,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { conversations } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import { canAccessVideoByMediaPath } from "@/lib/subscription-access";
 import {
   createPresignedDownloadUrl,
   getMimeTypeForFilename,
@@ -76,6 +77,26 @@ export async function GET(
   }
 
   const filename = safeSegments[safeSegments.length - 1];
+
+  // Contrôle d'abonnement sur les vidéos de cours (1 vidéo gratuite par matière pour les élèves non abonnés)
+  if (bucket === "cours-videos" && profile.role === "eleve") {
+    const mediaPath = `/api/uploads/cours-videos/${safeSegments.join("/")}`;
+    const allowed = await canAccessVideoByMediaPath(
+      profile.id,
+      profile.role,
+      mediaPath
+    );
+    if (!allowed) {
+      return NextResponse.json(
+        {
+          error:
+            "Abonnement requis pour accéder à cette vidéo. Une vidéo gratuite est offerte par matière.",
+          code: "SUBSCRIPTION_REQUIRED",
+        },
+        { status: 403 }
+      );
+    }
+  }
 
   // Pour les vidéos lourdes sur RustFS/S3 : redirection 302 vers une URL présignée (15 min)
   // Les notes vocales (légères) sont servies en same-origin ci-dessous avec HTTP Range (206)

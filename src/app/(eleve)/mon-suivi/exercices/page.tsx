@@ -16,13 +16,35 @@ import {
   X,
   AlertCircle,
   ExternalLink,
+  GraduationCap,
+  HelpCircle,
+  Sparkles,
 } from 'lucide-react';
 import { normalizeMatiereTag } from '@/lib/utils/formatters';
+
+interface StudentQuizQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  correctIndex?: number;
+  explanation?: string;
+}
+
+interface StudentQuizData {
+  questions: StudentQuizQuestion[];
+  source?: 'manual' | 'ai';
+  bacSession?: string;
+  bacSerie?: string;
+}
 
 interface ApiExerciceRow {
   id: string;
   titre: string;
   consignes: string;
+  type?: 'qcm' | 'dissertation' | 'entrainement' | 'devoir' | 'epreuve_bac';
+  difficulte?: 'facile' | 'moyen' | 'difficile';
+  fichier_joint_url?: string | null;
+  quiz_data?: StudentQuizData | null;
   date_limite: string | null;
   matiere_nom: string;
   enseignant_nom: string;
@@ -38,7 +60,7 @@ interface ApiExerciceRow {
   } | null;
 }
 
-type StatusTab = 'all' | 'todo' | 'submitted' | 'corrected';
+type StatusTab = 'all' | 'bac' | 'todo' | 'submitted' | 'corrected';
 
 function formatDate(iso?: string | null): string {
   if (!iso) return 'Sans date limite';
@@ -64,6 +86,18 @@ export default function MonSuiviExercicesPage() {
   const [commentText, setCommentText] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Quiz modal state
+  const [takingQuizExo, setTakingQuizExo] = useState<ApiExerciceRow | null>(null);
+  const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
+  const [quizResult, setQuizResult] = useState<{
+    note: number;
+    correctCount: number;
+    totalQuestions: number;
+    feedback_texte: string;
+    quiz_data: StudentQuizData;
+  } | null>(null);
+  const [submittingQuiz, setSubmittingQuiz] = useState(false);
 
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
   const showToast = (text: string, error = false) => {
@@ -114,22 +148,25 @@ export default function MonSuiviExercicesPage() {
   }, [matiereNames, exercices]);
 
   const counts = useMemo(() => {
+    let bac = 0;
     let todo = 0;
     let submitted = 0;
     let corrected = 0;
     for (const e of exercices) {
+      if (e.type === 'epreuve_bac') bac++;
       const st = e.soumission?.statut;
       if (st === 'corrige') corrected++;
       else if (st === 'envoye') submitted++;
       else todo++;
     }
-    return { all: exercices.length, todo, submitted, corrected };
+    return { all: exercices.length, bac, todo, submitted, corrected };
   }, [exercices]);
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return exercices.filter((e) => {
       const st = e.soumission?.statut;
+      if (statusTab === 'bac' && e.type !== 'epreuve_bac') return false;
       if (statusTab === 'todo' && (st === 'envoye' || st === 'corrige')) return false;
       if (statusTab === 'submitted' && st !== 'envoye') return false;
       if (statusTab === 'corrected' && st !== 'corrige') return false;
@@ -147,6 +184,49 @@ export default function MonSuiviExercicesPage() {
       );
     });
   }, [exercices, statusTab, matiereFilter, searchQuery]);
+
+  const openQuizModal = (exo: ApiExerciceRow) => {
+    setTakingQuizExo(exo);
+    setQuizAnswers({});
+    setQuizResult(null);
+  };
+
+  const handleSubmitQuiz = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!takingQuizExo || submittingQuiz) return;
+    const total = takingQuizExo.quiz_data?.questions?.length ?? 0;
+    if (Object.keys(quizAnswers).length < total) {
+      showToast('Réponds à toutes les questions avant de valider le quiz.', true);
+      return;
+    }
+
+    setSubmittingQuiz(true);
+    try {
+      const res = await fetch(`/api/exercices/${takingQuizExo.id}/soumissions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ quiz_answers: quizAnswers }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(json.error ?? 'Impossible de corriger le quiz.', true);
+        return;
+      }
+
+      setQuizResult({
+        note: Number(json.note ?? 0),
+        correctCount: Number(json.correctCount ?? 0),
+        totalQuestions: Number(json.totalQuestions ?? total),
+        feedback_texte: String(json.feedback_texte ?? ''),
+        quiz_data: json.quiz_data ?? takingQuizExo.quiz_data,
+      });
+      showToast(`Quiz corrigé : ${json.note}/20 !`);
+      await loadExercices();
+    } finally {
+      setSubmittingQuiz(false);
+    }
+  };
 
   const openSubmitModal = (exo: ApiExerciceRow) => {
     setSubmittingExo(exo);
@@ -292,6 +372,7 @@ export default function MonSuiviExercicesPage() {
         {(
           [
             { key: 'all', label: `Tous (${counts.all})` },
+            { key: 'bac', label: `Épreuves Bac (${counts.bac})` },
             { key: 'todo', label: `À faire (${counts.todo})` },
             { key: 'submitted', label: `Envoyés (${counts.submitted})` },
             { key: 'corrected', label: `Corrigés (${counts.corrected})` },
@@ -330,6 +411,10 @@ export default function MonSuiviExercicesPage() {
             const st = exo.soumission?.statut;
             const isCorrected = st === 'corrige';
             const isSubmitted = st === 'envoye';
+            const isBac = exo.type === 'epreuve_bac';
+            const isInteractiveQuiz = Boolean(
+              exo.quiz_data?.questions && exo.quiz_data.questions.length > 0
+            );
 
             return (
               <div
@@ -359,6 +444,21 @@ export default function MonSuiviExercicesPage() {
                       <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-700">
                         {exo.matiere_nom}
                       </span>
+                      {isBac && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#0F3833] text-white">
+                          <GraduationCap className="w-3 h-3" />
+                          <span>
+                            Épreuve Bac
+                            {exo.quiz_data?.bacSession ? ` · ${exo.quiz_data.bacSession}` : ''}
+                          </span>
+                        </span>
+                      )}
+                      {isInteractiveQuiz && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#F0EDFA] text-[#6644B8]">
+                          <HelpCircle className="w-3 h-3" />
+                          <span>Quiz · {exo.quiz_data?.questions.length} questions</span>
+                        </span>
+                      )}
                       {isCorrected && exo.soumission?.note !== null && (
                         <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70">
                           Note : {exo.soumission?.note}/20
@@ -401,20 +501,171 @@ export default function MonSuiviExercicesPage() {
                   >
                     {isCorrected ? 'Voir correction' : 'Consignes'}
                   </button>
-                  {!isCorrected && (
-                    <button
-                      type="button"
-                      onClick={() => openSubmitModal(exo)}
-                      className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#E75A24] hover:bg-[#D04D1B] text-white shadow-xs transition-all inline-flex items-center gap-1.5"
-                    >
-                      <Upload className="w-4 h-4" />
-                      <span>{isSubmitted ? 'Modifier ma copie' : 'Déposer'}</span>
-                    </button>
-                  )}
+                  {!isCorrected &&
+                    (isInteractiveQuiz ? (
+                      <button
+                        type="button"
+                        onClick={() => openQuizModal(exo)}
+                        className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#0F3833] hover:bg-[#184540] text-white shadow-xs transition-all inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Sparkles className="w-4 h-4 text-amber-300" />
+                        <span>Faire le Quiz</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => openSubmitModal(exo)}
+                        className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#E75A24] hover:bg-[#D04D1B] text-white shadow-xs transition-all inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Upload className="w-4 h-4" />
+                        <span>{isSubmitted ? 'Modifier ma copie' : 'Déposer'}</span>
+                      </button>
+                    ))}
                 </div>
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Interactive Quiz Modal */}
+      {takingQuizExo && takingQuizExo.quiz_data && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 border border-stone-200 shadow-2xl space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#F0EDFA] text-[#6644B8]">
+                  <Sparkles className="w-3 h-3" />
+                  <span>Quiz QCM · {takingQuizExo.matiere_nom}</span>
+                </span>
+                <h2 className="text-xl font-extrabold text-stone-900 mt-1.5">
+                  {takingQuizExo.titre}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTakingQuizExo(null)}
+                className="p-2 rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {quizResult ? (
+              <div className="space-y-4">
+                <div className="p-5 rounded-2xl bg-[#0F3833] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs uppercase tracking-wider text-emerald-200 font-bold">
+                      Résultat automatique
+                    </p>
+                    <p className="text-sm text-emerald-50 mt-1">{quizResult.feedback_texte}</p>
+                  </div>
+                  <div className="px-4 py-2 rounded-2xl bg-white text-[#0F3833] text-xl font-black shrink-0 text-center">
+                    {quizResult.note} / 20
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  {quizResult.quiz_data.questions.map((q, idx) => {
+                    const chosen = quizAnswers[q.id];
+                    const isGood = chosen === q.correctIndex;
+                    return (
+                      <div
+                        key={q.id}
+                        className={`p-4 rounded-2xl border space-y-2 ${
+                          isGood
+                            ? 'bg-emerald-50/70 border-emerald-200'
+                            : 'bg-red-50/60 border-red-200'
+                        }`}
+                      >
+                        <p className="text-sm font-bold text-stone-900">
+                          {idx + 1}. {q.question}
+                        </p>
+                        <p className="text-xs text-stone-700">
+                          Ta réponse :{' '}
+                          <span className="font-bold">{q.options[chosen] ?? '—'}</span>
+                        </p>
+                        {!isGood && typeof q.correctIndex === 'number' && (
+                          <p className="text-xs font-bold text-emerald-700">
+                            Bonne réponse : {q.options[q.correctIndex]}
+                          </p>
+                        )}
+                        {q.explanation && (
+                          <p className="text-xs text-stone-600">{q.explanation}</p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setTakingQuizExo(null)}
+                    className="px-5 py-2.5 rounded-xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-sm font-bold cursor-pointer"
+                  >
+                    Terminer
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmitQuiz} className="space-y-4">
+                {takingQuizExo.quiz_data.questions.map((q, idx) => (
+                  <div
+                    key={q.id}
+                    className="p-4 rounded-2xl bg-[#FAF8F4] border border-stone-200 space-y-2.5"
+                  >
+                    <p className="text-sm font-bold text-stone-900">
+                      {idx + 1}. {q.question}
+                    </p>
+                    <div className="space-y-2">
+                      {q.options.map((opt, optIdx) => {
+                        const selected = quizAnswers[q.id] === optIdx;
+                        return (
+                          <button
+                            key={optIdx}
+                            type="button"
+                            onClick={() =>
+                              setQuizAnswers((prev) => ({ ...prev, [q.id]: optIdx }))
+                            }
+                            className={`w-full text-left px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm transition-all cursor-pointer ${
+                              selected
+                                ? 'bg-[#0F3833] text-white border-[#0F3833] font-semibold'
+                                : 'bg-white text-stone-800 border-stone-200 hover:border-[#E75A24]'
+                            }`}
+                          >
+                            <span className="font-bold mr-2">
+                              {String.fromCharCode(65 + optIdx)}.
+                            </span>
+                            {opt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
+                  <button
+                    type="button"
+                    disabled={submittingQuiz}
+                    onClick={() => setTakingQuizExo(null)}
+                    className="px-4 py-2.5 rounded-xl text-sm font-semibold border border-stone-200 text-stone-700 hover:bg-stone-50 cursor-pointer"
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingQuiz}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-sm font-bold cursor-pointer disabled:opacity-60"
+                  >
+                    {submittingQuiz && <Loader2 className="w-4 h-4 animate-spin" />}
+                    <span>Valider mes réponses</span>
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
         </div>
       )}
 
@@ -450,6 +701,17 @@ export default function MonSuiviExercicesPage() {
               <p className="text-sm text-stone-700 whitespace-pre-line leading-relaxed">
                 {selectedExo.consignes}
               </p>
+              {selectedExo.fichier_joint_url && (
+                <a
+                  href={selectedExo.fichier_joint_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 pt-2 text-xs font-bold text-[#0F3833] hover:text-[#E75A24] hover:underline"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Télécharger / Ouvrir le sujet PDF</span>
+                </a>
+              )}
             </div>
 
             {selectedExo.soumission && (
@@ -493,6 +755,34 @@ export default function MonSuiviExercicesPage() {
                 </p>
               </div>
             )}
+
+            {selectedExo.soumission?.statut === 'corrige' &&
+              selectedExo.quiz_data?.questions &&
+              selectedExo.quiz_data.questions.length > 0 && (
+                <div className="space-y-2.5">
+                  <p className="text-xs font-bold text-stone-700 uppercase tracking-wide">
+                    Corrigé détaillé du Quiz
+                  </p>
+                  {selectedExo.quiz_data.questions.map((q, idx) => (
+                    <div
+                      key={q.id}
+                      className="p-3.5 rounded-2xl bg-[#FAF8F4] border border-stone-200 space-y-1.5"
+                    >
+                      <p className="text-xs sm:text-sm font-bold text-stone-900">
+                        {idx + 1}. {q.question}
+                      </p>
+                      {typeof q.correctIndex === 'number' && q.options[q.correctIndex] && (
+                        <p className="text-xs font-semibold text-emerald-700">
+                          Bonne réponse : {q.options[q.correctIndex]}
+                        </p>
+                      )}
+                      {q.explanation && (
+                        <p className="text-xs text-stone-600">{q.explanation}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
 
             <div className="flex items-center justify-end gap-2 pt-2">
               <button

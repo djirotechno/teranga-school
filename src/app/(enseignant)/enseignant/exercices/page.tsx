@@ -18,12 +18,16 @@ import {
   AlertCircle,
   ClipboardCheck,
   BookOpen,
+  Sparkles,
+  GraduationCap,
 } from 'lucide-react';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
 import { getMatiereTagClasses, normalizeMatiereTag } from '@/lib/utils/formatters';
+import QuizBuilder from '@/components/metier/QuizBuilder';
+import type { QuizData, QuizQuestion } from '@/types/pedagogie';
 
-type TabKey = 'mes_exercices' | 'a_corriger' | 'corriges';
-type ExerciceType = 'qcm' | 'dissertation' | 'entrainement' | 'devoir';
+type TabKey = 'mes_exercices' | 'epreuves_bac' | 'a_corriger' | 'corriges';
+type ExerciceType = 'qcm' | 'dissertation' | 'entrainement' | 'devoir' | 'epreuve_bac';
 type ExerciceDifficulty = 'facile' | 'moyen' | 'difficile';
 type PublicationStatus = 'brouillon' | 'publie' | 'archive';
 
@@ -34,6 +38,7 @@ interface TeacherExerciceRow {
   type: ExerciceType;
   difficulte: ExerciceDifficulty;
   fichier_joint_url: string | null;
+  quiz_data?: QuizData | null;
   date_limite: string | null;
   statut: PublicationStatus;
   matiere_id: string;
@@ -79,7 +84,8 @@ const TYPE_LABELS: Record<ExerciceType, string> = {
   devoir: 'Devoir',
   dissertation: 'Dissertation',
   entrainement: 'Entraînement',
-  qcm: 'QCM',
+  qcm: 'Quiz / QCM',
+  epreuve_bac: 'Épreuve Bac',
 };
 
 const DIFFICULTY_LABELS: Record<ExerciceDifficulty, { label: string; cls: string }> = {
@@ -136,6 +142,10 @@ export default function EnseignantExercicesPage() {
   const [dateLimite, setDateLimite] = useState('');
   const [statut, setStatut] = useState<PublicationStatus>('publie');
   const [fichierJointUrl, setFichierJointUrl] = useState<string | null>(null);
+  const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[]>([]);
+  const [quizSource, setQuizSource] = useState<'manual' | 'ai'>('manual');
+  const [bacSession, setBacSession] = useState('');
+  const [bacSerie, setBacSerie] = useState('');
   const [uploadingPdf, setUploadingPdf] = useState(false);
   const [savingExo, setSavingExo] = useState(false);
 
@@ -199,9 +209,17 @@ export default function EnseignantExercicesPage() {
     return tags;
   }, [matieres]);
 
+  const bacExercicesCount = useMemo(
+    () => exercicesList.filter((e) => e.type === 'epreuve_bac').length,
+    [exercicesList]
+  );
+
   const filteredExercices = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return exercicesList.filter((e) => {
+      if (activeTab === 'epreuves_bac' && e.type !== 'epreuve_bac') {
+        return false;
+      }
       if (matiereFilter !== 'Tout' && normalizeMatiereTag(e.matiere_nom) !== matiereFilter) {
         return false;
       }
@@ -213,7 +231,7 @@ export default function EnseignantExercicesPage() {
         (e.chapitre_label && e.chapitre_label.toLowerCase().includes(q))
       );
     });
-  }, [exercicesList, matiereFilter, searchQuery]);
+  }, [activeTab, exercicesList, matiereFilter, searchQuery]);
 
   const filteredPending = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -251,18 +269,22 @@ export default function EnseignantExercicesPage() {
     [chapitres, matiereId]
   );
 
-  const openCreateModal = () => {
+  const openCreateModal = (initialType: ExerciceType = 'devoir') => {
     setEditingExo(null);
     setTitre('');
     setConsignes('');
     const defaultMatId = matieres[0]?.id ?? '';
     setMatiereId(defaultMatId);
     setChapitreId('');
-    setTypeExo('devoir');
+    setTypeExo(initialType);
     setDifficulte('moyen');
     setDateLimite('');
     setStatut('publie');
     setFichierJointUrl(null);
+    setQuizQuestions([]);
+    setQuizSource('manual');
+    setBacSession(initialType === 'epreuve_bac' ? 'Bac 2025' : '');
+    setBacSerie(initialType === 'epreuve_bac' ? 'Terminale L/S' : '');
     setIsEditorOpen(true);
   };
 
@@ -277,6 +299,10 @@ export default function EnseignantExercicesPage() {
     setDateLimite(toDateInputValue(exo.date_limite));
     setStatut(exo.statut);
     setFichierJointUrl(exo.fichier_joint_url);
+    setQuizQuestions(exo.quiz_data?.questions ?? []);
+    setQuizSource(exo.quiz_data?.source ?? 'manual');
+    setBacSession(exo.quiz_data?.bacSession ?? '');
+    setBacSerie(exo.quiz_data?.bacSerie ?? '');
     setIsEditorOpen(true);
   };
 
@@ -326,6 +352,37 @@ export default function EnseignantExercicesPage() {
 
     setSavingExo(true);
     try {
+      const cleanedQuestions =
+        typeExo === 'qcm'
+          ? quizQuestions
+              .map((q) => ({
+                ...q,
+                question: q.question.trim(),
+                options: q.options.map((o) => o.trim()).filter(Boolean),
+                explanation: q.explanation?.trim() || undefined,
+              }))
+              .filter((q) => q.question.length >= 3 && q.options.length >= 2)
+              .map((q) => ({
+                ...q,
+                correctIndex: Math.min(q.correctIndex, q.options.length - 1),
+              }))
+          : [];
+
+      const computedQuizData: QuizData | null =
+        typeExo === 'qcm' && cleanedQuestions.length > 0
+          ? {
+              questions: cleanedQuestions,
+              source: quizSource,
+            }
+          : typeExo === 'epreuve_bac' && (bacSession.trim() || bacSerie.trim())
+          ? {
+              questions: [],
+              source: quizSource,
+              bacSession: bacSession.trim() || undefined,
+              bacSerie: bacSerie.trim() || undefined,
+            }
+          : null;
+
       const payload = {
         ...(editingExo ? { id: editingExo.id } : {}),
         titre: titre.trim(),
@@ -336,6 +393,7 @@ export default function EnseignantExercicesPage() {
         difficulte,
         date_limite: dateLimite ? new Date(`${dateLimite}T23:59:00`).toISOString() : null,
         fichier_joint_url: fichierJointUrl,
+        quiz_data: computedQuizData,
         statut,
       };
 
@@ -465,14 +523,34 @@ export default function EnseignantExercicesPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#E75A24] hover:bg-[#D04D1B] text-white font-bold text-sm shadow-xs transition-all cursor-pointer shrink-0"
-        >
-          <Plus className="w-4 h-4 stroke-[2.5]" />
-          <span>Créer un exercice</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => openCreateModal('qcm')}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-[#0F3833] hover:bg-[#184540] text-white font-bold text-xs sm:text-sm shadow-xs transition-all cursor-pointer"
+          >
+            <Sparkles className="w-4 h-4 text-amber-300" />
+            <span>Générateur de Quiz</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openCreateModal('epreuve_bac')}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-white hover:bg-[#FAF7F2] text-[#0F3833] border border-[#0F3833]/20 font-bold text-xs sm:text-sm shadow-2xs transition-all cursor-pointer"
+          >
+            <GraduationCap className="w-4 h-4 text-[#E75A24]" />
+            <span>+ Épreuve Bac</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openCreateModal('devoir')}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-[#E75A24] hover:bg-[#D04D1B] text-white font-bold text-xs sm:text-sm shadow-xs transition-all cursor-pointer"
+          >
+            <Plus className="w-4 h-4 stroke-[2.5]" />
+            <span>Créer un exercice</span>
+          </button>
+        </div>
       </div>
 
       {/* KPI Strip */}
@@ -521,6 +599,19 @@ export default function EnseignantExercicesPage() {
             }`}
           >
             Mes exercices ({exercicesList.length})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('epreuves_bac')}
+            className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+              activeTab === 'epreuves_bac'
+                ? 'bg-[#0F3833] text-white shadow-xs'
+                : 'bg-white text-stone-600 border border-stone-200 hover:bg-stone-50'
+            }`}
+          >
+            <GraduationCap className="w-4 h-4" />
+            <span>Épreuves Bac ({bacExercicesCount})</span>
           </button>
 
           <button
@@ -605,20 +696,28 @@ export default function EnseignantExercicesPage() {
           <Loader2 className="w-5 h-5 animate-spin text-[#E75A24]" />
           <span>Chargement de vos exercices...</span>
         </div>
-      ) : activeTab === 'mes_exercices' ? (
+      ) : activeTab === 'mes_exercices' || activeTab === 'epreuves_bac' ? (
         filteredExercices.length === 0 ? (
           <div className="bg-white rounded-3xl p-10 border border-[#EAE3D6] text-center space-y-3 text-stone-500">
             <FileText className="w-10 h-10 text-stone-300 mx-auto" />
             <p className="text-sm font-semibold text-stone-700">
-              Aucun exercice trouvé pour le moment.
+              {activeTab === 'epreuves_bac'
+                ? 'Aucune épreuve Bac publiée pour le moment.'
+                : 'Aucun exercice trouvé pour le moment.'}
             </p>
             <button
               type="button"
-              onClick={openCreateModal}
+              onClick={() =>
+                openCreateModal(activeTab === 'epreuves_bac' ? 'epreuve_bac' : 'devoir')
+              }
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#E75A24] text-white text-xs font-bold hover:bg-[#D04D1B] cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>Créer mon premier exercice</span>
+              <span>
+                {activeTab === 'epreuves_bac'
+                  ? 'Publier ma première épreuve Bac'
+                  : 'Créer mon premier exercice'}
+              </span>
             </button>
           </div>
         ) : (
@@ -946,7 +1045,8 @@ export default function EnseignantExercicesPage() {
                     <option value="devoir">Devoir</option>
                     <option value="dissertation">Dissertation</option>
                     <option value="entrainement">Entraînement</option>
-                    <option value="qcm">QCM</option>
+                    <option value="qcm">Quiz / QCM</option>
+                    <option value="epreuve_bac">Épreuve Bac</option>
                   </select>
                 </div>
 
@@ -977,6 +1077,53 @@ export default function EnseignantExercicesPage() {
                   />
                 </div>
               </div>
+
+              {typeExo === 'epreuve_bac' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 p-3.5 rounded-2xl bg-[#FAF7F2] border border-[#EAE3D6]">
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Session / Année du Bac
+                    </label>
+                    <input
+                      type="text"
+                      value={bacSession}
+                      onChange={(e) => setBacSession(e.target.value)}
+                      placeholder="Ex : Bac 2024 — 1er Groupe"
+                      className="w-full px-3.5 py-2 rounded-xl border border-stone-200 bg-white text-sm text-stone-900 focus:outline-none focus:border-[#0F3833]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Série ciblée
+                    </label>
+                    <input
+                      type="text"
+                      value={bacSerie}
+                      onChange={(e) => setBacSerie(e.target.value)}
+                      placeholder="Ex : Terminale L2, S1, S2..."
+                      className="w-full px-3.5 py-2 rounded-xl border border-stone-200 bg-white text-sm text-stone-900 focus:outline-none focus:border-[#0F3833]"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {(typeExo === 'qcm' || typeExo === 'epreuve_bac') && (
+                <QuizBuilder
+                  matiereName={matieres.find((m) => m.id === matiereId)?.nom ?? ''}
+                  chapitreLabel={
+                    editorChapitres.find((c) => c.id === chapitreId)?.titre ?? ''
+                  }
+                  difficulte={difficulte}
+                  mode={typeExo === 'epreuve_bac' ? 'epreuve_bac' : 'qcm'}
+                  questions={quizQuestions}
+                  onChangeQuestions={setQuizQuestions}
+                  onApplyGeneratedMeta={({ titre: t, consignes: c, aiUsed }) => {
+                    if (t) setTitre(t);
+                    if (c) setConsignes(c);
+                    setQuizSource(aiUsed ? 'ai' : 'manual');
+                  }}
+                />
+              )}
 
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">

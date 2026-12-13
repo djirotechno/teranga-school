@@ -42,7 +42,10 @@ export async function DELETE(
     return NextResponse.json({ error: "Commentaire introuvable." }, { status: 404 });
   }
 
-  const canDelete = comment.authorId === profile.id || profile.role === "admin";
+  const canDelete =
+    comment.authorId === profile.id ||
+    profile.role === "enseignant" ||
+    profile.role === "admin";
   if (!canDelete) {
     return NextResponse.json(
       { error: "Vous ne pouvez supprimer que vos propres commentaires." },

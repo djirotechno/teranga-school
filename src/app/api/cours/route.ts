@@ -1,8 +1,15 @@
 import { NextResponse } from "next/server";
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { bibliothequeDocuments, chapitres, cours, enseignantMatieres, matieres } from "@/db/schema";
+import {
+  bibliothequeDocuments,
+  chapitres,
+  cours,
+  coursCommentaires,
+  enseignantMatieres,
+  matieres,
+} from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
 import { ensureCoursPublishedAtColumn } from "@/lib/cours-visibility";
 import { notifyCoursePublished } from "@/lib/notifications";
@@ -72,6 +79,23 @@ export async function GET() {
           .where(eq(cours.enseignantId, profile.id))
           .orderBy(desc(cours.createdAt));
 
+  const coursIds = coursRows.map((r) => r.id);
+  const commentCountMap = new Map<string, number>();
+  if (coursIds.length > 0) {
+    const commentCounts = await db
+      .select({
+        coursId: coursCommentaires.coursId,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(coursCommentaires)
+      .where(inArray(coursCommentaires.coursId, coursIds))
+      .groupBy(coursCommentaires.coursId);
+
+    for (const row of commentCounts) {
+      commentCountMap.set(row.coursId, row.count);
+    }
+  }
+
   let allowedMatieres = await db
     .select({ id: matieres.id, nom: matieres.nom, slug: matieres.slug })
     .from(matieres)
@@ -111,6 +135,7 @@ export async function GET() {
       thumbnail_url: row.thumbnailUrl,
       duree_secondes: row.dureeSecondes,
       vues_count: row.vuesCount,
+      commentaires_count: commentCountMap.get(row.id) ?? 0,
       statut: row.statut,
       published_at: row.publishedAt?.toISOString() ?? null,
       created_at: row.createdAt.toISOString(),

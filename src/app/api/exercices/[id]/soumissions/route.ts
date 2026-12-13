@@ -4,6 +4,10 @@ import { z } from "zod";
 import { db } from "@/db";
 import { exercices, soumissionsExercices } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import {
+  ensureExercicesExtensions,
+  gradeQuizAnswers,
+} from "@/lib/exercices-schema";
 import { createNotification } from "@/lib/notifications";
 
 export const dynamic = "force-dynamic";
@@ -12,10 +16,16 @@ const submitExerciceSchema = z
   .object({
     fichier_rendu_url: z.string().trim().max(500).nullable().optional(),
     commentaire_eleve: z.string().trim().max(4000).nullable().optional(),
+    quiz_answers: z.record(z.string(), z.number().int().min(0)).optional(),
   })
   .refine(
-    (data) => Boolean(data.fichier_rendu_url || data.commentaire_eleve?.trim()),
-    { message: "Veuillez joindre un fichier ou rédiger une réponse." }
+    (data) =>
+      Boolean(
+        data.fichier_rendu_url ||
+          data.commentaire_eleve?.trim() ||
+          (data.quiz_answers && Object.keys(data.quiz_answers).length > 0)
+      ),
+    { message: "Veuillez joindre un fichier, rédiger une réponse ou compléter le quiz." }
   );
 
 const gradeSoumissionSchema = z.object({
@@ -39,8 +49,10 @@ export async function POST(
     return NextResponse.json({ error: "Identifiant d'exercice invalide." }, { status: 400 });
   }
 
+  await ensureExercicesExtensions();
+
   const [exo] = await db
-    .select({ id: exercices.id })
+    .select({ id: exercices.id, quizData: exercices.quizData })
     .from(exercices)
     .where(eq(exercices.id, exerciceId))
     .limit(1);
@@ -60,6 +72,62 @@ export async function POST(
     }
 
     const now = new Date();
+    const hasQuizSubmission = Boolean(
+      parsed.data.quiz_answers &&
+        exo.quizData &&
+        exo.quizData.questions &&
+        exo.quizData.questions.length > 0
+    );
+
+    if (hasQuizSubmission && exo.quizData && parsed.data.quiz_answers) {
+      const graded = gradeQuizAnswers(exo.quizData, parsed.data.quiz_answers);
+      const serializedAnswers = JSON.stringify({
+        type: "quiz_submission",
+        answers: parsed.data.quiz_answers,
+        correctCount: graded.correctCount,
+        totalQuestions: graded.totalQuestions,
+      });
+
+      const [saved] = await db
+        .insert(soumissionsExercices)
+        .values({
+          exerciceId,
+          eleveId: profile.id,
+          fichierRenduUrl: null,
+          commentaireEleve: serializedAnswers,
+          statut: "corrige",
+          note: graded.note.toFixed(2),
+          feedbackTexte: graded.feedbackText,
+          soumisAt: now,
+          corrigeAt: now,
+        })
+        .onConflictDoUpdate({
+          target: [soumissionsExercices.exerciceId, soumissionsExercices.eleveId],
+          set: {
+            commentaireEleve: serializedAnswers,
+            statut: "corrige",
+            note: graded.note.toFixed(2),
+            feedbackTexte: graded.feedbackText,
+            soumisAt: now,
+            corrigeAt: now,
+          },
+        })
+        .returning();
+
+      return NextResponse.json(
+        {
+          id: saved.id,
+          auto_graded: true,
+          note: graded.note,
+          correctCount: graded.correctCount,
+          totalQuestions: graded.totalQuestions,
+          feedback_texte: graded.feedbackText,
+          quiz_data: exo.quizData,
+        },
+        { status: 201 }
+      );
+    }
+
     const [saved] = await db
       .insert(soumissionsExercices)
       .values({

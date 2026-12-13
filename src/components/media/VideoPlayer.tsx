@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
-import Image from 'next/image';
 import {
   Play,
   Pause,
@@ -46,7 +45,6 @@ export function VideoPlayer({
   duration = '18:24',
   durationSeconds = 0,
   mediaUrl,
-  thumbnailUrl = '/images/course-thumbnail.png',
   initialProgressPercent = 0,
   initialPositionSeconds = 0,
   onProgressUpdate,
@@ -200,12 +198,11 @@ export function VideoPlayer({
       ref={playerRef}
       className={`relative w-full aspect-video rounded-3xl overflow-hidden bg-stone-950 shadow-lg group select-none ${className}`}
     >
-      {/* Real Video or Poster Stage */}
+      {/* Real Video or Clean Stage (sans miniature) */}
       {hasRealVideo && mediaUrl ? (
         <video
           ref={videoRef}
           src={mediaUrl}
-          poster={thumbnailUrl || '/images/course-thumbnail.png'}
           playsInline
           preload="metadata"
           onClick={togglePlay}
@@ -256,17 +253,16 @@ export function VideoPlayer({
           className="absolute inset-0 w-full h-full object-contain bg-black cursor-pointer"
         />
       ) : (
-        <div className="absolute inset-0">
-          <Image
-            src={thumbnailUrl || '/images/course-thumbnail.png'}
-            alt={title}
-            fill
-            className={`object-cover transition-transform duration-500 ${
-              isPlaying ? 'scale-105 filter brightness-90' : 'brightness-75'
-            }`}
-            priority
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-br from-[#0F3833] via-[#0B2B27] to-stone-950 flex items-center justify-center p-6">
+          <div className="text-center max-w-md space-y-1.5 opacity-80">
+            <p className="text-xs font-semibold uppercase tracking-widest text-emerald-200/80">
+              Cours vidéo
+            </p>
+            <p className="text-sm sm:text-base font-bold text-white line-clamp-2">
+              {title}
+            </p>
+          </div>
+          <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent pointer-events-none" />
         </div>
       )}
 

@@ -12,6 +12,8 @@ import {
   ExternalLink,
   Loader2,
   BookMarked,
+  Lock,
+  Sparkles,
 } from 'lucide-react';
 import VideoPlayer from '@/components/media/VideoPlayer';
 import PdfViewer from '@/components/media/PdfViewer';
@@ -245,13 +247,52 @@ export default function CoursVideoPage() {
             allowDownload={false}
             heightClassName="h-[70vh] min-h-[460px]"
           />
+        ) : activeLesson.is_locked ? (
+          <div className="relative w-full rounded-3xl overflow-hidden bg-gradient-to-br from-[#0F3833] via-[#0B2B27] to-stone-950 text-white p-7 sm:p-10 shadow-xl border border-white/10">
+            <div className="max-w-xl mx-auto text-center space-y-5">
+              <div className="w-16 h-16 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center mx-auto">
+                <Lock className="w-8 h-8 text-[#E75A24]" />
+              </div>
+
+              <div className="space-y-2">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-white/10 text-emerald-200 border border-white/15">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                  Accès réservé aux abonnés
+                </span>
+                <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight">
+                  Débloque toutes les vidéos de {matiere.nom}
+                </h2>
+                <p className="text-xs sm:text-sm text-emerald-100/80 leading-relaxed">
+                  Tu bénéficies d&apos;une vidéo découverte gratuite dans chaque matière. Pour regarder ce cours et accéder à l&apos;ensemble du programme, des exercices et des corrections, active ton abonnement Téranga S&apos;cool.
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
+                <Link
+                  href="/compte/abonnement"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-[#E75A24] hover:bg-[#D04D1B] text-white font-bold text-sm shadow-lg transition-all"
+                >
+                  <span>Souscrire à l&apos;abonnement (1 500 FCFA)</span>
+                </Link>
+                <Link
+                  href={`/matieres/${matiere.slug}/${chapitre.slug}`}
+                  className="w-full sm:w-auto inline-flex items-center justify-center px-5 py-3 rounded-2xl bg-white/10 hover:bg-white/15 text-white font-semibold text-sm border border-white/15 transition-colors"
+                >
+                  Retour au chapitre
+                </Link>
+              </div>
+
+              <p className="text-[11px] text-emerald-100/60">
+                Paiement rapide par Wave ou Orange Money · Activation immédiate
+              </p>
+            </div>
+          </div>
         ) : (
           <VideoPlayer
             title={activeLesson.titre}
             duration={formatDuration(activeLesson.duree_secondes)}
             durationSeconds={activeLesson.duree_secondes}
             mediaUrl={activeLesson.media_url}
-            thumbnailUrl={activeLesson.thumbnail_url || '/images/course-thumbnail.png'}
             initialProgressPercent={activeLesson.pourcentage}
             initialPositionSeconds={activeLesson.derniere_position_secondes}
             onProgressUpdate={(pct, pos) => reportProgress(pct, pos)}
@@ -362,8 +403,17 @@ export default function CoursVideoPage() {
                 const isVideo = lesson.type === 'video';
                 const isCurrent = lesson.id === activeLesson.id;
 
+                const accessLabel =
+                  isVideo && !data.has_active_subscription
+                    ? lesson.is_locked
+                      ? ' · 🔒 Abonné'
+                      : lesson.is_free_preview
+                      ? ' · Gratuit'
+                      : ''
+                    : '';
+
                 const subtitle = isVideo
-                  ? `Vidéo · ${formatDuration(lesson.duree_secondes)}${
+                  ? `Vidéo · ${formatDuration(lesson.duree_secondes)}${accessLabel}${
                       isCurrent ? ' • En cours de lecture' : lesson.pourcentage > 0 ? ` · ${lesson.pourcentage} %` : ''
                     }`
                   : 'Document PDF du cours';

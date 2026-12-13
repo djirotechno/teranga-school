@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { chapitres, cours, matieres, progressionCours } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import { canAccessCours } from "@/lib/subscription-access";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +63,17 @@ export async function POST(request: Request) {
     }
 
     const d = parsed.data;
+    const access = await canAccessCours(profile.id, profile.role, d.cours_id);
+    if (!access.allowed) {
+      return NextResponse.json(
+        {
+          error: "Abonnement requis pour accéder à ce cours.",
+          code: "SUBSCRIPTION_REQUIRED",
+        },
+        { status: 403 }
+      );
+    }
+
     const now = new Date();
     await db
       .insert(progressionCours)

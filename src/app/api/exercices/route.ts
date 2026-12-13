@@ -13,6 +13,11 @@ import {
   soumissionsExercices,
 } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import {
+  ensureExercicesExtensions,
+  quizDataSchema,
+  sanitizeQuizForStudent,
+} from "@/lib/exercices-schema";
 
 export const dynamic = "force-dynamic";
 
@@ -41,9 +46,12 @@ const createExerciceSchema = z.object({
     .max(6000),
   matiere_id: z.string().uuid("Matière invalide."),
   chapitre_id: z.string().uuid("Chapitre invalide.").nullable().optional(),
-  type: z.enum(["qcm", "dissertation", "entrainement", "devoir"]).default("devoir"),
+  type: z
+    .enum(["qcm", "dissertation", "entrainement", "devoir", "epreuve_bac"])
+    .default("devoir"),
   difficulte: z.enum(["facile", "moyen", "difficile"]).default("moyen"),
   fichier_joint_url: uploadUrlSchema.nullable().optional(),
+  quiz_data: quizDataSchema.nullable().optional(),
   date_limite: z.string().trim().nullable().optional(),
   statut: z.enum(["brouillon", "publie", "archive"]).default("publie"),
 });
@@ -54,9 +62,12 @@ const updateExerciceSchema = z.object({
   consignes: z.string().trim().min(5).max(6000).optional(),
   matiere_id: z.string().uuid().optional(),
   chapitre_id: z.string().uuid().nullable().optional(),
-  type: z.enum(["qcm", "dissertation", "entrainement", "devoir"]).optional(),
+  type: z
+    .enum(["qcm", "dissertation", "entrainement", "devoir", "epreuve_bac"])
+    .optional(),
   difficulte: z.enum(["facile", "moyen", "difficile"]).optional(),
   fichier_joint_url: uploadUrlSchema.nullable().optional(),
+  quiz_data: quizDataSchema.nullable().optional(),
   date_limite: z.string().trim().nullable().optional(),
   statut: z.enum(["brouillon", "publie", "archive"]).optional(),
 });
@@ -68,6 +79,7 @@ function parseOptionalDate(raw?: string | null): Date | null {
 }
 
 export async function GET(request: Request) {
+  await ensureExercicesExtensions();
   const { searchParams } = new URL(request.url);
   const scope = searchParams.get("scope");
 
@@ -84,6 +96,7 @@ export async function GET(request: Request) {
         type: exercices.type,
         difficulte: exercices.difficulte,
         fichierJointUrl: exercices.fichierJointUrl,
+        quizData: exercices.quizData,
         dateLimite: exercices.dateLimite,
         statut: exercices.statut,
         matiereId: exercices.matiereId,
@@ -174,6 +187,7 @@ export async function GET(request: Request) {
         type: e.type,
         difficulte: e.difficulte,
         fichier_joint_url: e.fichierJointUrl,
+        quiz_data: e.quizData ?? null,
         date_limite: e.dateLimite?.toISOString() ?? null,
         statut: e.statut,
         matiere_id: e.matiereId,
@@ -224,6 +238,7 @@ export async function GET(request: Request) {
         type: exercices.type,
         difficulte: exercices.difficulte,
         fichierJointUrl: exercices.fichierJointUrl,
+        quizData: exercices.quizData,
         dateLimite: exercices.dateLimite,
         matiereNom: matieres.nom,
         enseignantNom: profiles.fullName,
@@ -261,6 +276,7 @@ export async function GET(request: Request) {
       type: e.type,
       difficulte: e.difficulte,
       fichier_joint_url: e.fichierJointUrl,
+      quiz_data: sanitizeQuizForStudent(e.quizData, s?.statut === "corrige"),
       date_limite: e.dateLimite?.toISOString() ?? null,
       matiere_nom: e.matiereNom ?? "Matière",
       enseignant_nom: e.enseignantNom ?? "Enseignant",
@@ -294,6 +310,7 @@ export async function POST(request: Request) {
   if (errorResponse) return errorResponse;
 
   try {
+    await ensureExercicesExtensions();
     const body = await request.json();
     const parsed = createExerciceSchema.safeParse(body);
     if (!parsed.success) {
@@ -342,6 +359,7 @@ export async function POST(request: Request) {
         type: d.type,
         difficulte: d.difficulte,
         fichierJointUrl: d.fichier_joint_url ?? null,
+        quizData: d.quiz_data ?? null,
         dateLimite: parseOptionalDate(d.date_limite),
         statut: d.statut,
       })
@@ -362,6 +380,7 @@ export async function PATCH(request: Request) {
   if (errorResponse) return errorResponse;
 
   try {
+    await ensureExercicesExtensions();
     const body = await request.json();
     const parsed = updateExerciceSchema.safeParse(body);
     if (!parsed.success) {
@@ -397,6 +416,7 @@ export async function PATCH(request: Request) {
     if (d.type !== undefined) updates.type = d.type;
     if (d.difficulte !== undefined) updates.difficulte = d.difficulte;
     if (d.fichier_joint_url !== undefined) updates.fichierJointUrl = d.fichier_joint_url;
+    if (d.quiz_data !== undefined) updates.quizData = d.quiz_data;
     if (d.date_limite !== undefined) updates.dateLimite = parseOptionalDate(d.date_limite);
     if (d.statut !== undefined) updates.statut = d.statut;
 

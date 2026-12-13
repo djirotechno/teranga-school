@@ -40,7 +40,13 @@ export const matiereStatusEnum = pgEnum("matiere_status", ["disponible", "biento
 export const coursTypeEnum = pgEnum("cours_type", ["video", "document"]);
 export const publicationStatusEnum = pgEnum("publication_status", ["brouillon", "publie", "archive"]);
 export const documentCategoryEnum = pgEnum("document_category", ["pdf", "fiche", "fascicule", "annales"]);
-export const exerciceTypeEnum = pgEnum("exercice_type", ["qcm", "dissertation", "entrainement", "devoir"]);
+export const exerciceTypeEnum = pgEnum("exercice_type", [
+  "qcm",
+  "dissertation",
+  "entrainement",
+  "devoir",
+  "epreuve_bac",
+]);
 export const exerciceDifficultyEnum = pgEnum("exercice_difficulty", ["facile", "moyen", "difficile"]);
 export const soumissionStatusEnum = pgEnum("soumission_status", ["a_faire", "envoye", "corrige"]);
 export const abonnementStatusEnum = pgEnum("abonnement_status", [
@@ -302,6 +308,18 @@ export const exercices = pgTable("exercices", {
   type: exerciceTypeEnum("type").notNull().default("entrainement"),
   difficulte: exerciceDifficultyEnum("difficulte").notNull().default("moyen"),
   fichierJointUrl: text("fichier_joint_url"),
+  quizData: jsonb("quiz_data").$type<{
+    questions: Array<{
+      id: string;
+      question: string;
+      options: string[];
+      correctIndex: number;
+      explanation?: string;
+    }>;
+    source?: "manual" | "ai";
+    bacSession?: string;
+    bacSerie?: string;
+  } | null>(),
   dateLimite: timestamp("date_limite", { withTimezone: true }),
   statut: publicationStatusEnum("statut").notNull().default("publie"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -475,3 +493,29 @@ export const notifications = pgTable("notifications", {
   isRead: boolean("is_read").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// ----------------------------------------------------------------------------
+// 9. Accès Découverte (1 vidéo gratuite par matière pour élèves non abonnés)
+// ----------------------------------------------------------------------------
+export const freeVideoUnlocks = pgTable(
+  "free_video_unlocks",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    eleveId: uuid("eleve_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    matiereId: uuid("matiere_id")
+      .notNull()
+      .references(() => matieres.id, { onDelete: "cascade" }),
+    coursId: uuid("cours_id")
+      .notNull()
+      .references(() => cours.id, { onDelete: "cascade" }),
+    unlockedAt: timestamp("unlocked_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("free_video_unlocks_eleve_matiere_uidx").on(
+      table.eleveId,
+      table.matiereId
+    ),
+  ]
+);

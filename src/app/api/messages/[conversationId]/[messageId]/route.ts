@@ -66,7 +66,10 @@ export async function DELETE(
     return NextResponse.json({ error: "Message introuvable." }, { status: 404 });
   }
 
-  const canDelete = msg.senderId === profile.id || profile.role === "admin";
+  const canDelete =
+    msg.senderId === profile.id ||
+    profile.role === "enseignant" ||
+    profile.role === "admin";
   if (!canDelete) {
     return NextResponse.json(
       { error: "Vous ne pouvez supprimer que vos propres messages." },

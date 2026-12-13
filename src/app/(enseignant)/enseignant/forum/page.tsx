@@ -626,7 +626,9 @@ export default function EnseignantForumPage() {
                         </button>
                       )}
                     {profile &&
-                      (activeTopic.authorId === profile.id || profile.role === 'admin') && (
+                      (activeTopic.authorId === profile.id ||
+                        profile.role === 'enseignant' ||
+                        profile.role === 'admin') && (
                         confirmDeleteTopicId === activeTopic.id ? (
                           <div className="flex items-center gap-1">
                             <button
@@ -703,7 +705,9 @@ export default function EnseignantForumPage() {
                       const isTeacher = reply.authorRole === 'Enseignant';
                       const canDeleteReply = Boolean(
                         profile &&
-                          (reply.authorId === profile.id || profile.role === 'admin')
+                          (reply.authorId === profile.id ||
+                            profile.role === 'enseignant' ||
+                            profile.role === 'admin')
                       );
                       return (
                         <div

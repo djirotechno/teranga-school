@@ -1,0 +1,140 @@
+import { sql } from "drizzle-orm";
+import { z } from "zod";
+import { db } from "@/db";
+import type { QuizData, QuizQuestion } from "@/types/pedagogie";
+
+export const quizQuestionSchema = z
+  .object({
+    id: z.string().trim().min(1).max(80),
+    question: z.string().trim().min(3, "La question est trop courte.").max(600),
+    options: z
+      .array(z.string().trim().min(1, "Chaque choix doit être renseigné.").max(300))
+      .min(2, "Un QCM doit proposer au moins 2 choix.")
+      .max(6, "Maximum 6 choix par question."),
+    correctIndex: z.number().int().min(0),
+    explanation: z.string().trim().max(800).optional(),
+  })
+  .refine((q) => q.correctIndex < q.options.length, {
+    message: "L'index de la bonne réponse est invalide.",
+  });
+
+export const quizDataSchema = z.object({
+  questions: z.array(quizQuestionSchema).max(40),
+  source: z.enum(["manual", "ai"]).optional(),
+  bacSession: z.string().trim().max(80).optional(),
+  bacSerie: z.string().trim().max(40).optional(),
+});
+
+const globalForExercicesExt = globalThis as unknown as {
+  terangaExercicesExtReady?: Promise<void>;
+};
+
+export async function ensureExercicesExtensions(): Promise<void> {
+  if (!globalForExercicesExt.terangaExercicesExtReady) {
+    globalForExercicesExt.terangaExercicesExtReady = (async () => {
+      await db.execute(sql`
+        ALTER TYPE public.exercice_type ADD VALUE IF NOT EXISTS 'epreuve_bac';
+      `);
+      await db.execute(sql`
+        ALTER TABLE public.exercices ADD COLUMN IF NOT EXISTS quiz_data JSONB;
+      `);
+    })().catch((err) => {
+      globalForExercicesExt.terangaExercicesExtReady = undefined;
+      throw err;
+    });
+  }
+  await globalForExercicesExt.terangaExercicesExtReady;
+}
+
+export interface StudentQuizQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  correctIndex?: number;
+  explanation?: string;
+}
+
+export interface StudentQuizData {
+  questions: StudentQuizQuestion[];
+  source?: "manual" | "ai";
+  bacSession?: string;
+  bacSerie?: string;
+}
+
+/**
+ * Masque les réponses exactes tant que l'élève n'a pas encore soumis le quiz.
+ */
+export function sanitizeQuizForStudent(
+  quizData: QuizData | null | undefined,
+  revealSolutions: boolean
+): StudentQuizData | null {
+  if (!quizData) return null;
+  return {
+    source: quizData.source,
+    bacSession: quizData.bacSession,
+    bacSerie: quizData.bacSerie,
+    questions: (quizData.questions ?? []).map((q: QuizQuestion) =>
+      revealSolutions
+        ? {
+            id: q.id,
+            question: q.question,
+            options: q.options,
+            correctIndex: q.correctIndex,
+            explanation: q.explanation,
+          }
+        : {
+            id: q.id,
+            question: q.question,
+            options: q.options,
+          }
+    ),
+  };
+}
+
+/**
+ * Corrige automatiquement un quiz QCM côté serveur et calcule une note sur 20.
+ */
+export function gradeQuizAnswers(
+  quizData: QuizData,
+  answers: Record<string, number>
+): {
+  note: number;
+  correctCount: number;
+  totalQuestions: number;
+  feedbackText: string;
+} {
+  const questions = quizData.questions ?? [];
+  const totalQuestions = questions.length;
+  if (totalQuestions === 0) {
+    return {
+      note: 0,
+      correctCount: 0,
+      totalQuestions: 0,
+      feedbackText: "Aucune question dans ce quiz.",
+    };
+  }
+
+  let correctCount = 0;
+  for (const q of questions) {
+    if (answers[q.id] === q.correctIndex) {
+      correctCount += 1;
+    }
+  }
+
+  const rawNote = (correctCount / totalQuestions) * 20;
+  const note = Math.round(rawNote * 2) / 2; // arrondi au 0,5 le plus proche
+  const pct = Math.round((correctCount / totalQuestions) * 100);
+
+  let appreciation = "Continue tes efforts et révise les points corrigés ci-dessous.";
+  if (note >= 16) {
+    appreciation = "Excellent travail ! Notion très bien maîtrisée.";
+  } else if (note >= 12) {
+    appreciation = "Bon résultat ! Quelques détails à consolider.";
+  } else if (note >= 10) {
+    appreciation = "Résultat satisfaisant, tu peux encore progresser en relisant les explications.";
+  }
+
+  const feedbackText = `Correction automatique du Quiz : ${correctCount}/${totalQuestions} bonnes réponses (${pct} %). ${appreciation}`;
+
+  return { note, correctCount, totalQuestions, feedbackText };
+}

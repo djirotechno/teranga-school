@@ -277,14 +277,7 @@ export default function ChapitreDetailPage() {
         <div className="flex flex-col gap-7 animate-in fade-in duration-200">
           {featuredVideo && (
             <div className="bg-white rounded-3xl p-4 sm:p-5 shadow-[0_2px_12px_rgba(0,0,0,0.03)] border border-stone-200/80 flex flex-col md:flex-row gap-5 items-stretch md:items-center">
-              <div className="relative group w-full md:w-[320px] lg:w-[360px] h-[190px] shrink-0 rounded-2xl overflow-hidden shadow-xs bg-stone-900">
-                <Image
-                  src={featuredVideo.thumbnail_url || '/images/course-thumbnail.png'}
-                  alt={featuredVideo.titre}
-                  fill
-                  className="object-cover group-hover:scale-105 transition-transform duration-300"
-                  priority
-                />
+              <div className="relative group w-full md:w-[320px] lg:w-[360px] h-[190px] shrink-0 rounded-2xl overflow-hidden shadow-xs bg-gradient-to-br from-[#0F3833] via-[#0B2B27] to-stone-950">
                 <Link
                   href={`/matieres/${matiere.slug}/${chapitre.slug}/cours/${featuredVideo.id}`}
                   className="absolute inset-0 flex items-center justify-center bg-black/15 group-hover:bg-black/25 transition-colors"
@@ -301,7 +294,7 @@ export default function ChapitreDetailPage() {
 
               <div className="flex-1 flex flex-col justify-between py-1 gap-4">
                 <div className="flex flex-col gap-2">
-                  <div>
+                  <div className="flex items-center flex-wrap gap-2">
                     <span
                       className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold"
                       style={{
@@ -311,6 +304,16 @@ export default function ChapitreDetailPage() {
                     >
                       {matiere.nom}
                     </span>
+                    {!data.has_active_subscription &&
+                      (featuredVideo.is_locked ? (
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#0F3833] text-white">
+                          🔒 Abonné
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          Vidéo gratuite
+                        </span>
+                      ))}
                   </div>
                   <h3 className="text-lg sm:text-xl font-bold text-stone-900 tracking-tight leading-snug">
                     {featuredVideo.titre}
@@ -336,12 +339,24 @@ export default function ChapitreDetailPage() {
 
                 <div>
                   <Link
-                    href={`/matieres/${matiere.slug}/${chapitre.slug}/cours/${featuredVideo.id}`}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#E75A24] hover:bg-[#D04D1B] text-white font-bold text-sm shadow-xs hover:shadow-md transition-all cursor-pointer"
+                    href={
+                      featuredVideo.is_locked
+                        ? '/compte/abonnement'
+                        : `/matieres/${matiere.slug}/${chapitre.slug}/cours/${featuredVideo.id}`
+                    }
+                    className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-white font-bold text-sm shadow-xs hover:shadow-md transition-all cursor-pointer ${
+                      featuredVideo.is_locked
+                        ? 'bg-[#0F3833] hover:bg-[#184540]'
+                        : 'bg-[#E75A24] hover:bg-[#D04D1B]'
+                    }`}
                   >
                     <Play className="w-4 h-4 fill-current ml-0.5" />
                     <span>
-                      {featuredVideo.pourcentage > 0 ? 'Reprendre le cours' : 'Commencer le cours'}
+                      {featuredVideo.is_locked
+                        ? 'Débloquer avec l’abonnement'
+                        : featuredVideo.pourcentage > 0
+                        ? 'Reprendre le cours'
+                        : 'Commencer le cours'}
                     </span>
                   </Link>
                 </div>
@@ -363,8 +378,16 @@ export default function ChapitreDetailPage() {
               <div className="flex flex-col gap-2.5">
                 {coursList.map((lesson) => {
                   const isVideo = lesson.type === 'video';
+                  const accessLabel =
+                    isVideo && !data.has_active_subscription
+                      ? lesson.is_locked
+                        ? ' · 🔒 Abonné'
+                        : lesson.is_free_preview
+                        ? ' · Gratuit'
+                        : ''
+                      : '';
                   const subtitle = isVideo
-                    ? `Vidéo · ${formatDuration(lesson.duree_secondes)}${
+                    ? `Vidéo · ${formatDuration(lesson.duree_secondes)}${accessLabel}${
                         lesson.pourcentage > 0 ? ` · ${lesson.pourcentage} %` : ''
                       }`
                     : 'Document PDF du cours';

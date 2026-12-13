@@ -1,0 +1,247 @@
+import { and, asc, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { abonnements, chapitres, cours, freeVideoUnlocks } from "@/db/schema";
+import {
+  ensureCoursPublishedAtColumn,
+  isCoursVisibleToStudent,
+} from "@/lib/cours-visibility";
+import type { UserRole } from "@/types/user";
+
+const globalForFreeUnlocks = globalThis as unknown as {
+  terangaFreeUnlocksReady?: Promise<void>;
+};
+
+/**
+ * Garantit la présence de la table `free_video_unlocks` en base (idempotent).
+ * Contrainte UNIQUE (eleve_id, matiere_id) : au maximum 1 vidéo gratuite par matière.
+ */
+export async function ensureFreeVideoUnlocksTable(): Promise<void> {
+  if (!globalForFreeUnlocks.terangaFreeUnlocksReady) {
+    globalForFreeUnlocks.terangaFreeUnlocksReady = (async () => {
+      await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS public.free_video_unlocks (
+          id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          eleve_id    UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+          matiere_id  UUID NOT NULL REFERENCES public.matieres(id) ON DELETE CASCADE,
+          cours_id    UUID NOT NULL REFERENCES public.cours(id) ON DELETE CASCADE,
+          unlocked_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        );
+      `);
+      await db.execute(sql`
+        CREATE UNIQUE INDEX IF NOT EXISTS free_video_unlocks_eleve_matiere_uidx
+          ON public.free_video_unlocks (eleve_id, matiere_id);
+      `);
+    })().catch((err) => {
+      globalForFreeUnlocks.terangaFreeUnlocksReady = undefined;
+      throw err;
+    });
+  }
+  await globalForFreeUnlocks.terangaFreeUnlocksReady;
+}
+
+/**
+ * Règle pure (testable unitairement) pour savoir si une vidéo est verrouillée.
+ */
+export function evaluateVideoLockState(params: {
+  role: UserRole;
+  hasActiveSubscription: boolean;
+  coursType: "video" | "document";
+  coursId: string;
+  allowedFreeVideoId: string | null;
+}): { isLocked: boolean; isFreePreview: boolean } {
+  if (params.coursType !== "video") {
+    return { isLocked: false, isFreePreview: false };
+  }
+
+  const isFreePreview = Boolean(
+    params.allowedFreeVideoId && params.coursId === params.allowedFreeVideoId
+  );
+
+  if (params.role === "admin" || params.role === "enseignant" || params.hasActiveSubscription) {
+    return { isLocked: false, isFreePreview };
+  }
+
+  return {
+    isLocked: !isFreePreview,
+    isFreePreview,
+  };
+}
+
+/**
+ * Vérifie si l'utilisateur dispose d'un abonnement actif valide (ou est enseignant/admin).
+ */
+export async function hasActiveSubscription(
+  userId: string,
+  role: UserRole
+): Promise<boolean> {
+  if (role === "admin" || role === "enseignant") {
+    return true;
+  }
+
+  const now = new Date();
+  const [active] = await db
+    .select({ id: abonnements.id })
+    .from(abonnements)
+    .where(
+      and(
+        eq(abonnements.eleveId, userId),
+        eq(abonnements.statut, "actif"),
+        or(isNull(abonnements.dateFin), gt(abonnements.dateFin, now))
+      )
+    )
+    .limit(1);
+
+  return Boolean(active);
+}
+
+/**
+ * Retourne l'ID de la 1re vidéo publiée de la matière (Option A : 1re vidéo gratuite fixe).
+ */
+export async function getFirstFreeVideoIdForMatiere(
+  matiereId: string
+): Promise<string | null> {
+  await ensureCoursPublishedAtColumn();
+
+  const [firstVideo] = await db
+    .select({ id: cours.id })
+    .from(cours)
+    .innerJoin(chapitres, eq(cours.chapitreId, chapitres.id))
+    .where(
+      and(
+        eq(chapitres.matiereId, matiereId),
+        eq(cours.type, "video"),
+        isCoursVisibleToStudent()
+      )
+    )
+    .orderBy(asc(chapitres.ordre), asc(cours.ordre), asc(cours.createdAt))
+    .limit(1);
+
+  return firstVideo?.id ?? null;
+}
+
+/**
+ * Retourne l'ID de la vidéo gratuite autorisée pour cet élève dans cette matière :
+ * - Si une entrée existe déjà dans `free_video_unlocks`, la conserve.
+ * - Sinon, retourne la 1re vidéo publiée de la matière (Option A).
+ */
+export async function getAllowedFreeVideoIdForStudent(
+  eleveId: string,
+  matiereId: string
+): Promise<string | null> {
+  await ensureFreeVideoUnlocksTable();
+
+  const [unlocked] = await db
+    .select({ coursId: freeVideoUnlocks.coursId })
+    .from(freeVideoUnlocks)
+    .where(
+      and(
+        eq(freeVideoUnlocks.eleveId, eleveId),
+        eq(freeVideoUnlocks.matiereId, matiereId)
+      )
+    )
+    .limit(1);
+
+  if (unlocked?.coursId) {
+    return unlocked.coursId;
+  }
+
+  return getFirstFreeVideoIdForMatiere(matiereId);
+}
+
+/**
+ * Enregistre la consommation de la vidéo gratuite pour `(eleve_id, matiere_id)`.
+ */
+export async function recordFreeVideoUnlock(
+  eleveId: string,
+  matiereId: string,
+  coursId: string
+): Promise<void> {
+  await ensureFreeVideoUnlocksTable();
+
+  await db
+    .insert(freeVideoUnlocks)
+    .values({ eleveId, matiereId, coursId })
+    .onConflictDoNothing({
+      target: [freeVideoUnlocks.eleveId, freeVideoUnlocks.matiereId],
+    });
+}
+
+/**
+ * Vérifie si un utilisateur a le droit d'accéder à un cours (par son coursId).
+ * Si c'est la vidéo gratuite autorisée, enregistre le déblocage dans `free_video_unlocks`.
+ */
+export async function canAccessCours(
+  userId: string,
+  role: UserRole,
+  coursId: string
+): Promise<{ allowed: boolean; matiereId?: string }> {
+  const isSubscribed = await hasActiveSubscription(userId, role);
+  if (isSubscribed) {
+    return { allowed: true };
+  }
+
+  const [row] = await db
+    .select({
+      id: cours.id,
+      type: cours.type,
+      matiereId: chapitres.matiereId,
+    })
+    .from(cours)
+    .innerJoin(chapitres, eq(cours.chapitreId, chapitres.id))
+    .where(eq(cours.id, coursId))
+    .limit(1);
+
+  if (!row) {
+    return { allowed: false };
+  }
+
+  if (row.type !== "video") {
+    return { allowed: true, matiereId: row.matiereId };
+  }
+
+  const allowedFreeId = await getAllowedFreeVideoIdForStudent(userId, row.matiereId);
+  if (allowedFreeId && allowedFreeId === row.id) {
+    await recordFreeVideoUnlock(userId, row.matiereId, row.id);
+    return { allowed: true, matiereId: row.matiereId };
+  }
+
+  return { allowed: false, matiereId: row.matiereId };
+}
+
+/**
+ * Vérifie si un élève peut streamer un fichier vidéo par son chemin `/api/uploads/cours-videos/...`.
+ */
+export async function canAccessVideoByMediaPath(
+  userId: string,
+  role: UserRole,
+  mediaPath: string
+): Promise<boolean> {
+  const isSubscribed = await hasActiveSubscription(userId, role);
+  if (isSubscribed) {
+    return true;
+  }
+
+  const [row] = await db
+    .select({
+      id: cours.id,
+      type: cours.type,
+      matiereId: chapitres.matiereId,
+    })
+    .from(cours)
+    .innerJoin(chapitres, eq(cours.chapitreId, chapitres.id))
+    .where(eq(cours.mediaUrl, mediaPath))
+    .limit(1);
+
+  // Si aucun cours n'est rattaché à ce chemin, ne pas bloquer à tort
+  if (!row || row.type !== "video") {
+    return true;
+  }
+
+  const allowedFreeId = await getAllowedFreeVideoIdForStudent(userId, row.matiereId);
+  if (allowedFreeId && allowedFreeId === row.id) {
+    await recordFreeVideoUnlock(userId, row.matiereId, row.id);
+    return true;
+  }
+
+  return false;
+}

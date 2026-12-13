@@ -628,7 +628,8 @@ function EnseignantMessagesContent() {
                     const isTeacher = msg.sender === 'teacher';
                     const canDelete = Boolean(
                       profile &&
-                        (profile.role === 'admin' ||
+                        (profile.role === 'enseignant' ||
+                          profile.role === 'admin' ||
                           (msg.senderId ? msg.senderId === profile.id : isTeacher))
                     );
                     const isImageAttachment =

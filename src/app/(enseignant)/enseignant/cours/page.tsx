@@ -17,10 +17,12 @@ import {
   Upload,
   BookOpen,
   CalendarClock,
+  MessageSquare,
 } from 'lucide-react';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
 import { VideoPlayer } from '@/components/media/VideoPlayer';
 import PdfViewer from '@/components/media/PdfViewer';
+import CourseComments from '@/components/metier/CourseComments';
 import { uploadMediaFile, type UploadProgressInfo } from '@/lib/upload-client';
 import type { CoursItem, CoursType, PublicationStatus } from '@/types/pedagogie';
 
@@ -463,6 +465,16 @@ export default function MesCoursPage() {
 
                     <button
                       type="button"
+                      onClick={() => setPreviewing(cours)}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#FCEEE7] text-stone-700 hover:text-[#C85A2B] text-xs font-semibold transition-colors cursor-pointer"
+                      title="Voir et répondre aux commentaires de ce cours"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>{cours.commentaires_count ?? 0}</span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => openEditModal(cours)}
                       className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF7F2] hover:bg-stone-200/70 text-stone-700 text-xs font-semibold transition-colors cursor-pointer"
                       title="Modifier ce cours"
@@ -544,7 +556,6 @@ export default function MesCoursPage() {
                   duration={formatDuration(previewing.duree_secondes, previewing.type)}
                   durationSeconds={previewing.duree_secondes}
                   mediaUrl={previewing.media_url}
-                  thumbnailUrl={previewing.thumbnail_url || '/images/course-thumbnail.png'}
                 />
               ) : (
                 <div className="rounded-2xl bg-[#FAF7F2] border border-stone-200 p-10 text-center space-y-3">
@@ -580,6 +591,21 @@ export default function MesCoursPage() {
                 <p className="whitespace-pre-line">{previewing.description}</p>
               </div>
             )}
+
+            <div className="pt-2 border-t border-stone-200">
+              <CourseComments
+                coursId={previewing.id}
+                chapterTitle={previewing.chapitres?.titre ?? previewing.titre}
+                subjectName={previewing.chapitres?.matieres?.nom ?? 'Cours'}
+                onCountChange={(count) => {
+                  setCoursList((prev) =>
+                    prev.map((c) =>
+                      c.id === previewing.id ? { ...c, commentaires_count: count } : c
+                    )
+                  );
+                }}
+              />
+            </div>
           </div>
         </div>
       )}

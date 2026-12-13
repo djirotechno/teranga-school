@@ -2,7 +2,22 @@ export type MatiereStatus = 'disponible' | 'bientot_disponible';
 export type CoursType = 'video' | 'document';
 export type PublicationStatus = 'brouillon' | 'publie' | 'archive';
 export type DocumentCategory = 'pdf' | 'fiche' | 'fascicule' | 'annales';
-export type ExerciceType = 'qcm' | 'dissertation' | 'entrainement' | 'devoir';
+export type ExerciceType = 'qcm' | 'dissertation' | 'entrainement' | 'devoir' | 'epreuve_bac';
+
+export interface QuizQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation?: string;
+}
+
+export interface QuizData {
+  questions: QuizQuestion[];
+  source?: 'manual' | 'ai';
+  bacSession?: string;
+  bacSerie?: string;
+}
 export type ExerciceDifficulty = 'facile' | 'moyen' | 'difficile';
 export type SoumissionStatus = 'a_faire' | 'envoye' | 'corrige';
 
@@ -46,6 +61,7 @@ export interface CoursItem {
   thumbnail_url: string | null;
   duree_secondes: number;
   vues_count: number;
+  commentaires_count?: number;
   statut: PublicationStatus;
   published_at: string | null;
   created_at: string;
@@ -173,6 +189,8 @@ export interface ChapitreCoursApiItem {
   enseignant_nom: string | null;
   pourcentage: number;
   derniere_position_secondes: number;
+  is_locked?: boolean;
+  is_free_preview?: boolean;
 }
 
 export interface ChapitreExerciceApiItem {
@@ -230,6 +248,7 @@ export interface ChapitreDetailApiResponse {
   exercices: ChapitreExerciceApiItem[];
   ressources: ChapitreRessourceApiItem[];
   discussionsCount: number;
+  has_active_subscription?: boolean;
 }
 
 export interface CoursCommentaireApiItem {

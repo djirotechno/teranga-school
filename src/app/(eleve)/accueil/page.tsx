@@ -243,15 +243,8 @@ export default function AccueilElevePage() {
 
         {/* Video Card */}
         <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 shadow-[0_2px_10px_rgba(0,0,0,0.03)] border border-stone-100 flex flex-col md:flex-row gap-5 items-stretch md:items-center">
-          {/* Thumbnail with Teacher & Blackboard */}
-          <div className="relative group w-full md:w-[320px] lg:w-[360px] h-[190px] shrink-0 rounded-xl overflow-hidden shadow-sm bg-stone-900">
-            <Image
-              src={resumeCourse?.thumbnail_url || '/images/course-thumbnail.png'}
-              alt={resumeCourse?.cours_titre || "L'argumentation : méthodes et exemples"}
-              fill
-              className="object-cover group-hover:scale-105 transition-transform duration-300"
-              priority
-            />
+          {/* Clean Video Card (sans miniature) */}
+          <div className="relative group w-full md:w-[320px] lg:w-[360px] h-[190px] shrink-0 rounded-xl overflow-hidden shadow-sm bg-gradient-to-br from-[#0F3833] via-[#0B2B27] to-stone-950">
             {/* Play Button Overlay (Centered) */}
             <Link
               href={

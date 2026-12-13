@@ -18,6 +18,11 @@ import {
   ensureCoursPublishedAtColumn,
   isCoursVisibleToStudent,
 } from "@/lib/cours-visibility";
+import {
+  evaluateVideoLockState,
+  getAllowedFreeVideoIdForStudent,
+  hasActiveSubscription,
+} from "@/lib/subscription-access";
 
 export const dynamic = "force-dynamic";
 
@@ -116,47 +121,50 @@ export async function GET(
   const coursIds = coursRows.map((c) => c.id);
   const exerciceIds = exerciceRows.map((e) => e.id);
 
-  const [progRows, soumissionRows, commentRows] = await Promise.all([
-    coursIds.length > 0
-      ? db
-          .select({
-            coursId: progressionCours.coursId,
-            pourcentage: progressionCours.pourcentage,
-            dernierePositionSecondes: progressionCours.dernierePositionSecondes,
-          })
-          .from(progressionCours)
-          .where(
-            and(
-              eq(progressionCours.eleveId, profile.id),
-              inArray(progressionCours.coursId, coursIds)
+  const [progRows, soumissionRows, commentRows, isSubscribed, allowedFreeVideoId] =
+    await Promise.all([
+      coursIds.length > 0
+        ? db
+            .select({
+              coursId: progressionCours.coursId,
+              pourcentage: progressionCours.pourcentage,
+              dernierePositionSecondes: progressionCours.dernierePositionSecondes,
+            })
+            .from(progressionCours)
+            .where(
+              and(
+                eq(progressionCours.eleveId, profile.id),
+                inArray(progressionCours.coursId, coursIds)
+              )
             )
-          )
-      : Promise.resolve([]),
-    exerciceIds.length > 0
-      ? db
-          .select({
-            id: soumissionsExercices.id,
-            exerciceId: soumissionsExercices.exerciceId,
-            statut: soumissionsExercices.statut,
-            note: soumissionsExercices.note,
-            soumisAt: soumissionsExercices.soumisAt,
-            corrigeAt: soumissionsExercices.corrigeAt,
-          })
-          .from(soumissionsExercices)
-          .where(
-            and(
-              eq(soumissionsExercices.eleveId, profile.id),
-              inArray(soumissionsExercices.exerciceId, exerciceIds)
+        : Promise.resolve([]),
+      exerciceIds.length > 0
+        ? db
+            .select({
+              id: soumissionsExercices.id,
+              exerciceId: soumissionsExercices.exerciceId,
+              statut: soumissionsExercices.statut,
+              note: soumissionsExercices.note,
+              soumisAt: soumissionsExercices.soumisAt,
+              corrigeAt: soumissionsExercices.corrigeAt,
+            })
+            .from(soumissionsExercices)
+            .where(
+              and(
+                eq(soumissionsExercices.eleveId, profile.id),
+                inArray(soumissionsExercices.exerciceId, exerciceIds)
+              )
             )
-          )
-      : Promise.resolve([]),
-    coursIds.length > 0
-      ? db
-          .select({ id: coursCommentaires.id })
-          .from(coursCommentaires)
-          .where(inArray(coursCommentaires.coursId, coursIds))
-      : Promise.resolve([]),
-  ]);
+        : Promise.resolve([]),
+      coursIds.length > 0
+        ? db
+            .select({ id: coursCommentaires.id })
+            .from(coursCommentaires)
+            .where(inArray(coursCommentaires.coursId, coursIds))
+        : Promise.resolve([]),
+      hasActiveSubscription(profile.id, profile.role),
+      getAllowedFreeVideoIdForStudent(profile.id, matiere.id),
+    ]);
 
   const progByCours = new Map(progRows.map((p) => [p.coursId, p]));
   const soumByExercice = new Map(soumissionRows.map((s) => [s.exerciceId, s]));
@@ -185,12 +193,19 @@ export async function GET(
     },
     cours: coursRows.map((co) => {
       const prog = progByCours.get(co.id);
+      const { isLocked, isFreePreview } = evaluateVideoLockState({
+        role: profile.role,
+        hasActiveSubscription: isSubscribed,
+        coursType: co.type,
+        coursId: co.id,
+        allowedFreeVideoId,
+      });
       return {
         id: co.id,
         titre: co.titre,
         description: co.description,
         type: co.type,
-        media_url: co.mediaUrl,
+        media_url: isLocked ? null : co.mediaUrl,
         thumbnail_url: co.thumbnailUrl,
         duree_secondes: co.dureeSecondes,
         vues_count: co.vuesCount,
@@ -198,6 +213,8 @@ export async function GET(
         enseignant_nom: co.enseignantNom ?? null,
         pourcentage: prog?.pourcentage ?? 0,
         derniere_position_secondes: prog?.dernierePositionSecondes ?? 0,
+        is_locked: isLocked,
+        is_free_preview: isFreePreview,
       };
     }),
     exercices: exerciceRows.map((ex) => {
@@ -233,5 +250,6 @@ export async function GET(
       telechargements_count: d.telechargementsCount,
     })),
     discussionsCount: commentRows.length,
+    has_active_subscription: isSubscribed,
   });
 }
