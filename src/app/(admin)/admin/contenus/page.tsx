@@ -151,7 +151,10 @@ export default function AdminContenusPage() {
   const loadContenus = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/admin/contenus', { credentials: 'include' });
+      const res = await fetch('/api/admin/contenus', {
+        credentials: 'include',
+        cache: 'no-store',
+      });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         showToast(json.error ?? 'Impossible de charger les contenus.', true);

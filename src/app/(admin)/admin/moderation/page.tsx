@@ -8,6 +8,7 @@ import {
   X,
   AlertTriangle,
   EyeOff,
+  Trash2,
   CheckCircle2,
   BookOpen,
   Loader2,
@@ -51,7 +52,10 @@ export default function AdminModerationPage() {
   const loadReports = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/admin/moderation', { credentials: 'include' });
+      const res = await fetch('/api/admin/moderation', {
+        credentials: 'include',
+        cache: 'no-store',
+      });
       const json = await res.json().catch(() => ({}));
 
       if (!res.ok) {
@@ -72,9 +76,16 @@ export default function AdminModerationPage() {
   const handleAction = async (
     reportId: string,
     newStatut: 'traite' | 'rejete',
-    notes: string
+    notes: string,
+    deleteTarget = false
   ) => {
     if (!profile) return;
+    if (
+      deleteTarget &&
+      !window.confirm('Supprimer définitivement le message signalé ? Cette action est irréversible.')
+    ) {
+      return;
+    }
     setSaving(true);
     try {
       const res = await fetch(`/api/admin/moderation/${reportId}`, {
@@ -84,6 +95,7 @@ export default function AdminModerationPage() {
         body: JSON.stringify({
           statut: newStatut,
           notes_moderation: notes,
+          delete_target: deleteTarget,
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -95,7 +107,13 @@ export default function AdminModerationPage() {
 
       setSelectedReport(null);
       await loadReports();
-      showToast(`Décision enregistrée : ${notes}`);
+      showToast(
+        deleteTarget
+          ? json.target_deleted
+            ? 'Message signalé supprimé et signalement marqué comme traité.'
+            : 'Signalement marqué comme traité (message déjà supprimé).'
+          : `Décision enregistrée : ${notes}`
+      );
     } finally {
       setSaving(false);
     }
@@ -259,7 +277,7 @@ export default function AdminModerationPage() {
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row justify-end gap-2.5 pt-3 border-t border-stone-100">
+            <div className="flex flex-col sm:flex-row flex-wrap justify-end gap-2.5 pt-3 border-t border-stone-100">
               <button
                 disabled={saving}
                 onClick={() =>
@@ -267,17 +285,32 @@ export default function AdminModerationPage() {
                 }
                 className="px-4 py-2.5 rounded-xl text-sm font-medium text-stone-700 hover:bg-stone-100 cursor-pointer disabled:opacity-60"
               >
-                Rejeter le signalement
+                Rejeter
               </button>
               <button
                 disabled={saving}
                 onClick={() =>
-                  handleAction(selectedReport.id, 'traite', 'Contenu masqué et consigné')
+                  handleAction(selectedReport.id, 'traite', 'Signalement traité sans suppression')
                 }
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-sm font-semibold cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-sm font-semibold cursor-pointer disabled:opacity-60"
               >
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <EyeOff className="w-4 h-4" />}
-                <span>Marquer comme traité</span>
+                <span>Marquer traité</span>
+              </button>
+              <button
+                disabled={saving}
+                onClick={() =>
+                  handleAction(
+                    selectedReport.id,
+                    'traite',
+                    'Message signalé supprimé par l’administrateur',
+                    true
+                  )
+                }
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold cursor-pointer disabled:opacity-60"
+              >
+                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                <span>Supprimer le message</span>
               </button>
             </div>
           </div>

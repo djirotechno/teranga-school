@@ -15,6 +15,7 @@ import {
   EyeOff,
   RefreshCw,
   Copy,
+  User,
 } from 'lucide-react';
 import { getInitials } from '@/hooks/useCurrentProfile';
 import { normalizeSenegalPhone } from '@/lib/utils/phone';
@@ -88,6 +89,7 @@ export default function AdminUtilisateursPage() {
   const [editNiveau, setEditNiveau] = useState<NiveauScolaire>('Terminale');
   const [saving, setSaving] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [copiedUserId, setCopiedUserId] = useState(false);
 
   // Create user modal state (élève ou enseignant)
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -258,6 +260,7 @@ export default function AdminUtilisateursPage() {
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase();
       return (
+        user.id.toLowerCase().includes(q) ||
         user.full_name.toLowerCase().includes(q) ||
         (user.email ?? '').toLowerCase().includes(q) ||
         (user.phone ?? '').toLowerCase().includes(q) ||
@@ -274,6 +277,17 @@ export default function AdminUtilisateursPage() {
     setEditStatus(user.statut);
     setEditNiveau(user.niveau ?? 'Terminale');
     setShowDeleteConfirm(false);
+    setCopiedUserId(false);
+  };
+
+  const handleCopyUserId = async (id: string) => {
+    try {
+      await navigator.clipboard.writeText(id);
+      setCopiedUserId(true);
+      setTimeout(() => setCopiedUserId(false), 2000);
+    } catch {
+      showToast("Impossible de copier l'identifiant.", true);
+    }
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -419,7 +433,7 @@ export default function AdminUtilisateursPage() {
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Rechercher par nom, téléphone, e-mail, rôle ou statut..."
+          placeholder="Rechercher par ID, nom, téléphone, e-mail, rôle ou statut..."
           className="w-full bg-white border border-stone-200/80 rounded-2xl pl-11 pr-4 py-3 sm:py-3.5 text-sm text-stone-800 placeholder-stone-400 focus:outline-none focus:border-stone-400 shadow-xs"
         />
         {searchQuery && (
@@ -445,45 +459,67 @@ export default function AdminUtilisateursPage() {
           </div>
         ) : (
           <div className="divide-y divide-stone-100">
-            {filteredUsers.map((user) => (
-              <div
-                key={user.id}
-                onClick={() => handleOpenEdit(user)}
-                className="group flex items-center justify-between p-4 sm:p-5 hover:bg-[#FAF8F5]/80 transition-colors cursor-pointer"
-              >
-                <div className="flex items-center gap-4 min-w-0">
-                  <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#E2EBE8] text-[#14443F] font-bold text-sm sm:text-base flex items-center justify-center shrink-0">
-                    {getInitials(user.full_name)}
+            {filteredUsers.map((user) => {
+              const isEleve = user.role === 'eleve';
+              return (
+                <div
+                  key={user.id}
+                  className="flex items-center justify-between p-4 sm:p-5 hover:bg-[#FAF8F5]/80 transition-colors"
+                >
+                  <div className="flex items-center gap-4 min-w-0">
+                    <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#E2EBE8] text-[#14443F] font-bold text-sm sm:text-base flex items-center justify-center shrink-0">
+                      {isEleve ? <User className="w-5 h-5" /> : getInitials(user.full_name)}
+                    </div>
+                    <div className="flex flex-col min-w-0">
+                      {isEleve ? (
+                        <>
+                          <span className="font-mono font-semibold text-[#111827] text-sm sm:text-base truncate">
+                            {user.id}
+                          </span>
+                          <span className="text-xs text-stone-400 mt-0.5">
+                            {ROLE_LABELS[user.role]}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="font-bold text-[#111827] text-base truncate">
+                            {user.full_name}
+                          </span>
+                          <span className="text-sm text-stone-500 mt-0.5 truncate">
+                            {ROLE_LABELS[user.role]}
+                            {user.phone ? ` · ${user.phone}` : ''}
+                            {user.email ? ` · ${user.email}` : ''}
+                          </span>
+                        </>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex flex-col min-w-0">
-                    <span className="font-bold text-[#111827] text-base truncate">
-                      {user.full_name}
-                    </span>
-                    <span className="text-sm text-stone-500 mt-0.5 truncate">
-                      {ROLE_LABELS[user.role]}
-                      {user.niveau && user.role === 'eleve' ? ` · ${user.niveau} ${user.serie ?? ''}` : ''}
-                      {user.phone ? ` · ${user.phone}` : ''}
-                      {user.email ? ` · ${user.email}` : ''}
-                    </span>
-                  </div>
-                </div>
 
-                <div className="flex items-center gap-3 shrink-0 pl-4">
-                  <span
-                    className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
-                      user.statut === 'actif'
-                        ? 'bg-emerald-50 text-emerald-700'
-                        : user.statut === 'en_attente'
-                        ? 'bg-amber-50 text-amber-700'
-                        : 'bg-red-50 text-red-700'
-                    }`}
-                  >
-                    {STATUS_LABELS[user.statut]}
-                  </span>
-                  <Pencil className="w-4 h-4 text-stone-400 group-hover:text-[#0F3833]" />
+                  <div className="flex items-center gap-3 shrink-0 pl-4">
+                    <span
+                      className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
+                        user.statut === 'actif'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : user.statut === 'en_attente'
+                          ? 'bg-amber-50 text-amber-700'
+                          : 'bg-red-50 text-red-700'
+                      }`}
+                    >
+                      {STATUS_LABELS[user.statut]}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEdit(user)}
+                      title="Voir les détails et modifier"
+                      aria-label={`Voir les détails et modifier ${isEleve ? user.id : user.full_name}`}
+                      className="p-2 rounded-xl text-stone-400 hover:text-[#0F3833] hover:bg-stone-100 transition-colors cursor-pointer"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -755,15 +791,91 @@ export default function AdminUtilisateursPage() {
       {editingUser && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
           <div className="fixed inset-0" onClick={() => setEditingUser(null)} />
-          <div className="relative bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full shadow-2xl border border-stone-200 z-10">
+          <div className="relative bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-stone-200 z-10">
             <div className="flex items-center justify-between pb-4 border-b border-stone-100">
-              <h3 className="text-xl font-bold text-[#111827]">Modifier l&apos;utilisateur</h3>
+              <div>
+                <h3 className="text-xl font-bold text-[#111827]">
+                  Détails &amp; modification
+                </h3>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  {ROLE_LABELS[editingUser.role]} · {STATUS_LABELS[editingUser.statut]}
+                </p>
+              </div>
               <button
+                type="button"
                 onClick={() => setEditingUser(null)}
                 className="text-stone-400 hover:text-stone-600 p-1 rounded-lg hover:bg-stone-100 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
+            </div>
+
+            <div className="mt-4 p-4 rounded-2xl bg-[#FAF8F4] border border-stone-200/70 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-stone-500 font-medium shrink-0">ID</span>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="font-mono text-stone-800 truncate">{editingUser.id}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyUserId(editingUser.id)}
+                    title="Copier l'ID"
+                    className="p-1 rounded-md text-stone-400 hover:text-[#0F3833] hover:bg-stone-200/60 transition-colors cursor-pointer shrink-0"
+                  >
+                    {copiedUserId ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-stone-200/60">
+                <div>
+                  <span className="text-stone-400 block">Téléphone</span>
+                  <span className="text-stone-800 font-medium">
+                    {editingUser.phone || 'Non renseigné'}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-stone-400 block">E-mail</span>
+                  <span className="text-stone-800 font-medium break-all">
+                    {editingUser.email || 'Non renseigné'}
+                  </span>
+                </div>
+                {editingUser.role === 'eleve' && (
+                  <div>
+                    <span className="text-stone-400 block">Série</span>
+                    <span className="text-stone-800 font-medium">
+                      {editingUser.serie || 'Non renseignée'}
+                    </span>
+                  </div>
+                )}
+                {editingUser.ville && (
+                  <div>
+                    <span className="text-stone-400 block">Ville</span>
+                    <span className="text-stone-800 font-medium">{editingUser.ville}</span>
+                  </div>
+                )}
+                {editingUser.etablissement && (
+                  <div>
+                    <span className="text-stone-400 block">Établissement</span>
+                    <span className="text-stone-800 font-medium">{editingUser.etablissement}</span>
+                  </div>
+                )}
+                {editingUser.created_at && (
+                  <div>
+                    <span className="text-stone-400 block">Inscrit le</span>
+                    <span className="text-stone-800 font-medium">
+                      {new Date(editingUser.created_at).toLocaleDateString('fr-FR', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                      })}
+                    </span>
+                  </div>
+                )}
+              </div>
             </div>
 
             <form onSubmit={handleSaveEdit} className="space-y-4 pt-4">

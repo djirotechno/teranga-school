@@ -18,6 +18,14 @@ const globalForFreeUnlocks = globalThis as unknown as {
 export async function ensureFreeVideoUnlocksTable(): Promise<void> {
   if (!globalForFreeUnlocks.terangaFreeUnlocksReady) {
     globalForFreeUnlocks.terangaFreeUnlocksReady = (async () => {
+      const existing = await db.execute(sql`
+        SELECT to_regclass('public.free_video_unlocks') AS tbl;
+      `);
+      const firstRow = existing.rows[0] as { tbl?: string | null } | undefined;
+      if (firstRow?.tbl) {
+        return;
+      }
+
       await db.execute(sql`
         CREATE TABLE IF NOT EXISTS public.free_video_unlocks (
           id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),

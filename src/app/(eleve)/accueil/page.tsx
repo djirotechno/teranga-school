@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import {
   BookOpen,
   Globe,
@@ -15,8 +14,6 @@ import {
   Mic,
   MessageCircle,
   BarChart2,
-  ChevronUp,
-  Sparkles,
 } from 'lucide-react';
 import MatiereCard, { MatiereVariant } from '@/components/metier/MatiereCard';
 import FreeDiscoveryBanner from '@/components/metier/FreeDiscoveryBanner';
@@ -43,10 +40,43 @@ interface MatiereItem {
 
 export default function AccueilElevePage() {
   const { profile } = useCurrentProfile();
-  const [showAllMatieres, setShowAllMatieres] = useState(false);
+  const [hasActiveSubscription, setHasActiveSubscription] = useState(false);
   const [resumeCourse, setResumeCourse] = useState<ProgressionResumeItem | null>(null);
 
   useEffect(() => {
+    if (!profile) return;
+
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch('/api/compte', { credentials: 'include' });
+        if (!res.ok) return;
+        const json = await res.json();
+        const abo = json.abonnement as
+          | { statut?: string; date_fin?: string | null }
+          | null
+          | undefined;
+
+        const isActive =
+          abo?.statut === 'actif' &&
+          (!abo.date_fin || new Date(abo.date_fin).getTime() > Date.now());
+
+        if (active) {
+          setHasActiveSubscription(Boolean(isActive));
+        }
+      } catch {
+        // Silencieux en cas d'erreur réseau
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [profile]);
+
+  useEffect(() => {
+    if (!hasActiveSubscription) return;
+
     let active = true;
     (async () => {
       try {
@@ -62,12 +92,12 @@ export default function AccueilElevePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [hasActiveSubscription]);
 
   const firstName = profile?.full_name?.trim().split(/\s+/)[0] || 'Élève';
 
-  // The 3 primary subjects for Terminale L
-  const matieresPrincipales: MatiereItem[] = [
+  // Matières littéraires
+  const matieresLitteraires: MatiereItem[] = [
     {
       title: 'Français',
       subtitle: 'Lire, comprendre, argumenter.',
@@ -89,17 +119,23 @@ export default function AccueilElevePage() {
       icon: Landmark,
       variant: 'philosophie',
     },
+    {
+      title: 'Anglais',
+      subtitle: 'Compréhension et expression écrite.',
+      href: '/matieres',
+      icon: Languages,
+      variant: 'anglais',
+    },
   ];
 
-  // The other subjects revealed when clicking "Voir tout"
-  const autresMatieres: MatiereItem[] = [
+  // Matières scientifiques
+  const matieresScientifiques: MatiereItem[] = [
     {
       title: 'Mathématiques',
       subtitle: 'Algèbre, analyse et probabilités.',
       href: '/matieres/mathematiques',
       icon: Calculator,
       variant: 'maths',
-      badge: 'Terminale S & L',
     },
     {
       title: 'Sciences Physiques',
@@ -107,7 +143,6 @@ export default function AccueilElevePage() {
       href: '/matieres/sciences-physiques',
       icon: Atom,
       variant: 'physique',
-      badge: 'Terminale S',
     },
     {
       title: 'SVT',
@@ -115,15 +150,6 @@ export default function AccueilElevePage() {
       href: '/matieres/svt',
       icon: Dna,
       variant: 'svt',
-      badge: 'Terminale S',
-    },
-    {
-      title: 'Anglais',
-      subtitle: 'Compréhension et expression écrite.',
-      href: '/matieres',
-      icon: Languages,
-      variant: 'anglais',
-      badge: 'Toutes séries',
     },
   ];
 
@@ -154,10 +180,6 @@ export default function AccueilElevePage() {
     },
   ];
 
-  const toggleShowAllMatieres = () => {
-    setShowAllMatieres((prev) => !prev);
-  };
-
   return (
     <div className="flex flex-col gap-7 sm:gap-8 max-w-6xl mx-auto pb-6 select-none sm:select-auto">
       {/* 1. Header Greeting */}
@@ -173,151 +195,130 @@ export default function AccueilElevePage() {
       {/* Bannière discrète pour les élèves non abonnés */}
       <FreeDiscoveryBanner />
 
-      {/* 2. Section: Matières (Principales + Autres matières conditionnelles) */}
-      <section className="flex flex-col gap-3.5 sm:gap-4" id="section-matieres">
-        {/* Les 3 matières principales */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 sm:gap-4">
-          {matieresPrincipales.map((item) => (
-            <MatiereCard
-              key={item.title}
-              title={item.title}
-              subtitle={item.subtitle}
-              href={item.href}
-              icon={item.icon}
-              variant={item.variant}
-            />
-          ))}
-        </div>
-
-        {/* Autres matières révélées lors du clic sur "Voir tout" */}
-        {showAllMatieres && (
-          <div className="flex flex-col gap-3 pt-2 animate-in fade-in slide-in-from-top-3 duration-300">
-            <div className="flex items-center justify-between px-1">
-              <span className="text-xs font-bold uppercase tracking-wider text-stone-500 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-[#E75A24]" />
-                Autres matières au programme
-              </span>
-              <button
-                type="button"
-                onClick={toggleShowAllMatieres}
-                className="text-xs font-semibold text-[#E75A24] hover:underline flex items-center gap-1 cursor-pointer"
-              >
-                <span>Réduire</span>
-                <ChevronUp className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3.5 sm:gap-4">
-              {autresMatieres.map((item) => (
-                <MatiereCard
-                  key={item.title}
-                  title={item.title}
-                  subtitle={item.subtitle}
-                  href={item.href}
-                  icon={item.icon}
-                  variant={item.variant}
-                  badge={item.badge}
-                />
-              ))}
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* 3. Section: Reprendre mon cours avec le bouton "Voir tout" interactif */}
-      <section className="flex flex-col gap-3 sm:gap-3.5">
-        <div className="flex items-center justify-between">
+      {/* 2. Section: Matières regroupées en deux parties distinctes */}
+      <div className="flex flex-col gap-6 sm:gap-7" id="section-matieres">
+        {/* Matières littéraires */}
+        <section className="flex flex-col gap-3 sm:gap-3.5">
           <h2 className="text-base sm:text-lg font-bold text-stone-900 tracking-tight">
-            Reprendre mon cours
+            Matières littéraires
           </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+            {matieresLitteraires.map((item) => (
+              <MatiereCard
+                key={item.title}
+                title={item.title}
+                subtitle={item.subtitle}
+                href={item.href}
+                icon={item.icon}
+                variant={item.variant}
+              />
+            ))}
+          </div>
+        </section>
 
-          {/* Bouton Voir tout / Voir moins qui contrôle l'affichage des autres matières */}
-          <button
-            type="button"
-            onClick={toggleShowAllMatieres}
-            className="text-xs sm:text-sm font-semibold text-[#E75A24] hover:text-[#C84918] transition-colors inline-flex items-center gap-1 cursor-pointer group"
-            title={showAllMatieres ? "Masquer les autres matières" : "Afficher toutes les matières"}
-          >
-            <span>{showAllMatieres ? 'Voir moins' : 'Voir tout'}</span>
-            <span className="text-base leading-none transition-transform group-hover:translate-x-0.5">
-              {showAllMatieres ? '‹' : '›'}
-            </span>
-          </button>
-        </div>
+        {/* Matières scientifiques */}
+        <section className="flex flex-col gap-3 sm:gap-3.5">
+          <h2 className="text-base sm:text-lg font-bold text-stone-900 tracking-tight">
+            Matières scientifiques
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+            {matieresScientifiques.map((item) => (
+              <MatiereCard
+                key={item.title}
+                title={item.title}
+                subtitle={item.subtitle}
+                href={item.href}
+                icon={item.icon}
+                variant={item.variant}
+              />
+            ))}
+          </div>
+        </section>
+      </div>
 
-        {/* Video Card */}
-        <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 shadow-[0_2px_10px_rgba(0,0,0,0.03)] border border-stone-100 flex flex-col md:flex-row gap-5 items-stretch md:items-center">
-          {/* Clean Video Card (sans miniature) */}
-          <div className="relative group w-full md:w-[320px] lg:w-[360px] h-[190px] shrink-0 rounded-xl overflow-hidden shadow-sm bg-gradient-to-br from-[#0F3833] via-[#0B2B27] to-stone-950">
-            {/* Play Button Overlay (Centered) */}
-            <Link
-              href={
-                resumeCourse
-                  ? `/matieres/${resumeCourse.matiere_slug}/${resumeCourse.chapitre_slug}/cours/${resumeCourse.cours_id}`
-                  : '/matieres/francais/argumentation/cours/1'
-              }
-              className="absolute inset-0 flex items-center justify-center bg-black/10 group-hover:bg-black/20 transition-colors"
-              aria-label="Lire la vidéo"
-            >
-              <div className="w-12 h-12 rounded-full bg-white/90 group-hover:bg-white text-stone-900 flex items-center justify-center shadow-lg transition-transform group-hover:scale-110">
-                <Play className="w-5 h-5 fill-current ml-0.5" />
-              </div>
-            </Link>
-
-            {/* Duration Badge (Bottom Right) */}
-            <div className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/80 backdrop-blur-sm text-white text-[11px] font-semibold tracking-wide">
-              {formatSecondsToMmSs(resumeCourse?.duree_secondes ?? 0)}
-            </div>
+      {/* 3. Section: Reprendre mon cours (visible uniquement après abonnement actif) */}
+      {hasActiveSubscription && (
+        <section className="flex flex-col gap-3 sm:gap-3.5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base sm:text-lg font-bold text-stone-900 tracking-tight">
+              Reprendre mon cours
+            </h2>
           </div>
 
-          {/* Details & Actions */}
-          <div className="flex-1 flex flex-col justify-between py-1 gap-4">
-            <div className="flex flex-col gap-2">
-              <div>
-                <Badge variant="peach" size="md">
-                  {resumeCourse?.matiere_nom || 'Français'}
-                </Badge>
-              </div>
-
-              <h3 className="text-lg sm:text-xl font-bold text-stone-900 tracking-tight leading-snug">
-                {resumeCourse?.cours_titre || "L'argumentation : méthodes et exemples"}
-              </h3>
-            </div>
-
-            {/* Progress Section */}
-            <div className="flex flex-col gap-1.5 w-full max-w-xl">
-              <span className="text-xs text-stone-500 font-medium">
-                {resumeCourse ? resumeCourse.pourcentage : 68} % visionné
-              </span>
-              <div className="w-full bg-[#EAE3D6] h-2 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-[#E75A24] rounded-full transition-all duration-300"
-                  style={{ width: `${resumeCourse ? resumeCourse.pourcentage : 68}%` }}
-                />
-              </div>
-            </div>
-
-            {/* CTA Button */}
-            <div>
+          {/* Video Card */}
+          <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 shadow-[0_2px_10px_rgba(0,0,0,0.03)] border border-stone-100 flex flex-col md:flex-row gap-5 items-stretch md:items-center">
+            {/* Clean Video Card (sans miniature) */}
+            <div className="relative group w-full md:w-[320px] lg:w-[360px] h-[190px] shrink-0 rounded-xl overflow-hidden shadow-sm bg-gradient-to-br from-[#0F3833] via-[#0B2B27] to-stone-950">
+              {/* Play Button Overlay (Centered) */}
               <Link
                 href={
                   resumeCourse
                     ? `/matieres/${resumeCourse.matiere_slug}/${resumeCourse.chapitre_slug}/cours/${resumeCourse.cours_id}`
                     : '/matieres/francais/argumentation/cours/1'
                 }
+                className="absolute inset-0 flex items-center justify-center bg-black/10 group-hover:bg-black/20 transition-colors"
+                aria-label="Lire la vidéo"
               >
-                <Button
-                  variant="primary"
-                  size="md"
-                  icon={<Play className="w-4 h-4 fill-current ml-0.5" />}
-                >
-                  Reprendre le cours
-                </Button>
+                <div className="w-12 h-12 rounded-full bg-white/90 group-hover:bg-white text-stone-900 flex items-center justify-center shadow-lg transition-transform group-hover:scale-110">
+                  <Play className="w-5 h-5 fill-current ml-0.5" />
+                </div>
               </Link>
+
+              {/* Duration Badge (Bottom Right) */}
+              <div className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/80 backdrop-blur-sm text-white text-[11px] font-semibold tracking-wide">
+                {formatSecondsToMmSs(resumeCourse?.duree_secondes ?? 0)}
+              </div>
+            </div>
+
+            {/* Details & Actions */}
+            <div className="flex-1 flex flex-col justify-between py-1 gap-4">
+              <div className="flex flex-col gap-2">
+                <div>
+                  <Badge variant="peach" size="md">
+                    {resumeCourse?.matiere_nom || 'Français'}
+                  </Badge>
+                </div>
+
+                <h3 className="text-lg sm:text-xl font-bold text-stone-900 tracking-tight leading-snug">
+                  {resumeCourse?.cours_titre || "L'argumentation : méthodes et exemples"}
+                </h3>
+              </div>
+
+              {/* Progress Section */}
+              <div className="flex flex-col gap-1.5 w-full max-w-xl">
+                <span className="text-xs text-stone-500 font-medium">
+                  {resumeCourse ? resumeCourse.pourcentage : 68} % visionné
+                </span>
+                <div className="w-full bg-[#EAE3D6] h-2 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-[#E75A24] rounded-full transition-all duration-300"
+                    style={{ width: `${resumeCourse ? resumeCourse.pourcentage : 68}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* CTA Button */}
+              <div>
+                <Link
+                  href={
+                    resumeCourse
+                      ? `/matieres/${resumeCourse.matiere_slug}/${resumeCourse.chapitre_slug}/cours/${resumeCourse.cours_id}`
+                      : '/matieres/francais/argumentation/cours/1'
+                  }
+                >
+                  <Button
+                    variant="primary"
+                    size="md"
+                    icon={<Play className="w-4 h-4 fill-current ml-0.5" />}
+                  >
+                    Reprendre le cours
+                  </Button>
+                </Link>
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* 4. Section: Tes espaces */}
       <section className="flex flex-col gap-3 sm:gap-3.5">

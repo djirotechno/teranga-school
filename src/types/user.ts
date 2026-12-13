@@ -60,18 +60,29 @@ export interface AdminUserRow {
   niveau: NiveauScolaire | null;
   serie: SerieScolaire | null;
   statut: AccountStatus;
+  ville?: string | null;
+  etablissement?: string | null;
+  created_at?: string;
 }
 
 export interface AdminSubscriptionRow {
   id: string;
   eleve_id: string;
   eleveName: string;
+  elevePhone?: string | null;
+  eleveEmail?: string | null;
   plan_nom: string;
   statut: AbonnementStatus;
+  date_debut?: string | null;
   date_fin: string | null;
   montant_xof: number;
   methode_paiement: PaiementMethode;
   paytech_ref: string | null;
+  paytech_token?: string | null;
+  validated_by?: string | null;
+  validated_by_name?: string | null;
+  validated_at?: string | null;
+  created_at?: string;
 }
 
 export interface StudentOption {

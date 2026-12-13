@@ -9,6 +9,19 @@ const globalForCoursVisibility = globalThis as unknown as {
 export async function ensureCoursPublishedAtColumn(): Promise<void> {
   if (!globalForCoursVisibility.terangaPublishedAtReady) {
     globalForCoursVisibility.terangaPublishedAtReady = (async () => {
+      const existing = await db.execute(sql`
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name = 'cours'
+          AND column_name = 'published_at'
+        LIMIT 1;
+      `);
+
+      if (existing.rows.length > 0) {
+        return;
+      }
+
       await db.execute(sql`
         ALTER TABLE public.cours
           ADD COLUMN IF NOT EXISTS published_at TIMESTAMPTZ;

@@ -47,20 +47,11 @@ interface NewQuestionModalProps {
   chapitres?: ForumChapitreOption[];
 }
 
-const FALLBACK_MATIERE_TAGS = [
-  'Français',
-  'Histoire-Géo',
-  'Philosophie',
-  'Mathématiques',
-  'Sciences Physiques',
-  'SVT',
-];
-
 export function NewQuestionModal({
   isOpen,
   onClose,
   onSubmit,
-  initialMatiere = 'Français',
+  initialMatiere = 'Général',
   matieres = [],
   chapitres = [],
 }: NewQuestionModalProps) {
@@ -79,8 +70,8 @@ export function NewQuestionModal({
 
   const matiereOptions = useMemo(() => {
     const tags: string[] = [];
-    const source = matieres.length > 0 ? matieres.map((m) => normalizeMatiereTag(m.nom)) : FALLBACK_MATIERE_TAGS;
-    for (const t of source) {
+    for (const m of matieres) {
+      const t = normalizeMatiereTag(m.nom);
       if (t && t !== 'Général' && !tags.includes(t)) {
         tags.push(t);
       }

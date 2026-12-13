@@ -32,6 +32,14 @@ const globalForNotifications = globalThis as unknown as {
 export async function ensureNotificationsTable(): Promise<void> {
   if (!globalForNotifications.terangaNotifTableReady) {
     globalForNotifications.terangaNotifTableReady = (async () => {
+      const existing = await db.execute(sql`
+        SELECT to_regclass('public.notifications') AS tbl;
+      `);
+      const firstRow = existing.rows[0] as { tbl?: string | null } | undefined;
+      if (firstRow?.tbl) {
+        return;
+      }
+
       await db.execute(sql`
         DO $$ BEGIN
           CREATE TYPE public.notification_type AS ENUM (

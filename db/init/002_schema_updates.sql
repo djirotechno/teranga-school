@@ -1,0 +1,48 @@
+-- ============================================================================
+-- Migration 002 : Colonnes & tables récentes + droits pour le rôle applicatif
+-- À exécuter une seule fois avec le compte propriétaire (ex: postgres) :
+--   psql -U postgres -d teranga_scool -f db/init/002_schema_updates.sql
+-- ============================================================================
+
+-- 1. Publication programmée des cours
+ALTER TABLE public.cours
+  ADD COLUMN IF NOT EXISTS published_at TIMESTAMPTZ;
+
+CREATE INDEX IF NOT EXISTS idx_cours_statut_published_at
+  ON public.cours (statut, published_at);
+
+-- 2. Quiz QCM & Épreuves Bac sur les exercices
+ALTER TYPE public.exercice_type ADD VALUE IF NOT EXISTS 'epreuve_bac';
+
+ALTER TABLE public.exercices
+  ADD COLUMN IF NOT EXISTS quiz_data JSONB;
+
+-- 3. Accès découverte (1 vidéo gratuite par matière pour élèves non abonnés)
+CREATE TABLE IF NOT EXISTS public.free_video_unlocks (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  eleve_id    UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  matiere_id  UUID NOT NULL REFERENCES public.matieres(id) ON DELETE CASCADE,
+  cours_id    UUID NOT NULL REFERENCES public.cours(id) ON DELETE CASCADE,
+  unlocked_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS free_video_unlocks_eleve_matiere_uidx
+  ON public.free_video_unlocks (eleve_id, matiere_id);
+
+-- 4. Donner les droits au rôle applicatif `teranga` (si présent et non propriétaire)
+DO $$
+DECLARE
+  r RECORD;
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'teranga') THEN
+    EXECUTE 'GRANT USAGE, CREATE ON SCHEMA public TO teranga';
+    EXECUTE 'GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO teranga';
+    EXECUTE 'GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO teranga';
+
+    FOR r IN
+      SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tableowner <> 'teranga'
+    LOOP
+      EXECUTE format('ALTER TABLE public.%I OWNER TO teranga', r.tablename);
+    END LOOP;
+  END IF;
+END $$;

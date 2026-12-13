@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { Sparkles, ArrowRight } from 'lucide-react';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
+import { openPricingPlanModal } from '@/components/metier/PricingPlanModal';
 
 export function FreeDiscoveryBanner({ className = '' }: { className?: string }) {
   const { profile } = useCurrentProfile();
@@ -60,13 +60,14 @@ export function FreeDiscoveryBanner({ className = '' }: { className?: string }) 
         </p>
       </div>
 
-      <Link
-        href="/compte/abonnement"
-        className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-xs sm:text-sm font-bold transition-colors shrink-0 shadow-xs"
+      <button
+        type="button"
+        onClick={openPricingPlanModal}
+        className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-xs sm:text-sm font-bold transition-colors shrink-0 shadow-xs cursor-pointer"
       >
-        <span>Activer mon accès</span>
+        <span>Activer mon abonnement</span>
         <ArrowRight className="w-3.5 h-3.5" />
-      </Link>
+      </button>
     </div>
   );
 }

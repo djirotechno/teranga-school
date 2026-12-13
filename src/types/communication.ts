@@ -117,6 +117,7 @@ export interface TeacherConv {
 
 export interface SignalementItem {
   id: string;
+  target_id?: string;
   target_type: SignalementTargetType;
   motif: string;
   extrait: string | null;

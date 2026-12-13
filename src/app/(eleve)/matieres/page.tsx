@@ -9,6 +9,7 @@ import {
   Calculator,
   Atom,
   Dna,
+  Languages,
   ArrowLeft,
   ChevronRight,
   Clock,
@@ -35,9 +36,9 @@ interface MatiereItem {
   border: string;
   isAvailable: boolean;
   level: string;
-  chaptersCount?: number;
-  videosCount?: number;
-  previewChapters?: string[];
+  chaptersCount: number;
+  videosCount: number;
+  previewChapters: string[];
 }
 
 const ICON_BY_SLUG: Record<string, React.ComponentType<{ className?: string; strokeWidth?: number }>> = {
@@ -47,103 +48,23 @@ const ICON_BY_SLUG: Record<string, React.ComponentType<{ className?: string; str
   mathematiques: Calculator,
   'sciences-physiques': Atom,
   svt: Dna,
+  anglais: Languages,
 };
 
-const FALLBACK_MATIERES: MatiereItem[] = [
-    {
-      id: 'francais',
-      name: 'Français',
-      slug: 'francais',
-      desc: 'Littérature, dissertation, grammaire, méthodologie et argumentation.',
-      icon: BookOpen,
-      bg: 'bg-[#FBECE2]',
-      text: 'text-[#C85A2B]',
-      border: 'border-[#F4DACB]',
-      isAvailable: true,
-      level: 'Terminale L & S',
-      chaptersCount: 12,
-      videosCount: 36,
-      previewChapters: ["L'argumentation : méthodes et exemples", 'La dissertation littéraire', 'La poésie négro-africaine'],
-    },
-    {
-      id: 'histoire-geo',
-      name: 'Histoire-Géographie',
-      slug: 'histoire-geo',
-      desc: 'Le Sénégal contemporain, la décolonisation et les mutations géopolitiques mondiales.',
-      icon: Globe,
-      bg: 'bg-[#EBF4EE]',
-      text: 'text-[#236B48]',
-      border: 'border-[#D9EADB]',
-      isAvailable: true,
-      level: 'Terminale L & S',
-      chaptersCount: 9,
-      videosCount: 28,
-      previewChapters: ['Les relations internationales depuis 1945', "La décolonisation de l'Afrique", 'Le Sénégal : économie et population'],
-    },
-    {
-      id: 'philosophie',
-      name: 'Philosophie',
-      slug: 'philosophie',
-      desc: 'Épistémologie, métaphysique, morale, esthétique et philosophie politique.',
-      icon: Landmark,
-      bg: 'bg-[#F0EDFA]',
-      text: 'text-[#6644B8]',
-      border: 'border-[#E2DCF4]',
-      isAvailable: true,
-      level: 'Terminale L & S',
-      chaptersCount: 8,
-      videosCount: 24,
-      previewChapters: ['La conscience et l’inconscient', 'Science et vérité', 'L’État et la liberté'],
-    },
-    {
-      id: 'mathematiques',
-      name: 'Mathématiques',
-      slug: 'mathematiques',
-      desc: 'Algèbre, analyse, suites numériques, fonctions exponentielles, géométrie et probabilités.',
-      icon: Calculator,
-      bg: 'bg-[#E6F0FA]',
-      text: 'text-[#1D63B8]',
-      border: 'border-[#D0E2F7]',
-      isAvailable: false,
-      level: 'Terminale S & L',
-      chaptersCount: 10,
-      videosCount: 30,
-      previewChapters: ['Fonctions logarithmes et exponentielles', 'Suites et limites', 'Nombres complexes et géométrie'],
-    },
-    {
-      id: 'sciences-physiques',
-      name: 'Sciences Physiques',
-      slug: 'sciences-physiques',
-      desc: 'Cinématique, dynamique, électromagnétisme, chimie organique et solutions aqueuses.',
-      icon: Atom,
-      bg: 'bg-[#FEF3E2]',
-      text: 'text-[#B86B1D]',
-      border: 'border-[#F7E5C8]',
-      isAvailable: false,
-      level: 'Terminale S',
-      chaptersCount: 14,
-      videosCount: 42,
-      previewChapters: ['Lois de Newton et mouvements', 'Circuits RLC et oscillations', 'Acides, bases et réactions d’oxydoréduction'],
-    },
-    {
-      id: 'svt',
-      name: 'SVT',
-      slug: 'svt',
-      desc: 'Sciences de la Vie et de la Terre : génétique humaine, immunologie et géologie du Sénégal.',
-      icon: Dna,
-      bg: 'bg-[#EAF7EE]',
-      text: 'text-[#1B7843]',
-      border: 'border-[#CEEFD8]',
-      isAvailable: false,
-      level: 'Terminale S',
-      chaptersCount: 11,
-      videosCount: 33,
-      previewChapters: ['Brassages génétiques et méiose', 'Le système immunitaire et ses dysfonctionnements', 'Tectonique des plaques et géologie locale'],
-    },
-];
+const STYLE_BY_SLUG: Record<string, { bg: string; text: string; border: string }> = {
+  francais: { bg: 'bg-[#FBECE2]', text: 'text-[#C85A2B]', border: 'border-[#F4DACB]' },
+  'histoire-geo': { bg: 'bg-[#EBF4EE]', text: 'text-[#236B48]', border: 'border-[#D9EADB]' },
+  philosophie: { bg: 'bg-[#F0EDFA]', text: 'text-[#6644B8]', border: 'border-[#E2DCF4]' },
+  mathematiques: { bg: 'bg-[#E6F0FA]', text: 'text-[#1D63B8]', border: 'border-[#D0E2F7]' },
+  'sciences-physiques': { bg: 'bg-[#FEF3E2]', text: 'text-[#B86B1D]', border: 'border-[#F7E5C8]' },
+  svt: { bg: 'bg-[#EAF7EE]', text: 'text-[#1B7843]', border: 'border-[#CEEFD8]' },
+  anglais: { bg: 'bg-[#FDF2F8]', text: 'text-[#BE185D]', border: 'border-[#FBCFE8]' },
+};
 
 export default function MatieresPage() {
-  const [matieres, setMatieres] = useState<MatiereItem[]>(FALLBACK_MATIERES);
+  const [matieres, setMatieres] = useState<MatiereItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [activeFilter, setActiveFilter] = useState<'all' | 'available' | 'coming_soon'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedComingSoon, setSelectedComingSoon] = useState<MatiereItem | null>(null);
@@ -154,31 +75,35 @@ export default function MatieresPage() {
     let active = true;
     (async () => {
       try {
-        const res = await fetch('/api/matieres', { credentials: 'include' });
-        if (!res.ok) return;
+        const res = await fetch('/api/matieres', { credentials: 'include', cache: 'no-store' });
+        if (!res.ok) {
+          if (active) setLoadError('Impossible de charger les matières pour le moment.');
+          return;
+        }
         const json = await res.json();
         const rows: MatiereCatalogItem[] = json.matieres ?? [];
-        if (!active || rows.length === 0) return;
+        if (!active) return;
 
         const mapped: MatiereItem[] = rows.map((m) => {
-          const fallback = FALLBACK_MATIERES.find((f) => f.slug === m.slug);
+          const style = STYLE_BY_SLUG[m.slug] ?? {
+            bg: 'bg-[#FBECE2]',
+            text: 'text-[#C85A2B]',
+            border: 'border-[#F4DACB]',
+          };
           return {
             id: m.id,
             name: m.nom,
             slug: m.slug,
-            desc: m.description || fallback?.desc || '',
+            desc: m.description ?? '',
             icon: ICON_BY_SLUG[m.slug] ?? BookOpen,
-            bg: fallback?.bg ?? 'bg-[#FBECE2]',
-            text: fallback?.text ?? 'text-[#C85A2B]',
-            border: fallback?.border ?? 'border-[#F4DACB]',
+            bg: style.bg,
+            text: style.text,
+            border: style.border,
             isAvailable: m.statut === 'disponible',
             level: m.niveau_cible,
-            chaptersCount: m.chaptersCount || fallback?.chaptersCount || 0,
-            videosCount: m.videosCount || fallback?.videosCount || 0,
-            previewChapters:
-              m.previewChapters.length > 0
-                ? m.previewChapters
-                : fallback?.previewChapters ?? [],
+            chaptersCount: m.chaptersCount ?? 0,
+            videosCount: m.videosCount ?? 0,
+            previewChapters: m.previewChapters ?? [],
           };
         });
 
@@ -189,7 +114,9 @@ export default function MatieresPage() {
         }
         setNotifiedSubjects(notifMap);
       } catch {
-        // garde le catalogue par défaut
+        if (active) setLoadError('Erreur réseau lors du chargement des matières.');
+      } finally {
+        if (active) setIsLoading(false);
       }
     })();
     return () => {
@@ -374,24 +301,64 @@ export default function MatieresPage() {
       </div>
 
       {/* Grid of Matieres Cards */}
-      {filteredMatieres.length === 0 ? (
+      {isLoading ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <div
+              key={idx}
+              className="bg-white rounded-2xl sm:rounded-3xl p-5 sm:p-6 border border-stone-200/80 shadow-xs h-[230px] animate-pulse flex flex-col justify-between"
+            >
+              <div className="flex items-start justify-between">
+                <div className="w-12 h-12 rounded-2xl bg-stone-200/70" />
+                <div className="w-24 h-6 rounded-full bg-stone-200/70" />
+              </div>
+              <div className="space-y-2 mt-4">
+                <div className="h-5 w-1/2 rounded-lg bg-stone-200/70" />
+                <div className="h-3 w-1/3 rounded-lg bg-stone-100" />
+                <div className="h-3 w-full rounded-lg bg-stone-100" />
+              </div>
+              <div className="pt-3.5 border-t border-stone-100 flex items-center justify-between">
+                <div className="h-3 w-32 rounded-lg bg-stone-100" />
+                <div className="h-7 w-7 rounded-full bg-stone-100" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : loadError ? (
+        <div className="bg-white rounded-3xl p-10 text-center border border-stone-200/80 shadow-xs flex flex-col items-center gap-3">
+          <div className="w-12 h-12 rounded-full bg-stone-100 flex items-center justify-center text-stone-400">
+            <BookOpen className="w-6 h-6" />
+          </div>
+          <h3 className="text-base font-bold text-stone-800">Pas de cours disponible</h3>
+        </div>
+      ) : filteredMatieres.length === 0 ? (
         <div className="bg-white rounded-3xl p-10 text-center border border-stone-200/80 shadow-xs flex flex-col items-center gap-3">
           <div className="w-12 h-12 rounded-full bg-stone-100 flex items-center justify-center text-stone-400">
             <Search className="w-6 h-6" />
           </div>
-          <h3 className="text-base font-bold text-stone-800">Aucune matière trouvée</h3>
-          <p className="text-xs sm:text-sm text-stone-500 max-w-sm">
-            Aucun résultat ne correspond à votre recherche « {searchQuery} ». Essayez un autre terme ou réinitialisez les filtres.
-          </p>
-          <button
-            onClick={() => {
-              setSearchQuery('');
-              setActiveFilter('all');
-            }}
-            className="mt-2 text-xs font-semibold text-[#E75A24] hover:underline"
-          >
-            Réinitialiser les filtres
-          </button>
+          <h3 className="text-base font-bold text-stone-800">
+            {searchQuery.trim() || activeFilter !== 'all'
+              ? 'Aucune matière trouvée'
+              : 'Pas de cours disponible'}
+          </h3>
+          {(searchQuery.trim() || activeFilter !== 'all') && (
+            <>
+              <p className="text-xs sm:text-sm text-stone-500 max-w-sm">
+                {searchQuery.trim()
+                  ? `Aucun résultat ne correspond à votre recherche « ${searchQuery} ». Essayez un autre terme ou réinitialisez les filtres.`
+                  : 'Aucune matière ne correspond à ce filtre pour le moment.'}
+              </p>
+              <button
+                onClick={() => {
+                  setSearchQuery('');
+                  setActiveFilter('all');
+                }}
+                className="mt-2 text-xs font-semibold text-[#E75A24] hover:underline"
+              >
+                Réinitialiser les filtres
+              </button>
+            </>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
@@ -443,7 +410,10 @@ export default function MatieresPage() {
                   {m.isAvailable ? (
                     <div className="flex items-center gap-1.5 text-xs font-medium text-stone-500">
                       <Video className="w-3.5 h-3.5 text-[#E75A24]" />
-                      <span>{m.chaptersCount} chapitres • {m.videosCount} vidéos</span>
+                      <span>
+                        {m.chaptersCount} chapitre{m.chaptersCount > 1 ? 's' : ''} •{' '}
+                        {m.videosCount} vidéo{m.videosCount > 1 ? 's' : ''}
+                      </span>
                     </div>
                   ) : (
                     <div className="flex items-center gap-1.5 text-xs font-medium text-amber-700">
@@ -559,23 +529,25 @@ export default function MatieresPage() {
               </p>
 
               {/* Preview of chapters being prepared */}
-              <div className="bg-stone-50 rounded-2xl p-4 border border-stone-200/80">
-                <div className="flex items-center gap-2 text-xs font-bold text-stone-800 uppercase tracking-wider mb-2.5">
-                  <GraduationCap className="w-4 h-4 text-[#E75A24]" />
-                  Aperçu du contenu en préparation
+              {selectedComingSoon.previewChapters.length > 0 && (
+                <div className="bg-stone-50 rounded-2xl p-4 border border-stone-200/80">
+                  <div className="flex items-center gap-2 text-xs font-bold text-stone-800 uppercase tracking-wider mb-2.5">
+                    <GraduationCap className="w-4 h-4 text-[#E75A24]" />
+                    Aperçu du contenu en préparation
+                  </div>
+                  <ul className="space-y-2">
+                    {selectedComingSoon.previewChapters.map((chap, idx) => (
+                      <li
+                        key={idx}
+                        className="text-xs sm:text-[13px] text-stone-700 flex items-start gap-2"
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0 mt-1.5" />
+                        <span>{chap}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-                <ul className="space-y-2">
-                  {selectedComingSoon.previewChapters?.map((chap, idx) => (
-                    <li
-                      key={idx}
-                      className="text-xs sm:text-[13px] text-stone-700 flex items-start gap-2"
-                    >
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0 mt-1.5" />
-                      <span>{chap}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              )}
 
               {/* Key Features included */}
               <div className="grid grid-cols-2 gap-2.5 text-xs text-stone-600">

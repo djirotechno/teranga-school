@@ -30,6 +30,7 @@ export async function GET() {
       .select({
         id: cours.id,
         chapitreId: cours.chapitreId,
+        type: cours.type,
       })
       .from(cours)
       .where(
@@ -55,6 +56,7 @@ export async function GET() {
 
   const videosByMatiere = new Map<string, number>();
   for (const co of coursRows) {
+    if (co.type !== "video") continue;
     const mId = chapToMatiere.get(co.chapitreId);
     if (!mId) continue;
     videosByMatiere.set(mId, (videosByMatiere.get(mId) ?? 0) + 1);

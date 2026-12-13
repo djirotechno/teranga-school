@@ -13,14 +13,18 @@ import {
   ZoomIn,
   ZoomOut,
   Maximize2,
-  CheckCircle,
-  BookMarked
 } from 'lucide-react';
-import { BIBLIOTHEQUE_DOCUMENTS, DocumentItem } from '@/lib/constants/bibliotheque';
 import { normalizeMatiereTag } from '@/lib/utils/formatters';
 import type { BibliothequeApiDoc } from '@/types/pedagogie';
 
-interface LiveDocumentItem extends DocumentItem {
+interface LiveDocumentItem {
+  id: string;
+  title: string;
+  matiere: string;
+  format: string;
+  size: string;
+  pagesCount: number;
+  description: string;
   fichierUrl?: string | null;
 }
 
@@ -36,7 +40,8 @@ function formatFileSize(bytes: number): string {
 }
 
 export default function BibliothequePage() {
-  const [documents, setDocuments] = useState<LiveDocumentItem[]>(BIBLIOTHEQUE_DOCUMENTS);
+  const [documents, setDocuments] = useState<LiveDocumentItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [matiereNames, setMatiereNames] = useState<string[]>([]);
   const [activeMatiere, setActiveMatiere] = useState<string>('Tout');
   const [searchQuery, setSearchQuery] = useState('');
@@ -49,8 +54,8 @@ export default function BibliothequePage() {
     (async () => {
       try {
         const [res, matRes] = await Promise.all([
-          fetch('/api/bibliotheque', { credentials: 'include' }),
-          fetch('/api/matieres', { credentials: 'include' }).catch(() => null),
+          fetch('/api/bibliotheque', { credentials: 'include', cache: 'no-store' }),
+          fetch('/api/matieres', { credentials: 'include', cache: 'no-store' }).catch(() => null),
         ]);
         if (matRes && matRes.ok) {
           const matJson = await matRes.json().catch(() => ({}));
@@ -58,39 +63,29 @@ export default function BibliothequePage() {
             setMatiereNames(matJson.matieres.map((m: { nom: string }) => m.nom));
           }
         }
-        if (!res.ok) return;
+        if (!res.ok) {
+          if (active) setDocuments([]);
+          return;
+        }
         const json = await res.json();
         const rows: BibliothequeApiDoc[] = json.documents ?? [];
-        if (!active || rows.length === 0) return;
+        if (!active) return;
 
-        const mapped: LiveDocumentItem[] = rows.map((row) => {
-          const fallback = BIBLIOTHEQUE_DOCUMENTS.find((d) => d.id === row.slug);
-          return {
-            id: row.id,
-            title: row.titre,
-            matiere: normalizeMatiereTag(row.matiere_nom),
-            format: row.categorie.toUpperCase() === 'PDF' ? 'PDF' : row.categorie,
-            size: formatFileSize(row.taille_octets),
-            pagesCount: row.nombre_pages ?? fallback?.pagesCount ?? 1,
-            description: row.description,
-            fichierUrl: row.fichier_url,
-            content: fallback?.content ?? {
-              title: row.titre,
-              level: 'Terminale',
-              intro: row.description || 'Support pédagogique officiel Téranga S’cool.',
-              sections: [
-                {
-                  heading: 'Aperçu du document',
-                  points: [row.description || 'Téléchargez le PDF pour consulter l’intégralité du fascicule.'],
-                },
-              ],
-              retainedPoints: ['Disponible en téléchargement PDF pour réviser hors ligne.'],
-            },
-          };
-        });
+        const mapped: LiveDocumentItem[] = rows.map((row) => ({
+          id: row.id,
+          title: row.titre,
+          matiere: normalizeMatiereTag(row.matiere_nom),
+          format: row.categorie.toUpperCase() === 'PDF' ? 'PDF' : row.categorie,
+          size: formatFileSize(row.taille_octets),
+          pagesCount: Math.max(1, row.nombre_pages ?? 1),
+          description: row.description ?? '',
+          fichierUrl: row.fichier_url,
+        }));
         setDocuments(mapped);
       } catch {
-        // garde la liste de référence
+        if (active) setDocuments([]);
+      } finally {
+        if (active) setIsLoading(false);
       }
     })();
     return () => {
@@ -110,9 +105,6 @@ export default function BibliothequePage() {
       if (d.matiere && !base.includes(d.matiere)) {
         base.push(d.matiere);
       }
-    }
-    if (base.length === 1) {
-      base.push('Français', 'Histoire-Géo', 'Philosophie', 'Mathématiques', 'Sciences Physiques', 'SVT');
     }
     return base;
   }, [matiereNames, documents]);
@@ -207,23 +199,43 @@ export default function BibliothequePage() {
         )}
       </div>
 
-      {/* Document cards list matching provided image */}
+      {/* Document cards list */}
       <div className="flex flex-col gap-3 sm:gap-3.5">
-        {filteredDocuments.length === 0 ? (
-          <div className="bg-white rounded-2xl p-8 border border-stone-200/70 text-center flex flex-col items-center justify-center gap-3 text-stone-500">
-            <FileText className="w-10 h-10 text-stone-300" />
-            <p className="text-sm font-medium">
-              Aucun document ne correspond à votre recherche.
-            </p>
-            <button
-              onClick={() => {
-                setSearchQuery('');
-                setActiveMatiere('Tout');
-              }}
-              className="text-xs text-[#E75A24] font-semibold underline underline-offset-4"
+        {isLoading ? (
+          Array.from({ length: 4 }).map((_, idx) => (
+            <div
+              key={idx}
+              className="bg-white rounded-2xl p-4 sm:p-4.5 border border-stone-200/70 flex items-center justify-between gap-4 animate-pulse"
             >
-              Réinitialiser les filtres
-            </button>
+              <div className="flex items-center gap-4 flex-1">
+                <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-stone-200/70 shrink-0" />
+                <div className="space-y-2 flex-1 max-w-md">
+                  <div className="h-4 w-2/3 rounded-lg bg-stone-200/70" />
+                  <div className="h-3 w-1/3 rounded-lg bg-stone-100" />
+                </div>
+              </div>
+              <div className="h-9 w-20 rounded-xl bg-stone-100 shrink-0" />
+            </div>
+          ))
+        ) : filteredDocuments.length === 0 ? (
+          <div className="bg-white rounded-2xl p-10 border border-stone-200/70 text-center flex flex-col items-center justify-center gap-3 text-stone-500">
+            <FileText className="w-10 h-10 text-stone-300" />
+            <p className="text-sm font-bold text-stone-800">
+              {searchQuery.trim() || activeMatiere !== 'Tout'
+                ? 'Aucun document ne correspond à votre recherche.'
+                : 'Pas de document disponible'}
+            </p>
+            {(searchQuery.trim() || activeMatiere !== 'Tout') && (
+              <button
+                onClick={() => {
+                  setSearchQuery('');
+                  setActiveMatiere('Tout');
+                }}
+                className="text-xs text-[#E75A24] font-semibold underline underline-offset-4"
+              >
+                Réinitialiser les filtres
+              </button>
+            )}
           </div>
         ) : (
           filteredDocuments.map((doc) => (
@@ -352,68 +364,23 @@ export default function BibliothequePage() {
                 {/* Academic Header Banner */}
                 <div className="border-b border-stone-200 pb-5 text-center">
                   <p className="text-[11px] uppercase tracking-wider font-semibold text-stone-400">
-                    République du Sénégal · Espace Élève Téranga S'cool
+                    République du Sénégal · Espace Élève Téranga S&apos;cool
                   </p>
                   <h1 className="text-xl sm:text-2xl font-black text-stone-900 mt-2">
-                    {readingDoc.content.title}
+                    {readingDoc.title}
                   </h1>
                   <p className="text-xs font-semibold text-[#C85A2B] mt-1">
-                    {readingDoc.content.level} · {readingDoc.matiere}
+                    {readingDoc.matiere}
                   </p>
                 </div>
 
-                {/* Introduction Box */}
+                {/* Description Box */}
                 <div className="p-4 rounded-xl bg-[#FAF7F2] border-l-4 border-[#C85A2B] text-xs sm:text-sm text-stone-700 leading-relaxed">
-                  <p className="font-semibold text-stone-900 mb-1">Introduction</p>
-                  <p>{readingDoc.content.intro}</p>
-                </div>
-
-                {/* Document Sections */}
-                <div className="space-y-6">
-                  {readingDoc.content.sections.map((section, idx) => (
-                    <div key={idx} className="space-y-2">
-                      <h3 className="font-bold text-sm sm:text-base text-stone-900 border-b border-stone-100 pb-1">
-                        {section.heading}
-                      </h3>
-                      <ul className="space-y-1.5 pl-2">
-                        {section.points.map((pt, pIdx) => (
-                          <li
-                            key={pIdx}
-                            className="text-xs sm:text-sm text-stone-700 flex items-start gap-2 leading-relaxed"
-                          >
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#C85A2B] mt-2 shrink-0" />
-                            <span>{pt}</span>
-                          </li>
-                        ))}
-                      </ul>
-
-                      {section.tip && (
-                        <div className="mt-2.5 p-3 rounded-lg bg-amber-50/80 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
-                          <BookMarked className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                          <div>
-                            <span className="font-bold">Conseil pour l'examen : </span>
-                            {section.tip}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-
-                {/* Retained Key Points Box */}
-                <div className="mt-4 p-4 rounded-xl bg-emerald-50/70 border border-emerald-200/80">
-                  <div className="flex items-center gap-2 mb-2 text-emerald-900 font-bold text-xs sm:text-sm">
-                    <CheckCircle className="w-4 h-4 text-emerald-600" />
-                    <span>L'essentiel à retenir pour le Bac</span>
-                  </div>
-                  <ul className="space-y-1 text-xs text-emerald-800">
-                    {readingDoc.content.retainedPoints.map((item, rIdx) => (
-                      <li key={rIdx} className="flex items-center gap-2">
-                        <span className="w-1 h-1 rounded-full bg-emerald-500 shrink-0" />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <p className="font-semibold text-stone-900 mb-1">Résumé pédagogique</p>
+                  <p>
+                    {readingDoc.description ||
+                      'Support pédagogique officiel Téranga S’cool.'}
+                  </p>
                 </div>
 
                   {/* Sheet Footer */}

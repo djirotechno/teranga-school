@@ -2,15 +2,30 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { signalements } from "@/db/schema";
+import {
+  bibliothequeDocuments,
+  coursCommentaires,
+  forumDiscussions,
+  forumReponses,
+  signalements,
+} from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import { deleteUploadedFile, parseStoredFileUrl } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
 const treatSignalementSchema = z.object({
   statut: z.enum(["traite", "rejete"]),
   notes_moderation: z.string().trim().min(1).max(1000),
+  delete_target: z.boolean().optional().default(false),
 });
+
+async function cleanupStoredFile(url?: string | null) {
+  const parsed = parseStoredFileUrl(url);
+  if (parsed) {
+    await deleteUploadedFile(parsed.bucket, parsed.key).catch(() => {});
+  }
+}
 
 export async function PATCH(
   request: Request,
@@ -34,7 +49,64 @@ export async function PATCH(
       );
     }
 
-    const [updated] = await db
+    const [existing] = await db
+      .select({
+        id: signalements.id,
+        targetType: signalements.targetType,
+        targetId: signalements.targetId,
+      })
+      .from(signalements)
+      .where(eq(signalements.id, id))
+      .limit(1);
+
+    if (!existing) {
+      return NextResponse.json({ error: "Signalement introuvable." }, { status: 404 });
+    }
+
+    let targetDeleted = false;
+
+    // Seul l'administrateur peut supprimer le message / contenu signalé depuis la modération
+    if (parsed.data.delete_target) {
+      if (existing.targetType === "forum_discussion") {
+        const [deleted] = await db
+          .delete(forumDiscussions)
+          .where(eq(forumDiscussions.id, existing.targetId))
+          .returning({ id: forumDiscussions.id, audioUrl: forumDiscussions.audioUrl });
+        if (deleted) {
+          targetDeleted = true;
+          await cleanupStoredFile(deleted.audioUrl);
+        }
+      } else if (existing.targetType === "forum_reponse") {
+        const [deleted] = await db
+          .delete(forumReponses)
+          .where(eq(forumReponses.id, existing.targetId))
+          .returning({ id: forumReponses.id, audioUrl: forumReponses.audioUrl });
+        if (deleted) {
+          targetDeleted = true;
+          await cleanupStoredFile(deleted.audioUrl);
+        }
+      } else if (existing.targetType === "commentaire") {
+        const [deleted] = await db
+          .delete(coursCommentaires)
+          .where(eq(coursCommentaires.id, existing.targetId))
+          .returning({ id: coursCommentaires.id, audioUrl: coursCommentaires.audioUrl });
+        if (deleted) {
+          targetDeleted = true;
+          await cleanupStoredFile(deleted.audioUrl);
+        }
+      } else if (existing.targetType === "bibliotheque") {
+        const [deleted] = await db
+          .delete(bibliothequeDocuments)
+          .where(eq(bibliothequeDocuments.id, existing.targetId))
+          .returning({ id: bibliothequeDocuments.id, fichierUrl: bibliothequeDocuments.fichierUrl });
+        if (deleted) {
+          targetDeleted = true;
+          await cleanupStoredFile(deleted.fichierUrl);
+        }
+      }
+    }
+
+    await db
       .update(signalements)
       .set({
         statut: parsed.data.statut,
@@ -42,14 +114,9 @@ export async function PATCH(
         treatedAt: new Date(),
         notesModeration: parsed.data.notes_moderation,
       })
-      .where(eq(signalements.id, id))
-      .returning({ id: signalements.id });
+      .where(eq(signalements.id, id));
 
-    if (!updated) {
-      return NextResponse.json({ error: "Signalement introuvable." }, { status: 404 });
-    }
-
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, target_deleted: targetDeleted });
   } catch (err) {
     console.error("[PATCH /api/admin/moderation/[id]]", err);
     return NextResponse.json(

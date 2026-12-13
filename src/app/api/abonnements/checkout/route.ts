@@ -71,6 +71,16 @@ export async function POST(request: Request) {
       );
     }
 
+    if (!provider.isConfigured()) {
+      return NextResponse.json(
+        {
+          error:
+            "Le paiement automatique en ligne (Wave / Orange Money) n'est pas encore configuré sur ce serveur.",
+        },
+        { status: 503 }
+      );
+    }
+
     const reference = `PD-SN-${Date.now().toString(36).toUpperCase()}-${crypto
       .randomBytes(3)
       .toString("hex")
@@ -87,22 +97,6 @@ export async function POST(request: Request) {
         paytechRef: reference,
       })
       .returning();
-
-    // Si les clés PayDunya ne sont pas encore configurées (ex. dev local), fallback propre vers validation manuelle
-    if (!provider.isConfigured()) {
-      return NextResponse.json(
-        {
-          mode: "manual",
-          provider: provider.name,
-          checkout_url: null,
-          token: null,
-          message:
-            "Paiement en ligne non configuré sur cet environnement. Votre demande a été enregistrée pour validation manuelle.",
-          abonnement: serializeAbonnement(created),
-        },
-        { status: 201 }
-      );
-    }
 
     const appOrigin = resolveAppOrigin(request);
     const returnUrl = `${appOrigin}/compte?tab=abonnement&payment=success&ref=${encodeURIComponent(reference)}`;

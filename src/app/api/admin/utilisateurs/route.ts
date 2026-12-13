@@ -62,6 +62,9 @@ export async function GET() {
       niveau: profiles.niveau,
       serie: profiles.serie,
       statut: profiles.statut,
+      ville: profiles.ville,
+      etablissement: profiles.etablissement,
+      created_at: profiles.createdAt,
     })
     .from(profiles)
     .orderBy(desc(profiles.createdAt));

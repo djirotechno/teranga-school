@@ -13,7 +13,7 @@ import {
 } from '@/lib/utils/formatters';
 
 export default function MessagesPage() {
-  const { profile } = useCurrentProfile();
+  const { profile, isLoading: isProfileLoading } = useCurrentProfile();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [teachers, setTeachers] = useState<TeacherOption[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -22,10 +22,16 @@ export default function MessagesPage() {
   const [showNewPicker, setShowNewPicker] = useState(false);
 
   const loadConversations = useCallback(async () => {
-    if (!profile) return;
+    if (isProfileLoading) return;
+    if (!profile) {
+      setConversations([]);
+      setTeachers([]);
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     try {
-      const res = await fetch('/api/messages', { credentials: 'include' });
+      const res = await fetch('/api/messages', { credentials: 'include', cache: 'no-store' });
       if (!res.ok) return;
       const json = await res.json();
 
@@ -109,7 +115,7 @@ export default function MessagesPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [profile]);
+  }, [profile, isProfileLoading]);
 
   useEffect(() => {
     loadConversations();
@@ -265,20 +271,26 @@ export default function MessagesPage() {
       {showNewPicker && (
         <div className="bg-white rounded-2xl p-4 border border-[#EAE3D6] shadow-xs space-y-2">
           <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
-            Choisis un enseignant :
+            Choisis une matière :
           </p>
-          <div className="flex flex-wrap gap-2">
-            {teachers.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => handleStartConversation(t)}
-                className="px-3.5 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#FCEEE7] text-stone-800 hover:text-[#C85A2B] text-xs font-semibold border border-stone-200 cursor-pointer transition-colors"
-              >
-                {t.full_name} · {t.matiere_nom}
-              </button>
-            ))}
-          </div>
+          {teachers.length === 0 ? (
+            <p className="text-xs text-stone-500">
+              Aucun enseignant disponible pour le moment.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {teachers.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => handleStartConversation(t)}
+                  className="px-3.5 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#FCEEE7] text-stone-800 hover:text-[#C85A2B] text-xs font-semibold border border-stone-200 cursor-pointer transition-colors"
+                >
+                  {t.matiere_nom}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

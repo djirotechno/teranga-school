@@ -13,6 +13,7 @@ export async function GET() {
   const rows = await db
     .select({
       id: signalements.id,
+      targetId: signalements.targetId,
       targetType: signalements.targetType,
       motif: signalements.motif,
       extrait: signalements.extrait,
@@ -27,6 +28,7 @@ export async function GET() {
   return NextResponse.json({
     signalements: rows.map((r) => ({
       id: r.id,
+      target_id: r.targetId,
       target_type: r.targetType,
       motif: r.motif,
       extrait: r.extrait,

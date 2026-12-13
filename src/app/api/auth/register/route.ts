@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { profiles, user } from "@/db/schema";
 import { auth } from "@/lib/auth";
+import { resolveNiveauForDb } from "@/lib/niveau-enum";
 import {
   extractSenegalLocalDigits,
   normalizeSenegalPhone,
@@ -123,6 +124,7 @@ export async function POST(request: Request) {
 
     // 3. Générer l'identifiant interne Better Auth côté serveur si aucun e-mail fourni
     const authEmail = optionalEmail ?? phoneToInternalEmail(normalizedPhone);
+    const dbNiveau = await resolveNiveauForDb(niveau);
 
     const signUpResponse = await auth.api.signUpEmail({
       body: {
@@ -130,7 +132,7 @@ export async function POST(request: Request) {
         password,
         name: full_name,
         phone: normalizedPhone,
-        niveau,
+        niveau: dbNiveau,
         serie,
       },
       headers: request.headers,

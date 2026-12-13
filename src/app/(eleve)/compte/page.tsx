@@ -20,6 +20,7 @@ import {
   AlertCircle,
   Loader2,
   Clock,
+  RefreshCw,
 } from 'lucide-react';
 import Avatar from '@/components/ui/Avatar';
 import { useCurrentProfile, getInitials } from '@/hooks/useCurrentProfile';
@@ -115,8 +116,10 @@ function CompteContent() {
   const [abonnement, setAbonnement] = useState<Abonnement | null>(null);
   const [loadingAbo, setLoadingAbo] = useState(true);
   const [creatingAbo, setCreatingAbo] = useState(false);
+  const [verifyingAbo, setVerifyingAbo] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<'mensuel' | 'annuel'>('annuel');
   const [selectedMethod, setSelectedMethod] = useState<'wave' | 'orange_money'>('wave');
+  const [showRenewalForm, setShowRenewalForm] = useState(false);
 
   // Toast notification
   const [toast, setToast] = useState<{ msg: string; error?: boolean } | null>(null);
@@ -148,15 +151,55 @@ function CompteContent() {
     setNotifRappels(profile.preferences?.notif_rappels ?? true);
   }, [profile]);
 
-  // Gérer le retour depuis PayDunya (?payment=success | cancel)
+  // Gérer le retour depuis PayDunya (?payment=success&ref=... | cancel) avec vérification automatique immédiate
   useEffect(() => {
     const paymentStatus = searchParams?.get('payment');
-    if (paymentStatus === 'success') {
-      showToast('Paiement confirmé ! Votre abonnement est en cours d’activation.');
-    } else if (paymentStatus === 'cancel') {
+    const refParam = searchParams?.get('ref') ?? undefined;
+    const tokenParam = searchParams?.get('token') ?? undefined;
+
+    if (paymentStatus === 'cancel') {
       showToast('Paiement annulé. Vous pouvez réessayer à tout moment.', true);
+      return;
     }
-  }, [searchParams]);
+
+    if (paymentStatus === 'success' && profile?.id) {
+      let active = true;
+      setVerifyingAbo(true);
+      (async () => {
+        try {
+          const res = await fetch('/api/abonnements/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ ref: refParam, token: tokenParam }),
+          });
+          const json = await res.json().catch(() => ({}));
+          if (!active) return;
+
+          if (json.abonnement) {
+            setAbonnement(json.abonnement);
+          }
+
+          if (json.activated) {
+            showToast('Paiement confirmé ! Votre abonnement est maintenant actif.');
+          } else {
+            showToast(
+              'Paiement reçu ! Vérification en cours, votre accès va s’activer automatiquement.'
+            );
+          }
+        } catch {
+          if (active) {
+            showToast('Paiement reçu ! Actualisez la page dans quelques secondes.');
+          }
+        } finally {
+          if (active) setVerifyingAbo(false);
+        }
+      })();
+      return () => {
+        active = false;
+      };
+    }
+  }, [searchParams, profile?.id]);
 
   // Load latest subscription from /api/compte
   useEffect(() => {
@@ -371,10 +414,37 @@ function CompteContent() {
 
       showToast(
         json.message ??
-          'Demande d’abonnement enregistrée ! Un administrateur va valider votre accès.'
+          'Redirection vers le paiement impossible. Veuillez réessayer.',
+        true
       );
     } finally {
       setCreatingAbo(false);
+    }
+  };
+
+  const handleVerifyPendingPayment = async () => {
+    if (!profile || verifyingAbo) return;
+    setVerifyingAbo(true);
+    try {
+      const res = await fetch('/api/abonnements/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ ref: abonnement?.paytech_ref ?? undefined }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (json.abonnement) {
+        setAbonnement(json.abonnement);
+      }
+      if (json.activated) {
+        showToast('Paiement validé ! Votre abonnement est maintenant actif.');
+      } else if (json.status === 'cancelled') {
+        showToast('Ce paiement a été annulé ou a échoué. Vous pouvez réessayer.', true);
+      } else {
+        showToast('Paiement encore en attente de confirmation auprès de l’opérateur.');
+      }
+    } finally {
+      setVerifyingAbo(false);
     }
   };
 
@@ -670,27 +740,29 @@ function CompteContent() {
 
                 <div className="flex flex-col gap-1.5">
                   <label className="text-xs font-bold uppercase tracking-wider text-stone-700">
-                    Lycée / Établissement
+                    Lycée / Établissement{' '}
+                    <span className="font-normal normal-case text-stone-400">(optionnel)</span>
                   </label>
                   <input
                     type="text"
                     value={etablissement}
                     onChange={(e) => setEtablissement(e.target.value)}
-                    placeholder="Lycée Lamine Guèye"
-                    className="px-4 py-3 bg-[#F8F5EE] focus:bg-white text-stone-900 text-sm rounded-xl border border-stone-200 focus:border-[#E75A24] focus:outline-none transition-all"
+                    placeholder="Renseigne ton établissement"
+                    className="px-4 py-3 bg-[#F8F5EE] focus:bg-white text-stone-900 placeholder:text-stone-400 text-sm rounded-xl border border-stone-200 focus:border-[#E75A24] focus:outline-none transition-all"
                   />
                 </div>
 
                 <div className="flex flex-col gap-1.5">
                   <label className="text-xs font-bold uppercase tracking-wider text-stone-700">
-                    Ville / Région
+                    Ville / Région{' '}
+                    <span className="font-normal normal-case text-stone-400">(optionnel)</span>
                   </label>
                   <input
                     type="text"
                     value={ville}
                     onChange={(e) => setVille(e.target.value)}
-                    placeholder="Dakar"
-                    className="px-4 py-3 bg-[#F8F5EE] focus:bg-white text-stone-900 text-sm rounded-xl border border-stone-200 focus:border-[#E75A24] focus:outline-none transition-all"
+                    placeholder="Renseigne ta ville ou région"
+                    className="px-4 py-3 bg-[#F8F5EE] focus:bg-white text-stone-900 placeholder:text-stone-400 text-sm rounded-xl border border-stone-200 focus:border-[#E75A24] focus:outline-none transition-all"
                   />
                 </div>
               </div>
@@ -933,193 +1005,310 @@ function CompteContent() {
       )}
 
       {/* TAB 3: MON ABONNEMENT */}
-      {activeTab === 'abonnement' && (
+      {activeTab === 'abonnement' && (() => {
+        const effectiveAboStatus =
+          abonnement &&
+          abonnement.statut === 'actif' &&
+          abonnement.date_fin &&
+          new Date(abonnement.date_fin).getTime() <= Date.now()
+            ? 'expire'
+            : abonnement?.statut ?? null;
+
+        const isExpiredOrToRenew =
+          effectiveAboStatus === 'expire' || effectiveAboStatus === 'a_renouveler';
+        const isActiveAbo = effectiveAboStatus === 'actif';
+        const isPendingAbo = effectiveAboStatus === 'en_attente';
+        const shouldShowCheckoutForm =
+          !abonnement || isExpiredOrToRenew || showRenewalForm;
+
+        return (
         <div className="flex flex-col gap-6 animate-in fade-in duration-150">
           {loadingAbo ? (
             <div className="bg-white rounded-3xl p-10 border border-stone-200/80 text-center text-stone-500 text-sm flex items-center justify-center gap-2">
               <Loader2 className="w-4 h-4 animate-spin text-[#E75A24]" />
               <span>Chargement de ton abonnement...</span>
             </div>
-          ) : abonnement ? (
-            <div className="bg-white rounded-3xl p-6 sm:p-8 border border-stone-200/80 shadow-xs flex flex-col gap-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-stone-100 pb-5">
-                <div>
-                  <span
-                    className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
-                      abonnement.statut === 'actif'
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : abonnement.statut === 'en_attente'
-                        ? 'bg-amber-100 text-amber-800'
-                        : 'bg-red-100 text-red-800'
-                    }`}
-                  >
-                    {abonnement.statut === 'actif'
-                      ? 'Abonnement actif'
-                      : abonnement.statut === 'en_attente'
-                      ? 'En attente de validation'
-                      : abonnement.statut === 'a_renouveler'
-                      ? 'À renouveler'
-                      : 'Expiré'}
-                  </span>
-                  <h3 className="text-xl sm:text-2xl font-black text-stone-900 mt-2">
-                    {abonnement.plan_nom}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-stone-500">
-                    Référence : {abonnement.paytech_ref ?? '—'} ·{' '}
-                    {abonnement.montant_xof.toLocaleString('fr-FR')} FCFA
-                  </p>
-                </div>
-
-                <div className="text-left sm:text-right">
-                  <span className="text-2xl sm:text-3xl font-black text-[#E75A24]">
-                    {abonnement.statut === 'actif' ? 'Actif' : 'En attente'}
-                  </span>
-                  <p className="text-[11px] text-stone-400">
-                    {abonnement.date_fin
-                      ? `Valide jusqu'au ${formatDateFr(abonnement.date_fin)}`
-                      : `Demandé le ${formatDateFr(abonnement.created_at)}`}
-                  </p>
-                </div>
-              </div>
-
-              {/* Inclus dans l'abonnement */}
-              <div className="flex flex-col gap-3">
-                <h4 className="text-sm font-bold text-stone-900">
-                  Services inclus dans ta formule :
-                </h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm text-stone-700">
-                  <div className="flex items-center gap-2 p-3 bg-stone-50 rounded-xl">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>Tous les cours vidéo en haute définition</span>
-                  </div>
-                  <div className="flex items-center gap-2 p-3 bg-stone-50 rounded-xl">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>Fascicules et fiches de synthèse PDF téléchargeables</span>
-                  </div>
-                  <div className="flex items-center gap-2 p-3 bg-stone-50 rounded-xl">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>Forum d&apos;entraide avec professeurs certifiés</span>
-                  </div>
-                  <div className="flex items-center gap-2 p-3 bg-stone-50 rounded-xl">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>Explications orales bilingues en Wolof & Français</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Mode de paiement */}
-              <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-stone-200/80 flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center font-bold text-[10px]">
-                    {abonnement.methode_paiement === 'wave'
-                      ? 'WAVE'
-                      : abonnement.methode_paiement === 'orange_money'
-                      ? 'OM'
-                      : 'MANUEL'}
-                  </div>
-                  <div>
-                    <div className="text-sm font-bold text-stone-900">
-                      {abonnement.methode_paiement === 'wave'
-                        ? 'Wave Money'
-                        : abonnement.methode_paiement === 'orange_money'
-                        ? 'Orange Money'
-                        : 'Validation manuelle'}
-                    </div>
-                    <div className="text-xs text-stone-500">
-                      {telephone || email || 'Compte Téranga S’cool'}
-                    </div>
-                  </div>
-                </div>
-
-                <span
-                  className={`text-xs font-semibold px-2.5 py-1 rounded-lg border ${
-                    abonnement.statut === 'actif'
-                      ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                      : 'text-amber-700 bg-amber-50 border-amber-200'
-                  }`}
-                >
-                  {abonnement.statut === 'actif' ? 'Paiement validé' : 'En attente'}
-                </span>
-              </div>
-            </div>
           ) : (
-            <div className="bg-white rounded-3xl p-6 sm:p-8 border border-stone-200/80 shadow-xs flex flex-col gap-6">
-              <div>
-                <h3 className="text-xl font-black text-stone-900">
-                  Activer mon Pass Téranga S&apos;cool
-                </h3>
-                <p className="text-xs sm:text-sm text-stone-500 mt-1">
-                  Choisis ta formule et ton moyen de paiement local (Wave ou Orange Money).
-                </p>
-              </div>
+            <>
+              {abonnement && (
+                <div className="bg-white rounded-3xl p-6 sm:p-8 border border-stone-200/80 shadow-xs flex flex-col gap-6">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-stone-100 pb-5">
+                    <div>
+                      <span
+                        className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
+                          isActiveAbo
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : isPendingAbo
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-red-100 text-red-800'
+                        }`}
+                      >
+                        {isActiveAbo
+                          ? 'Abonnement actif'
+                          : isPendingAbo
+                          ? 'En attente de confirmation paiement'
+                          : effectiveAboStatus === 'a_renouveler'
+                          ? 'À renouveler'
+                          : 'Expiré'}
+                      </span>
+                      <h3 className="text-xl sm:text-2xl font-black text-stone-900 mt-2">
+                        {abonnement.plan_nom}
+                      </h3>
+                      <p className="text-xs sm:text-sm text-stone-500">
+                        Référence : {abonnement.paytech_ref ?? '—'} ·{' '}
+                        {abonnement.montant_xof.toLocaleString('fr-FR')} FCFA
+                      </p>
+                    </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <button
-                  type="button"
-                  onClick={() => setSelectedPlan('mensuel')}
-                  className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
-                    selectedPlan === 'mensuel'
-                      ? 'border-[#E75A24] bg-[#FCEEE7]/40'
-                      : 'border-stone-200 bg-[#FAF7F2]'
-                  }`}
-                >
-                  <div className="text-sm font-bold text-stone-900">Pack Terminale Mensuel</div>
-                  <div className="text-xl font-black text-[#E75A24] mt-1">1 500 FCFA / mois</div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedPlan('annuel')}
-                  className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
-                    selectedPlan === 'annuel'
-                      ? 'border-[#E75A24] bg-[#FCEEE7]/40'
-                      : 'border-stone-200 bg-[#FAF7F2]'
-                  }`}
-                >
-                  <div className="text-sm font-bold text-stone-900">Pack Terminale Annuel</div>
-                  <div className="text-xl font-black text-[#E75A24] mt-1">15 000 FCFA / an</div>
-                </button>
-              </div>
+                    <div className="text-left sm:text-right">
+                      <span
+                        className={`text-2xl sm:text-3xl font-black ${
+                          isActiveAbo
+                            ? 'text-emerald-700'
+                            : isPendingAbo
+                            ? 'text-[#E75A24]'
+                            : 'text-red-600'
+                        }`}
+                      >
+                        {isActiveAbo
+                          ? 'Actif'
+                          : isPendingAbo
+                          ? 'En attente'
+                          : effectiveAboStatus === 'a_renouveler'
+                          ? 'À renouveler'
+                          : 'Expiré'}
+                      </span>
+                      <p className="text-[11px] text-stone-400">
+                        {abonnement.date_fin
+                          ? isExpiredOrToRenew
+                            ? `Expiré le ${formatDateFr(abonnement.date_fin)}`
+                            : `Valide jusqu'au ${formatDateFr(abonnement.date_fin)}`
+                          : `Initié le ${formatDateFr(abonnement.created_at)}`}
+                      </p>
+                    </div>
+                  </div>
 
-              <div className="flex flex-wrap gap-3">
-                <button
-                  type="button"
-                  onClick={() => setSelectedMethod('wave')}
-                  className={`px-4 py-2.5 rounded-xl text-xs font-bold border cursor-pointer ${
-                    selectedMethod === 'wave'
-                      ? 'bg-sky-600 text-white border-sky-600'
-                      : 'bg-white text-stone-700 border-stone-200'
-                  }`}
-                >
-                  Wave Money
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedMethod('orange_money')}
-                  className={`px-4 py-2.5 rounded-xl text-xs font-bold border cursor-pointer ${
-                    selectedMethod === 'orange_money'
-                      ? 'bg-[#E75A24] text-white border-[#E75A24]'
-                      : 'bg-white text-stone-700 border-stone-200'
-                  }`}
-                >
-                  Orange Money
-                </button>
-              </div>
+                  {isPendingAbo && (
+                    <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="text-xs sm:text-sm text-amber-900">
+                        <p className="font-bold">Activation automatique dès validation du paiement</p>
+                        <p className="text-amber-800/90 mt-0.5">
+                          Tu viens de valider ton paiement Wave ou Orange Money ? Clique ci-contre pour synchroniser immédiatement ton accès.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={verifyingAbo}
+                          onClick={handleVerifyPendingPayment}
+                          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0F3833] hover:bg-[#184540] text-white text-xs sm:text-sm font-bold cursor-pointer disabled:opacity-60"
+                        >
+                          {verifyingAbo && <Loader2 className="w-4 h-4 animate-spin" />}
+                          <span>{verifyingAbo ? 'Vérification...' : 'Vérifier mon paiement'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowRenewalForm((prev) => !prev)}
+                          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white hover:bg-amber-100/60 text-amber-900 border border-amber-300 text-xs font-semibold cursor-pointer transition-colors"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          <span>{showRenewalForm ? 'Masquer' : 'Relancer un paiement'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
-              <div>
-                <button
-                  type="button"
-                  onClick={handleRequestSubscription}
-                  disabled={creatingAbo}
-                  className="inline-flex items-center gap-2 px-6 py-3 bg-[#E75A24] hover:bg-[#D04D1B] text-white rounded-xl font-bold text-sm shadow-xs transition-all cursor-pointer disabled:opacity-60"
-                >
-                  {creatingAbo && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>Demander l&apos;activation de mon abonnement</span>
-                </button>
-              </div>
-            </div>
+                  {/* Inclus dans l'abonnement */}
+                  <div className="flex flex-col gap-3">
+                    <h4 className="text-sm font-bold text-stone-900">
+                      Services inclus dans ta formule :
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm text-stone-700">
+                      <div className="flex items-center gap-2 p-3 bg-stone-50 rounded-xl">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>Tous les cours vidéo en haute définition</span>
+                      </div>
+                      <div className="flex items-center gap-2 p-3 bg-stone-50 rounded-xl">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>Fascicules et fiches de synthèse PDF téléchargeables</span>
+                      </div>
+                      <div className="flex items-center gap-2 p-3 bg-stone-50 rounded-xl">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>Forum d&apos;entraide avec professeurs certifiés</span>
+                      </div>
+                      <div className="flex items-center gap-2 p-3 bg-stone-50 rounded-xl">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>Explications orales bilingues en Wolof & Français</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Mode de paiement + prolongation anticipée */}
+                  <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-stone-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center font-bold text-[10px]">
+                        {abonnement.methode_paiement === 'wave'
+                          ? 'WAVE'
+                          : abonnement.methode_paiement === 'orange_money'
+                          ? 'OM'
+                          : 'MANUEL'}
+                      </div>
+                      <div>
+                        <div className="text-sm font-bold text-stone-900">
+                          {abonnement.methode_paiement === 'wave'
+                            ? 'Wave Money'
+                            : abonnement.methode_paiement === 'orange_money'
+                            ? 'Orange Money'
+                            : 'Validation manuelle'}
+                        </div>
+                        <div className="text-xs text-stone-500">
+                          {telephone || email || 'Compte Téranga S’cool'}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span
+                        className={`text-xs font-semibold px-2.5 py-1 rounded-lg border ${
+                          isActiveAbo
+                            ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                            : isPendingAbo
+                            ? 'text-amber-700 bg-amber-50 border-amber-200'
+                            : 'text-red-700 bg-red-50 border-red-200'
+                        }`}
+                      >
+                        {isActiveAbo
+                          ? 'Paiement validé'
+                          : isPendingAbo
+                          ? 'En attente'
+                          : effectiveAboStatus === 'a_renouveler'
+                          ? 'À renouveler'
+                          : 'Expiré'}
+                      </span>
+
+                      {isActiveAbo && (
+                        <button
+                          type="button"
+                          onClick={() => setShowRenewalForm((prev) => !prev)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0F3833] hover:bg-[#184540] text-white text-xs font-bold transition-colors cursor-pointer"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          <span>
+                            {showRenewalForm
+                              ? 'Fermer la prolongation'
+                              : 'Prolonger mon abonnement'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {shouldShowCheckoutForm && (
+                <div className="bg-white rounded-3xl p-6 sm:p-8 border border-stone-200/80 shadow-xs flex flex-col gap-6">
+                  <div>
+                    <h3 className="text-xl font-black text-stone-900">
+                      {!abonnement
+                        ? "Activer mon Pass Téranga S'cool"
+                        : isActiveAbo
+                        ? "Prolonger mon Pass Téranga S'cool"
+                        : "Renouveler mon Pass Téranga S'cool"}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-stone-500 mt-1">
+                      {isActiveAbo && abonnement?.date_fin
+                        ? `Les jours supplémentaires s'ajouteront automatiquement à partir du ${formatDateFr(abonnement.date_fin)} : tu ne perds aucun jour.`
+                        : 'Choisis ta formule et ton moyen de paiement local (Wave ou Orange Money). Activation automatique dès validation.'}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPlan('mensuel')}
+                      className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                        selectedPlan === 'mensuel'
+                          ? 'border-[#E75A24] bg-[#FCEEE7]/40'
+                          : 'border-stone-200 bg-[#FAF7F2]'
+                      }`}
+                    >
+                      <div className="text-sm font-bold text-stone-900">Pack Terminale Mensuel</div>
+                      <div className="text-xl font-black text-[#E75A24] mt-1">1 500 FCFA / mois</div>
+                      <div className="text-[11px] text-stone-500 mt-1">+30 jours d&apos;accès complet</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPlan('annuel')}
+                      className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                        selectedPlan === 'annuel'
+                          ? 'border-[#E75A24] bg-[#FCEEE7]/40'
+                          : 'border-stone-200 bg-[#FAF7F2]'
+                      }`}
+                    >
+                      <div className="text-sm font-bold text-stone-900">Pack Terminale Annuel</div>
+                      <div className="text-xl font-black text-[#E75A24] mt-1">15 000 FCFA / an</div>
+                      <div className="text-[11px] text-stone-500 mt-1">+365 jours d&apos;accès complet (2 mois offerts)</div>
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMethod('wave')}
+                      className={`px-4 py-2.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                        selectedMethod === 'wave'
+                          ? 'bg-sky-600 text-white border-sky-600'
+                          : 'bg-white text-stone-700 border-stone-200'
+                      }`}
+                    >
+                      Wave Money
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMethod('orange_money')}
+                      className={`px-4 py-2.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                        selectedMethod === 'orange_money'
+                          ? 'bg-[#E75A24] text-white border-[#E75A24]'
+                          : 'bg-white text-stone-700 border-stone-200'
+                      }`}
+                    >
+                      Orange Money
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={handleRequestSubscription}
+                      disabled={creatingAbo}
+                      className="inline-flex items-center gap-2 px-6 py-3 bg-[#E75A24] hover:bg-[#D04D1B] text-white rounded-xl font-bold text-sm shadow-xs transition-all cursor-pointer disabled:opacity-60"
+                    >
+                      {creatingAbo && <Loader2 className="w-4 h-4 animate-spin" />}
+                      <span>
+                        {!abonnement
+                          ? "Activer mon abonnement"
+                          : isActiveAbo
+                          ? "Prolonger mon abonnement"
+                          : "Renouveler mon abonnement"}
+                      </span>
+                    </button>
+                    {(isActiveAbo || isPendingAbo) && showRenewalForm && (
+                      <button
+                        type="button"
+                        onClick={() => setShowRenewalForm(false)}
+                        className="px-4 py-3 rounded-xl text-sm font-semibold text-stone-600 hover:bg-stone-100 transition-colors cursor-pointer"
+                      >
+                        Annuler
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

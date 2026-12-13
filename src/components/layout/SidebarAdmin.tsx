@@ -135,7 +135,15 @@ export function SidebarAdmin({ isOpen = false, onClose }: SidebarAdminProps) {
 
         {/* User Card at Bottom */}
         <div className="pt-4">
-          <div className="flex items-center gap-3 p-3 rounded-2xl bg-[#133F39]">
+          <Link
+            href="/admin/compte"
+            onClick={onClose}
+            className={`flex items-center gap-3 p-3 rounded-2xl transition-colors ${
+              pathname === '/admin/compte'
+                ? 'bg-[#E75A24] text-white'
+                : 'bg-[#133F39] hover:bg-[#184B44]'
+            }`}
+          >
             <div className="w-10 h-10 rounded-full bg-[#D6EADB] text-[#14443F] font-bold text-sm flex items-center justify-center shrink-0">
               {initials}
             </div>
@@ -143,11 +151,15 @@ export function SidebarAdmin({ isOpen = false, onClose }: SidebarAdminProps) {
               <span className="text-sm font-semibold text-white truncate">
                 {profile?.full_name ?? 'Admin'}
               </span>
-              <span className="text-xs text-[#9DCAC2] font-medium">
-                Administrateur
+              <span
+                className={`text-xs font-medium ${
+                  pathname === '/admin/compte' ? 'text-white/85' : 'text-[#9DCAC2]'
+                }`}
+              >
+                Mon compte &amp; sécurité
               </span>
             </div>
-          </div>
+          </Link>
         </div>
       </aside>
     </>

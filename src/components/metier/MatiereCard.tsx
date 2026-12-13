@@ -81,7 +81,7 @@ export function MatiereCard({
   return (
     <Link
       href={href}
-      className={`group flex items-center justify-between p-4 sm:p-5 rounded-2xl border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm ${styles.bg} ${styles.border}`}
+      className={`group flex items-center justify-between h-full p-4 sm:p-5 rounded-2xl border transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm ${styles.bg} ${styles.border}`}
     >
       <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 flex-1">
         <div className={`shrink-0 ${styles.iconBg} group-hover:scale-110 transition-transform`}>

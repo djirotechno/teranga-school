@@ -28,20 +28,11 @@ interface ChapitreRef {
   titre: string;
 }
 
-const FALLBACK_MATIERE_TAGS = [
-  'Français',
-  'Histoire-Géo',
-  'Philosophie',
-  'Mathématiques',
-  'Sciences Physiques',
-  'SVT',
-];
-
 export default function NouveauMessageForumPage() {
   const router = useRouter();
   const [matieres, setMatieres] = useState<MatiereRef[]>([]);
   const [chapitres, setChapitres] = useState<ChapitreRef[]>([]);
-  const [selectedTag, setSelectedTag] = useState<string>('Français');
+  const [selectedTag, setSelectedTag] = useState<string>('Général');
   const [title, setTitle] = useState('');
   const [chapitreId, setChapitreId] = useState('');
   const [content, setContent] = useState('');
@@ -58,10 +49,10 @@ export default function NouveauMessageForumPage() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      fetch('/api/forum', { credentials: 'include' })
+      fetch('/api/forum', { credentials: 'include', cache: 'no-store' })
         .then((r) => (r.ok ? r.json() : {}))
         .catch(() => ({})) as Promise<{ matieres?: MatiereRef[]; chapitres?: ChapitreRef[] }>,
-      fetch('/api/matieres', { credentials: 'include' })
+      fetch('/api/matieres', { credentials: 'include', cache: 'no-store' })
         .then((r) => (r.ok ? r.json() : {}))
         .catch(() => ({})) as Promise<{ matieres?: Array<{ id: string; nom: string }> }>,
     ]).then(([forumJson, matJson]) => {
@@ -71,6 +62,11 @@ export default function NouveauMessageForumPage() {
           ? matJson.matieres.map((m) => ({ id: m.id, nom: m.nom }))
           : forumJson.matieres ?? [];
       setMatieres(dynamicMatieres);
+      if (dynamicMatieres.length > 0) {
+        setSelectedTag((prev) =>
+          prev === 'Général' ? normalizeMatiereTag(dynamicMatieres[0].nom) : prev
+        );
+      }
       setChapitres(forumJson.chapitres ?? []);
     });
     return () => {
@@ -80,8 +76,8 @@ export default function NouveauMessageForumPage() {
 
   const matiereOptions = useMemo(() => {
     const tags: string[] = [];
-    const source = matieres.length > 0 ? matieres.map((m) => normalizeMatiereTag(m.nom)) : FALLBACK_MATIERE_TAGS;
-    for (const t of source) {
+    for (const m of matieres) {
+      const t = normalizeMatiereTag(m.nom);
       if (t && t !== 'Général' && !tags.includes(t)) {
         tags.push(t);
       }

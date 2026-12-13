@@ -36,6 +36,10 @@ export function ProfileDropdown({
   const [isSigningOut, setIsSigningOut] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
+  const isAdmin = role
+    ? role === 'admin'
+    : pathname?.startsWith('/admin') || userRole.toLowerCase().includes('admin');
+
   const isStudent = role
     ? role === 'eleve'
     : !pathname?.startsWith('/admin') &&
@@ -46,6 +50,11 @@ export function ProfileDropdown({
   const handleSignOut = async () => {
     setIsSigningOut(true);
     try {
+      try {
+        sessionStorage.removeItem('teranga_pricing_modal_shown_session');
+      } catch {
+        // ignore
+      }
       await signOut();
     } catch {
       // Redirection vers /connexion même en cas d'erreur réseau
@@ -213,6 +222,33 @@ export function ProfileDropdown({
               </div>
 
               {/* Divider */}
+              <div className="h-px bg-stone-200/80 my-2 mx-1" />
+            </>
+          )}
+
+          {/* Menu Items List (administrateur) */}
+          {isAdmin && (
+            <>
+              <div className="flex flex-col gap-0.5">
+                <Link
+                  href="/admin/compte"
+                  onClick={closeDropdown}
+                  className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[#FAF7F2] text-stone-700 hover:text-stone-950 transition-colors group"
+                >
+                  <div className="w-8 h-8 rounded-xl bg-[#E8F1EE] text-[#0F3833] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                    <Settings className="w-4 h-4" />
+                  </div>
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-xs sm:text-sm font-bold text-stone-900">
+                      Mon compte &amp; sécurité
+                    </span>
+                    <span className="text-[11px] text-stone-500 font-normal">
+                      Profil et mot de passe admin
+                    </span>
+                  </div>
+                </Link>
+              </div>
+
               <div className="h-px bg-stone-200/80 my-2 mx-1" />
             </>
           )}

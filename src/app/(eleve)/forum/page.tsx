@@ -52,8 +52,8 @@ export default function ForumPage() {
     setIsLoading(true);
     try {
       const [forumRes, matieresRes] = await Promise.all([
-        fetch('/api/forum', { credentials: 'include' }),
-        fetch('/api/matieres', { credentials: 'include' }).catch(() => null),
+        fetch('/api/forum', { credentials: 'include', cache: 'no-store' }),
+        fetch('/api/matieres', { credentials: 'include', cache: 'no-store' }).catch(() => null),
       ]);
       const json = await forumRes.json().catch(() => ({}));
 
@@ -176,9 +176,6 @@ export default function ForumPage() {
       if (t.tag && !tags.includes(t.tag)) {
         tags.push(t.tag);
       }
-    }
-    if (tags.length === 1) {
-      tags.push('Français', 'Histoire-Géo', 'Philosophie', 'Mathématiques', 'Sciences Physiques', 'SVT');
     }
     return tags;
   }, [matieres, topics]);
@@ -494,7 +491,13 @@ export default function ForumPage() {
         isOpen={isNewQuestionOpen}
         onClose={() => setIsNewQuestionOpen(false)}
         onSubmit={handleCreateQuestion}
-        initialMatiere={activeTag === 'Tout' ? 'Français' : activeTag}
+        initialMatiere={
+          activeTag === 'Tout'
+            ? matieres[0]
+              ? normalizeMatiereTag(matieres[0].nom)
+              : 'Général'
+            : activeTag
+        }
         matieres={matieres}
         chapitres={chapitres}
       />

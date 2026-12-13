@@ -29,12 +29,45 @@ export async function GET() {
   const { profile, errorResponse } = await requireApiAuth();
   if (errorResponse) return errorResponse;
 
-  const [latestAbo] = await db
+  const recentAbos = await db
     .select()
     .from(abonnements)
     .where(eq(abonnements.eleveId, profile.id))
     .orderBy(desc(abonnements.createdAt))
-    .limit(1);
+    .limit(10);
+
+  const now = new Date();
+  const mostRecent = recentAbos[0] ?? null;
+
+  // Priorité d'affichage :
+  // 1. Paiement tout juste initié en attente de confirmation
+  // 2. Abonnement actuellement actif et non expiré (ne pas masquer par une tentative de prolongation avortée)
+  // 3. Dernier abonnement connu (expiré / à renouveler)
+  let selectedAbo = mostRecent;
+  if (mostRecent && mostRecent.statut !== "en_attente") {
+    const activeValid = recentAbos
+      .filter(
+        (a) =>
+          a.statut === "actif" &&
+          (!a.dateFin || a.dateFin.getTime() > now.getTime())
+      )
+      .sort(
+        (a, b) =>
+          (b.dateFin?.getTime() ?? Number.MAX_SAFE_INTEGER) -
+          (a.dateFin?.getTime() ?? Number.MAX_SAFE_INTEGER)
+      )[0];
+    if (activeValid) {
+      selectedAbo = activeValid;
+    }
+  }
+
+  const effectiveStatut =
+    selectedAbo &&
+    selectedAbo.statut === "actif" &&
+    selectedAbo.dateFin &&
+    selectedAbo.dateFin.getTime() <= now.getTime()
+      ? "expire"
+      : selectedAbo?.statut;
 
   return NextResponse.json({
     profile: {
@@ -53,21 +86,21 @@ export async function GET() {
       created_at: profile.createdAt.toISOString(),
       updated_at: profile.updatedAt.toISOString(),
     },
-    abonnement: latestAbo
+    abonnement: selectedAbo
       ? {
-          id: latestAbo.id,
-          eleve_id: latestAbo.eleveId,
-          plan_nom: latestAbo.planNom,
-          statut: latestAbo.statut,
-          date_debut: latestAbo.dateDebut?.toISOString() ?? null,
-          date_fin: latestAbo.dateFin?.toISOString() ?? null,
-          montant_xof: latestAbo.montantXof,
-          methode_paiement: latestAbo.methodePaiement,
-          paytech_ref: latestAbo.paytechRef,
-          validated_by: latestAbo.validatedBy,
-          validated_at: latestAbo.validatedAt?.toISOString() ?? null,
-          created_at: latestAbo.createdAt.toISOString(),
-          updated_at: latestAbo.updatedAt.toISOString(),
+          id: selectedAbo.id,
+          eleve_id: selectedAbo.eleveId,
+          plan_nom: selectedAbo.planNom,
+          statut: effectiveStatut ?? selectedAbo.statut,
+          date_debut: selectedAbo.dateDebut?.toISOString() ?? null,
+          date_fin: selectedAbo.dateFin?.toISOString() ?? null,
+          montant_xof: selectedAbo.montantXof,
+          methode_paiement: selectedAbo.methodePaiement,
+          paytech_ref: selectedAbo.paytechRef,
+          validated_by: selectedAbo.validatedBy,
+          validated_at: selectedAbo.validatedAt?.toISOString() ?? null,
+          created_at: selectedAbo.createdAt.toISOString(),
+          updated_at: selectedAbo.updatedAt.toISOString(),
         }
       : null,
   });

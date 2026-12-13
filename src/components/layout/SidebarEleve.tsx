@@ -33,7 +33,7 @@ export function SidebarEleve({ isOpen = false, onClose }: SidebarEleveProps) {
       exact: true,
     },
     {
-      label: 'Matières',
+      label: 'Cours',
       href: '/matieres',
       icon: Layers,
     },
@@ -51,7 +51,6 @@ export function SidebarEleve({ isOpen = false, onClose }: SidebarEleveProps) {
       label: 'Messages',
       href: '/messages',
       icon: MessageCircle,
-      badge: '3',
     },
     {
       label: 'Mon suivi',
@@ -119,17 +118,6 @@ export function SidebarEleve({ isOpen = false, onClose }: SidebarEleveProps) {
                     <Icon className="w-5 h-5 shrink-0" strokeWidth={2} />
                     <span>{item.label}</span>
                   </div>
-
-                  {item.badge && (
-                    <span
-                      className={`text-xs px-2 py-0.5 rounded-full font-bold shadow-sm ${isActive
-                        ? 'bg-white text-[#E75A24]'
-                        : 'bg-[#E75A24] text-white'
-                        }`}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
                 </Link>
               );
             })}

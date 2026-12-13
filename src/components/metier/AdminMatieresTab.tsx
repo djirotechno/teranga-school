@@ -81,7 +81,10 @@ export function AdminMatieresTab({ onNotify }: AdminMatieresTabProps) {
   const loadMatieres = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/admin/matieres', { credentials: 'include' });
+      const res = await fetch('/api/admin/matieres', {
+        credentials: 'include',
+        cache: 'no-store',
+      });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         onNotify(json.error ?? 'Impossible de charger les matières.', true);

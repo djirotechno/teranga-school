@@ -32,12 +32,38 @@ const globalForExercicesExt = globalThis as unknown as {
 export async function ensureExercicesExtensions(): Promise<void> {
   if (!globalForExercicesExt.terangaExercicesExtReady) {
     globalForExercicesExt.terangaExercicesExtReady = (async () => {
-      await db.execute(sql`
-        ALTER TYPE public.exercice_type ADD VALUE IF NOT EXISTS 'epreuve_bac';
-      `);
-      await db.execute(sql`
-        ALTER TABLE public.exercices ADD COLUMN IF NOT EXISTS quiz_data JSONB;
-      `);
+      const [enumCheck, colCheck] = await Promise.all([
+        db.execute(sql`
+          SELECT 1
+          FROM pg_enum e
+          JOIN pg_type t ON e.enumtypid = t.oid
+          JOIN pg_namespace n ON t.typnamespace = n.oid
+          WHERE n.nspname = 'public'
+            AND t.typname = 'exercice_type'
+            AND e.enumlabel = 'epreuve_bac'
+          LIMIT 1;
+        `),
+        db.execute(sql`
+          SELECT 1
+          FROM information_schema.columns
+          WHERE table_schema = 'public'
+            AND table_name = 'exercices'
+            AND column_name = 'quiz_data'
+          LIMIT 1;
+        `),
+      ]);
+
+      if (enumCheck.rows.length === 0) {
+        await db.execute(sql`
+          ALTER TYPE public.exercice_type ADD VALUE IF NOT EXISTS 'epreuve_bac';
+        `);
+      }
+
+      if (colCheck.rows.length === 0) {
+        await db.execute(sql`
+          ALTER TABLE public.exercices ADD COLUMN IF NOT EXISTS quiz_data JSONB;
+        `);
+      }
     })().catch((err) => {
       globalForExercicesExt.terangaExercicesExtReady = undefined;
       throw err;

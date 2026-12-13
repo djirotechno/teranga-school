@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import SidebarEleve from '@/components/layout/SidebarEleve';
 import TopBar from '@/components/layout/TopBar';
+import PricingPlanModal from '@/components/metier/PricingPlanModal';
 
 export default function EleveLayout({
   children,
@@ -29,6 +30,9 @@ export default function EleveLayout({
           {children}
         </main>
       </div>
+
+      {/* Popup des formules d'abonnement à chaque connexion (élèves non abonnés) */}
+      <PricingPlanModal />
     </div>
   );
 }
