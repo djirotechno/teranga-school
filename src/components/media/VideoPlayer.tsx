@@ -13,7 +13,9 @@ import {
   Loader2,
   AlertCircle,
   RefreshCw,
+  ShieldAlert,
 } from 'lucide-react';
+import DynamicWatermark from './DynamicWatermark';
 
 interface VideoPlayerProps {
   title: string;
@@ -65,6 +67,7 @@ export function VideoPlayer({
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [isScreenShieldActive, setIsScreenShieldActive] = useState(false);
   const playerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -83,6 +86,53 @@ export function VideoPlayer({
     };
     document.addEventListener('fullscreenchange', onFullscreenChange);
     return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, []);
+
+  // Protection Niveau 1 : voile noir à la perte de focus et blocage des raccourcis de capture/téléchargement
+  useEffect(() => {
+    const activateShield = () => {
+      if (videoRef.current && !videoRef.current.paused) {
+        videoRef.current.pause();
+      }
+      setIsPlaying(false);
+      setIsScreenShieldActive(true);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        activateShield();
+      }
+    };
+
+    const handleWindowBlur = () => {
+      activateShield();
+    };
+
+    const handleWindowFocus = () => {
+      setIsScreenShieldActive(false);
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      const isSaveOrPrint = (e.ctrlKey || e.metaKey) && (key === 's' || key === 'p' || key === 'u');
+      const isPrintScreen = e.key === 'PrintScreen';
+      const isMacScreenshot = e.metaKey && e.shiftKey && (key === '3' || key === '4' || key === '5');
+      if (isSaveOrPrint || isPrintScreen || isMacScreenshot) {
+        e.preventDefault();
+        activateShield();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('blur', handleWindowBlur);
+    window.addEventListener('focus', handleWindowFocus);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('blur', handleWindowBlur);
+      window.removeEventListener('focus', handleWindowFocus);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   // Simulate progress when playing without a real video file
@@ -196,6 +246,7 @@ export function VideoPlayer({
   return (
     <div
       ref={playerRef}
+      onContextMenu={(e) => e.preventDefault()}
       className={`relative w-full aspect-video rounded-3xl overflow-hidden bg-stone-950 shadow-lg group select-none ${className}`}
     >
       {/* Real Video or Clean Stage (sans miniature) */}
@@ -205,6 +256,10 @@ export function VideoPlayer({
           src={mediaUrl}
           playsInline
           preload="metadata"
+          controlsList="nodownload noplaybackrate noremoteplayback"
+          disablePictureInPicture
+          disableRemotePlayback
+          onContextMenu={(e) => e.preventDefault()}
           onClick={togglePlay}
           onLoadedMetadata={(e) => {
             const vid = e.currentTarget;
@@ -263,6 +318,25 @@ export function VideoPlayer({
             </p>
           </div>
           <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent pointer-events-none" />
+        </div>
+      )}
+
+      {/* Filigrane dynamique nominatif (dissuasion capture/partage) */}
+      <DynamicWatermark theme="dark" />
+
+      {/* Voile de protection anti-capture lors de la perte de focus / PrintScreen */}
+      {isScreenShieldActive && (
+        <div
+          onClick={() => setIsScreenShieldActive(false)}
+          className="absolute inset-0 z-30 bg-stone-950/95 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center text-white gap-3 cursor-pointer"
+        >
+          <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center text-[#E75A24]">
+            <ShieldAlert className="w-6 h-6" />
+          </div>
+          <p className="text-sm font-bold">Lecture protégée en pause</p>
+          <p className="text-xs text-stone-300 max-w-sm">
+            Pour protéger les cours Téranga S&apos;cool, la vidéo est masquée lorsque la fenêtre perd le focus. Cliquez ici pour reprendre.
+          </p>
         </div>
       )}
 

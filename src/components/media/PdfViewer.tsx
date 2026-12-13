@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BookOpen,
   Download,
@@ -10,7 +10,9 @@ import {
   ChevronRight,
   ExternalLink,
   FileText,
+  ShieldAlert,
 } from 'lucide-react';
+import DynamicWatermark from './DynamicWatermark';
 
 interface PdfViewerProps {
   title: string;
@@ -45,7 +47,37 @@ export default function PdfViewer({
 }: PdfViewerProps) {
   const [currentPage, setCurrentPage] = useState(1);
   const [zoom, setZoom] = useState(100);
+  const [isShieldActive, setIsShieldActive] = useState(false);
   const hasLivePdf = isLivePdfUrl(url);
+
+  // Protection Niveau 1 sur les documents en lecture seule (cours PDF non téléchargeables)
+  useEffect(() => {
+    if (allowDownload) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      const isBlocked =
+        ((e.ctrlKey || e.metaKey) && (key === 's' || key === 'p' || key === 'u')) ||
+        e.key === 'PrintScreen' ||
+        (e.metaKey && e.shiftKey && (key === '3' || key === '4' || key === '5'));
+      if (isBlocked) {
+        e.preventDefault();
+        setIsShieldActive(true);
+      }
+    };
+
+    const handleBlur = () => setIsShieldActive(true);
+    const handleFocus = () => setIsShieldActive(false);
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('blur', handleBlur);
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('blur', handleBlur);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [allowDownload]);
   const totalPages = Math.max(1, pagesCount ?? 1);
   const iframeSrc = hasLivePdf
     ? allowDownload
@@ -54,7 +86,12 @@ export default function PdfViewer({
     : '';
 
   return (
-    <div className="flex flex-col w-full rounded-2xl bg-white border border-stone-200 shadow-sm overflow-hidden">
+    <div
+      onContextMenu={(e) => {
+        if (!allowDownload) e.preventDefault();
+      }}
+      className="flex flex-col w-full rounded-2xl bg-white border border-stone-200 shadow-sm overflow-hidden select-none"
+    >
       {/* Header toolbar */}
       <div className="flex items-center justify-between gap-2 p-3 border-b border-stone-100 bg-[#FAF7F2]">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -133,12 +170,27 @@ export default function PdfViewer({
 
       {/* Document Area */}
       {hasLivePdf ? (
-        <div className="bg-stone-100/70 p-2 sm:p-3">
+        <div className="relative bg-stone-100/70 p-2 sm:p-3">
           <iframe
             src={iframeSrc}
             title={title}
             className={`w-full ${heightClassName} rounded-xl border border-stone-200 bg-white`}
           />
+          <DynamicWatermark theme="light" />
+          {!allowDownload && isShieldActive && (
+            <div
+              onClick={() => setIsShieldActive(false)}
+              className="absolute inset-0 z-30 bg-stone-950/90 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center text-white gap-3 cursor-pointer"
+            >
+              <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center text-[#E75A24]">
+                <ShieldAlert className="w-6 h-6" />
+              </div>
+              <p className="text-sm font-bold">Document protégé masqué</p>
+              <p className="text-xs text-stone-300 max-w-sm">
+                Ce support de cours est en lecture seule. Cliquez ici pour revenir au document.
+              </p>
+            </div>
+          )}
         </div>
       ) : (
         <>
