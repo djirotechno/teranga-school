@@ -310,8 +310,8 @@ export default function ChapitreDetailPage() {
                           🔒 Abonné
                         </span>
                       ) : (
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          Vidéo gratuite
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#0F3833]/10 text-[#0F3833] border border-[#0F3833]/20">
+                          Gratuit
                         </span>
                       ))}
                   </div>
@@ -378,16 +378,17 @@ export default function ChapitreDetailPage() {
               <div className="flex flex-col gap-2.5">
                 {coursList.map((lesson) => {
                   const isVideo = lesson.type === 'video';
-                  const accessLabel =
-                    isVideo && !data.has_active_subscription
-                      ? lesson.is_locked
-                        ? ' · 🔒 Abonné'
-                        : lesson.is_free_preview
-                        ? ' · Gratuit'
-                        : ''
-                      : '';
+                  const showLockedBadge = Boolean(
+                    isVideo && !data.has_active_subscription && lesson.is_locked
+                  );
+                  const showFreeBadge = Boolean(
+                    isVideo &&
+                      !data.has_active_subscription &&
+                      !lesson.is_locked &&
+                      lesson.is_free_preview
+                  );
                   const subtitle = isVideo
-                    ? `Vidéo · ${formatDuration(lesson.duree_secondes)}${accessLabel}${
+                    ? `Vidéo · ${formatDuration(lesson.duree_secondes)}${
                         lesson.pourcentage > 0 ? ` · ${lesson.pourcentage} %` : ''
                       }`
                     : 'Document PDF du cours';
@@ -398,6 +399,8 @@ export default function ChapitreDetailPage() {
                       title={lesson.titre}
                       type={isVideo ? 'video' : 'pdf'}
                       subtitle={subtitle}
+                      isLocked={showLockedBadge}
+                      isFreePreview={showFreeBadge}
                       href={
                         isVideo
                           ? `/matieres/${matiere.slug}/${chapitre.slug}/cours/${lesson.id}`

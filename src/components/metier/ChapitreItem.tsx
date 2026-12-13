@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import { Play, FileText, CheckSquare, Download, BookOpen, ChevronRight } from 'lucide-react';
+import { Play, FileText, CheckSquare, Download, BookOpen, ChevronRight, Lock } from 'lucide-react';
 
 export interface ChapitreItemProps {
   title: string;
@@ -12,6 +12,8 @@ export interface ChapitreItemProps {
   onDownload?: () => void;
   isActive?: boolean;
   isCompleted?: boolean;
+  isLocked?: boolean;
+  isFreePreview?: boolean;
   className?: string;
 }
 
@@ -25,9 +27,19 @@ export function ChapitreItem({
   onDownload,
   isActive = false,
   isCompleted = false,
+  isLocked = false,
+  isFreePreview = false,
   className = '',
 }: ChapitreItemProps) {
   const getIconConfig = () => {
+    if (isLocked) {
+      return {
+        icon: Lock,
+        bg: 'bg-[#0F3833]/10',
+        text: 'text-[#0F3833]',
+        iconClass: 'w-4 h-4',
+      };
+    }
     switch (type) {
       case 'video':
         return {
@@ -74,9 +86,22 @@ export function ChapitreItem({
         </div>
 
         <div className="min-w-0">
-          <h4 className="font-bold text-sm sm:text-base text-stone-900 group-hover:text-[#E75A24] transition-colors truncate">
-            {title}
-          </h4>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h4 className="font-bold text-sm sm:text-base text-stone-900 group-hover:text-[#E75A24] transition-colors truncate">
+              {title}
+            </h4>
+            {isFreePreview && !isLocked && (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#0F3833]/10 text-[#0F3833] border border-[#0F3833]/20 shrink-0">
+                Gratuit
+              </span>
+            )}
+            {isLocked && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#0F3833] text-white shrink-0">
+                <Lock className="w-3 h-3" />
+                <span>Abonné</span>
+              </span>
+            )}
+          </div>
           <p className="text-xs text-stone-500 mt-0.5 font-normal">
             {subtitle}
           </p>

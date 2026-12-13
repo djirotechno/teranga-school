@@ -19,6 +19,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import MatiereCard, { MatiereVariant } from '@/components/metier/MatiereCard';
+import FreeDiscoveryBanner from '@/components/metier/FreeDiscoveryBanner';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
@@ -168,6 +169,9 @@ export default function AccueilElevePage() {
           Prêt(e) à apprendre et à progresser aujourd&apos;hui ?
         </p>
       </section>
+
+      {/* Bannière discrète pour les élèves non abonnés */}
+      <FreeDiscoveryBanner />
 
       {/* 2. Section: Matières (Principales + Autres matières conditionnelles) */}
       <section className="flex flex-col gap-3.5 sm:gap-4" id="section-matieres">

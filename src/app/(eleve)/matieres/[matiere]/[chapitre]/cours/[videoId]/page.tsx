@@ -262,8 +262,8 @@ export default function CoursVideoPage() {
                 <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight">
                   Débloque toutes les vidéos de {matiere.nom}
                 </h2>
-                <p className="text-xs sm:text-sm text-emerald-100/80 leading-relaxed">
-                  Tu bénéficies d&apos;une vidéo découverte gratuite dans chaque matière. Pour regarder ce cours et accéder à l&apos;ensemble du programme, des exercices et des corrections, active ton abonnement Téranga S&apos;cool.
+                <p className="text-xs sm:text-sm text-emerald-100/85 leading-relaxed">
+                  Tu as déjà découvert la vidéo gratuite de cette matière. Active ton abonnement (1 500 FCFA) pour débloquer tous les cours, exercices et corrections !
                 </p>
               </div>
 
@@ -402,18 +402,18 @@ export default function CoursVideoPage() {
               {coursList.map((lesson) => {
                 const isVideo = lesson.type === 'video';
                 const isCurrent = lesson.id === activeLesson.id;
-
-                const accessLabel =
-                  isVideo && !data.has_active_subscription
-                    ? lesson.is_locked
-                      ? ' · 🔒 Abonné'
-                      : lesson.is_free_preview
-                      ? ' · Gratuit'
-                      : ''
-                    : '';
+                const showLockedBadge = Boolean(
+                  isVideo && !data.has_active_subscription && lesson.is_locked
+                );
+                const showFreeBadge = Boolean(
+                  isVideo &&
+                    !data.has_active_subscription &&
+                    !lesson.is_locked &&
+                    lesson.is_free_preview
+                );
 
                 const subtitle = isVideo
-                  ? `Vidéo · ${formatDuration(lesson.duree_secondes)}${accessLabel}${
+                  ? `Vidéo · ${formatDuration(lesson.duree_secondes)}${
                       isCurrent ? ' • En cours de lecture' : lesson.pourcentage > 0 ? ` · ${lesson.pourcentage} %` : ''
                     }`
                   : 'Document PDF du cours';
@@ -424,6 +424,8 @@ export default function CoursVideoPage() {
                     title={lesson.titre}
                     type={isVideo ? 'video' : 'pdf'}
                     subtitle={subtitle}
+                    isLocked={showLockedBadge}
+                    isFreePreview={showFreeBadge}
                     href={
                       isVideo
                         ? `/matieres/${matiere.slug}/${chapitre.slug}/cours/${lesson.id}`

@@ -22,6 +22,7 @@ import {
   Video,
 } from 'lucide-react';
 import type { MatiereCatalogItem } from '@/types/pedagogie';
+import FreeDiscoveryBanner from '@/components/metier/FreeDiscoveryBanner';
 
 interface MatiereItem {
   id: string;
@@ -306,6 +307,9 @@ export default function MatieresPage() {
           </div>
         </div>
       </div>
+
+      {/* Bannière discrète pour les élèves non abonnés */}
+      <FreeDiscoveryBanner />
 
       {/* Search and Filters toolbar */}
       <div className="bg-white rounded-2xl p-3 sm:p-4 border border-stone-200/80 shadow-xs flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
