@@ -15,6 +15,10 @@ import {
   ensureCoursPublishedAtColumn,
   isCoursVisibleToStudent,
 } from "@/lib/cours-visibility";
+import {
+  evaluateVideoLockState,
+  getAccessibleVideoIdsForMatiere,
+} from "@/lib/subscription-access";
 
 export const dynamic = "force-dynamic";
 
@@ -98,9 +102,9 @@ export async function GET(
       : [];
 
   const coursIds = coursRows.map((c) => c.id);
-  const progRows =
+  const [progRows, accessInfo] = await Promise.all([
     coursIds.length > 0
-      ? await db
+      ? db
           .select({
             coursId: progressionCours.coursId,
             pourcentage: progressionCours.pourcentage,
@@ -112,13 +116,22 @@ export async function GET(
               inArray(progressionCours.coursId, coursIds)
             )
           )
-      : [];
+      : Promise.resolve([]),
+    getAccessibleVideoIdsForMatiere(profile.id, profile.role, matiere.id),
+  ]);
 
   const progByCours = new Map(progRows.map((p) => [p.coursId, p.pourcentage]));
 
   const statsByChapitre = new Map<
     string,
-    { videosCount: number; docsCount: number; totalDuration: number; progressSum: number }
+    {
+      videosCount: number;
+      docsCount: number;
+      totalDuration: number;
+      progressSum: number;
+      lockedVideosCount: number;
+      hasFreePreview: boolean;
+    }
   >();
 
   for (const co of coursRows) {
@@ -127,11 +140,22 @@ export async function GET(
       docsCount: 0,
       totalDuration: 0,
       progressSum: 0,
+      lockedVideosCount: 0,
+      hasFreePreview: false,
     };
     if (co.type === "video") {
       stat.videosCount += 1;
       stat.totalDuration += co.dureeSecondes || 0;
       stat.progressSum += progByCours.get(co.id) ?? 0;
+      const lockState = evaluateVideoLockState({
+        role: profile.role,
+        hasActiveSubscription: accessInfo.hasFullAccess,
+        coursType: co.type,
+        coursId: co.id,
+        allowedFreeVideoId: accessInfo.allowedFreeVideoId,
+      });
+      if (lockState.isLocked) stat.lockedVideosCount += 1;
+      if (lockState.isFreePreview) stat.hasFreePreview = true;
     } else {
       stat.docsCount += 1;
     }
@@ -145,6 +169,8 @@ export async function GET(
       docsCount: 0,
       totalDuration: 0,
       progressSum: 0,
+      lockedVideosCount: 0,
+      hasFreePreview: false,
     };
     stat.docsCount += 1;
     statsByChapitre.set(d.chapitreId, stat);
@@ -164,9 +190,12 @@ export async function GET(
       ordre: matiere.ordre,
       isNotified: notifRows.length > 0,
     },
+    has_active_subscription: accessInfo.hasFullAccess,
+    allowed_free_video_id: accessInfo.allowedFreeVideoId,
     chapitres: chapRows.map((c) => {
       const st = statsByChapitre.get(c.id);
       const videosCount = st?.videosCount ?? 0;
+      const lockedVideosCount = st?.lockedVideosCount ?? 0;
       return {
         id: c.id,
         numero: c.numero,
@@ -180,6 +209,10 @@ export async function GET(
         documentsCount: st?.docsCount ?? 0,
         totalDurationSeconds: st?.totalDuration ?? 0,
         averageProgress: videosCount > 0 ? Math.round((st?.progressSum ?? 0) / videosCount) : 0,
+        lockedVideosCount,
+        hasFreePreview: st?.hasFreePreview ?? false,
+        is_locked: videosCount > 0 && lockedVideosCount === videosCount,
+        is_free_preview: st?.hasFreePreview ?? false,
       };
     }),
   });

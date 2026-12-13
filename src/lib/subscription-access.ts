@@ -149,6 +149,40 @@ export async function getAllowedFreeVideoIdForStudent(
 }
 
 /**
+ * Retourne la politique d'accès aux vidéos d'une matière pour un utilisateur :
+ * - Si enseignant, admin ou élève abonné actif : `hasFullAccess: true`, `isLocked: false`, `accessibleVideoIds: null` (accès total).
+ * - Sinon : `hasFullAccess: false`, `isLocked: true`, `accessibleVideoIds` contenant uniquement l'ID de la vidéo gratuite autorisée (ou `[]`).
+ */
+export async function getAccessibleVideoIdsForMatiere(
+  userId: string,
+  role: UserRole,
+  matiereId: string
+): Promise<{
+  hasFullAccess: boolean;
+  isLocked: boolean;
+  allowedFreeVideoId: string | null;
+  accessibleVideoIds: string[] | null;
+}> {
+  const isSubscribed = await hasActiveSubscription(userId, role);
+  if (isSubscribed) {
+    return {
+      hasFullAccess: true,
+      isLocked: false,
+      allowedFreeVideoId: null,
+      accessibleVideoIds: null,
+    };
+  }
+
+  const allowedFreeVideoId = await getAllowedFreeVideoIdForStudent(userId, matiereId);
+  return {
+    hasFullAccess: false,
+    isLocked: true,
+    allowedFreeVideoId,
+    accessibleVideoIds: allowedFreeVideoId ? [allowedFreeVideoId] : [],
+  };
+}
+
+/**
  * Enregistre la consommation de la vidéo gratuite pour `(eleve_id, matiere_id)`.
  */
 export async function recordFreeVideoUnlock(
