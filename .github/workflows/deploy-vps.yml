@@ -84,9 +84,11 @@ jobs:
             echo "${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
             echo "==> 4/5 Téléchargement de la nouvelle image app"
-            docker compose --env-file .env.production -f docker-compose.prod.yml pull app
+            IMAGE_TAG="ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]'):latest"
+            echo "Image cible : $IMAGE_TAG"
+            APP_IMAGE="$IMAGE_TAG" docker compose --env-file .env.production -f docker-compose.prod.yml pull app
 
             echo "==> 5/5 Redémarrage du service app & nettoyage"
-            docker compose --env-file .env.production -f docker-compose.prod.yml up -d --no-deps app
+            APP_IMAGE="$IMAGE_TAG" docker compose --env-file .env.production -f docker-compose.prod.yml up -d --no-deps app
             docker image prune -f
             echo "==> Déploiement terminé avec succès !"
