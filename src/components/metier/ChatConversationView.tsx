@@ -13,9 +13,11 @@ import {
   AlertCircle,
   ExternalLink,
   Trash2,
+  Flag,
 } from 'lucide-react';
 import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { AudioRecorder } from '@/components/media/AudioRecorder';
+import ReportModal, { type ReportTarget } from '@/components/metier/ReportModal';
 import type { Conversation, ChatMessage } from '@/types/communication';
 import { getMatiereTagClasses } from '@/lib/utils/formatters';
 
@@ -52,6 +54,7 @@ export function ChatConversationView({
   const [isSending, setIsSending] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -416,40 +419,61 @@ export function ChatConversationView({
                   )}
 
                   <div className="border-t border-stone-100/80 pt-2 flex items-center justify-between gap-3">
-                    {canDelete ? (
-                      confirmDeleteId === msg.id ? (
-                        <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setReportTarget({
+                            targetType: 'message',
+                            targetId: msg.id,
+                            extrait:
+                              msg.text ||
+                              (msg.attachment
+                                ? `Pièce jointe : ${msg.attachment.title}`
+                                : 'Note vocale'),
+                            label: 'ce message',
+                          })
+                        }
+                        aria-label="Signaler ce message"
+                        title="Signaler ce message"
+                        className="p-1 rounded-md text-stone-400 hover:text-rose-600 hover:bg-rose-50 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer"
+                      >
+                        <Flag className="w-3.5 h-3.5" />
+                      </button>
+
+                      {canDelete && (
+                        confirmDeleteId === msg.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={deletingId === msg.id}
+                              onClick={() => handleConfirmDelete(msg.id)}
+                              className="px-2 py-0.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              {deletingId === msg.id ? '...' : 'Supprimer'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingId === msg.id}
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-2 py-0.5 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-600 text-[10px] font-semibold transition-colors cursor-pointer"
+                            >
+                              Annuler
+                            </button>
+                          </div>
+                        ) : (
                           <button
                             type="button"
-                            disabled={deletingId === msg.id}
-                            onClick={() => handleConfirmDelete(msg.id)}
-                            className="px-2 py-0.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                            onClick={() => setConfirmDeleteId(msg.id)}
+                            aria-label="Supprimer ce message"
+                            title="Supprimer ce message"
+                            className="p-1 rounded-md text-stone-400 hover:text-red-600 hover:bg-red-50 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer"
                           >
-                            {deletingId === msg.id ? '...' : 'Supprimer'}
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
-                          <button
-                            type="button"
-                            disabled={deletingId === msg.id}
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="px-2 py-0.5 rounded-md bg-stone-100 hover:bg-stone-200 text-stone-600 text-[10px] font-semibold transition-colors cursor-pointer"
-                          >
-                            Annuler
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(msg.id)}
-                          aria-label="Supprimer ce message"
-                          title="Supprimer ce message"
-                          className="p-1 rounded-md text-stone-400 hover:text-red-600 hover:bg-red-50 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )
-                    ) : (
-                      <span />
-                    )}
+                        )
+                      )}
+                    </div>
                     <span className="text-[11px] text-stone-400 font-medium">
                       {msg.time}
                     </span>
@@ -536,6 +560,10 @@ export function ChatConversationView({
           </form>
         )}
       </div>
+      <ReportModal
+        target={reportTarget}
+        onClose={() => setReportTarget(null)}
+      />
     </div>
   );
 }

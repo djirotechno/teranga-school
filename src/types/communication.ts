@@ -2,7 +2,8 @@ export type SignalementTargetType =
   | 'forum_discussion'
   | 'forum_reponse'
   | 'bibliotheque'
-  | 'commentaire';
+  | 'commentaire'
+  | 'message';
 
 export type SignalementStatus = 'en_attente' | 'traite' | 'rejete';
 

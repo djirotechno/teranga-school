@@ -7,6 +7,7 @@ import {
   coursCommentaires,
   forumDiscussions,
   forumReponses,
+  messages,
   signalements,
 } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
@@ -102,6 +103,20 @@ export async function PATCH(
         if (deleted) {
           targetDeleted = true;
           await cleanupStoredFile(deleted.fichierUrl);
+        }
+      } else if (existing.targetType === "message") {
+        const [deleted] = await db
+          .delete(messages)
+          .where(eq(messages.id, existing.targetId))
+          .returning({
+            id: messages.id,
+            audioUrl: messages.audioUrl,
+            attachmentUrl: messages.attachmentUrl,
+          });
+        if (deleted) {
+          targetDeleted = true;
+          await cleanupStoredFile(deleted.audioUrl);
+          await cleanupStoredFile(deleted.attachmentUrl);
         }
       }
     }

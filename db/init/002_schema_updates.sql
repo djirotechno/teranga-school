@@ -29,6 +29,9 @@ CREATE TABLE IF NOT EXISTS public.free_video_unlocks (
 CREATE UNIQUE INDEX IF NOT EXISTS free_video_unlocks_eleve_matiere_uidx
   ON public.free_video_unlocks (eleve_id, matiere_id);
 
+-- 3b. Signalement des messages privés
+ALTER TYPE public.signalement_target_type ADD VALUE IF NOT EXISTS 'message';
+
 -- 4. Donner les droits au rôle applicatif `teranga` (si présent et non propriétaire)
 DO $$
 DECLARE

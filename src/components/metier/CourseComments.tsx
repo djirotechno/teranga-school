@@ -2,9 +2,10 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Send, Mic, CheckCircle2, Loader2, MessageSquare, Trash2, Mail } from 'lucide-react';
+import { Send, Mic, CheckCircle2, Loader2, MessageSquare, Trash2, Mail, Flag } from 'lucide-react';
 import AudioPlayer from '../media/AudioPlayer';
 import AudioRecorder from '../media/AudioRecorder';
+import ReportModal, { type ReportTarget } from './ReportModal';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
 import { formatAudioSeconds, formatRelativeTime } from '@/lib/utils/formatters';
 import type { CoursCommentaireApiItem } from '@/types/pedagogie';
@@ -81,6 +82,7 @@ export function CourseComments({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [comments, setComments] = useState<CommentItem[]>([]);
 
@@ -404,6 +406,25 @@ export function CourseComments({
                       </Link>
                     )}
 
+                  {profile && comment.authorId !== profile.id && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setReportTarget({
+                          targetType: 'commentaire',
+                          targetId: comment.id,
+                          extrait: comment.content || 'Note vocale',
+                          label: 'ce commentaire',
+                        })
+                      }
+                      aria-label="Signaler ce commentaire"
+                      title="Signaler ce commentaire"
+                      className="p-1.5 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all shrink-0 cursor-pointer"
+                    >
+                      <Flag className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+
                   {canDelete && (
                     confirmDeleteId === comment.id ? (
                       <div className="flex items-center gap-1.5 shrink-0">
@@ -460,6 +481,11 @@ export function CourseComments({
           })}
         </div>
       )}
+      <ReportModal
+        target={reportTarget}
+        onClose={() => setReportTarget(null)}
+        onSuccess={(msg) => showToast(msg)}
+      />
     </div>
   );
 }

@@ -16,6 +16,7 @@ import {
   ExternalLink,
   AlertCircle,
   Trash2,
+  Flag,
 } from 'lucide-react';
 import { useCurrentProfile, getInitials } from '@/hooks/useCurrentProfile';
 import {
@@ -25,6 +26,7 @@ import {
 } from '@/lib/utils/formatters';
 import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { AudioRecorder } from '@/components/media/AudioRecorder';
+import ReportModal, { type ReportTarget } from '@/components/metier/ReportModal';
 import type {
   StudentOption,
   TeacherConv,
@@ -66,6 +68,7 @@ function EnseignantMessagesContent() {
   const [sending, setSending] = useState(false);
   const [confirmDeleteMsgId, setConfirmDeleteMsgId] = useState<string | null>(null);
   const [deletingMsgId, setDeletingMsgId] = useState<string | null>(null);
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -736,6 +739,28 @@ function EnseignantMessagesContent() {
                           )}
                         </div>
                         <div className="flex items-center gap-2 mt-1 px-1">
+                          {!isTeacher && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReportTarget({
+                                  targetType: 'message',
+                                  targetId: msg.id,
+                                  extrait:
+                                    msg.text ||
+                                    (msg.attachment
+                                      ? `Pièce jointe : ${msg.attachment.title}`
+                                      : 'Note vocale'),
+                                  label: 'ce message',
+                                })
+                              }
+                              aria-label="Signaler ce message"
+                              title="Signaler ce message"
+                              className="p-0.5 rounded text-stone-400 hover:text-rose-600 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all cursor-pointer"
+                            >
+                              <Flag className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           {canDelete && (
                             confirmDeleteMsgId === msg.id ? (
                               <div className="flex items-center gap-1.5">
@@ -853,6 +878,10 @@ function EnseignantMessagesContent() {
           )}
         </div>
       </div>
+      <ReportModal
+        target={reportTarget}
+        onClose={() => setReportTarget(null)}
+      />
     </div>
   );
 }

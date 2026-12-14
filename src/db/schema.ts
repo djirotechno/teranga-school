@@ -61,6 +61,7 @@ export const signalementTargetTypeEnum = pgEnum("signalement_target_type", [
   "forum_reponse",
   "bibliotheque",
   "commentaire",
+  "message",
 ]);
 export const signalementStatusEnum = pgEnum("signalement_status", ["en_attente", "traite", "rejete"]);
 export const notificationTypeEnum = pgEnum("notification_type", [

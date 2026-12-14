@@ -14,10 +14,12 @@ import {
   Loader2,
   AlertCircle,
   Trash2,
+  Flag,
 } from 'lucide-react';
 import type { ForumTopic, ForumReply } from '@/types/communication';
 import AudioPlayer from '@/components/media/AudioPlayer';
 import AudioRecorder from '@/components/media/AudioRecorder';
+import ReportModal, { type ReportTarget } from '@/components/metier/ReportModal';
 import { useCurrentProfile, getInitials } from '@/hooks/useCurrentProfile';
 import {
   formatRelativeTime,
@@ -43,6 +45,7 @@ export default function ForumDiscussionDetailPage() {
     durationSeconds: number;
   } | null>(null);
   const [isSending, setIsSending] = useState(false);
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
   const [confirmDeleteTopic, setConfirmDeleteTopic] = useState(false);
   const [deletingTopic, setDeletingTopic] = useState(false);
   const [confirmDeleteReplyId, setConfirmDeleteReplyId] = useState<string | null>(null);
@@ -349,38 +352,59 @@ export default function ForumDiscussionDetailPage() {
             </div>
           </div>
 
-          {canDeleteTopic && (
-            confirmDeleteTopic ? (
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  disabled={deletingTopic}
-                  onClick={handleDeleteTopic}
-                  className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {deletingTopic ? '...' : 'Supprimer'}
-                </button>
-                <button
-                  type="button"
-                  disabled={deletingTopic}
-                  onClick={() => setConfirmDeleteTopic(false)}
-                  className="px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-semibold transition-colors cursor-pointer"
-                >
-                  Annuler
-                </button>
-              </div>
-            ) : (
+          <div className="flex items-center gap-1.5 shrink-0">
+            {profile && topic.authorId !== profile.id && (
               <button
                 type="button"
-                onClick={() => setConfirmDeleteTopic(true)}
-                aria-label="Supprimer cette discussion"
-                title="Supprimer cette discussion"
-                className="p-2 rounded-xl text-stone-400 hover:text-red-600 hover:bg-red-50 transition-colors shrink-0 cursor-pointer"
+                onClick={() =>
+                  setReportTarget({
+                    targetType: 'forum_discussion',
+                    targetId: topic.id,
+                    extrait: topic.content ? `${topic.title} — ${topic.content}` : topic.title,
+                    label: 'cette discussion',
+                  })
+                }
+                aria-label="Signaler cette discussion"
+                title="Signaler cette discussion"
+                className="p-2 rounded-xl text-stone-400 hover:text-rose-600 hover:bg-rose-50 transition-colors shrink-0 cursor-pointer"
               >
-                <Trash2 className="w-4 h-4" />
+                <Flag className="w-4 h-4" />
               </button>
-            )
-          )}
+            )}
+
+            {canDeleteTopic && (
+              confirmDeleteTopic ? (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={deletingTopic}
+                    onClick={handleDeleteTopic}
+                    className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {deletingTopic ? '...' : 'Supprimer'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deletingTopic}
+                    onClick={() => setConfirmDeleteTopic(false)}
+                    className="px-3 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    Annuler
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteTopic(true)}
+                  aria-label="Supprimer cette discussion"
+                  title="Supprimer cette discussion"
+                  className="p-2 rounded-xl text-stone-400 hover:text-red-600 hover:bg-red-50 transition-colors shrink-0 cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )
+            )}
+          </div>
         </div>
 
         <h1 className="text-xl sm:text-2xl font-black text-stone-900 leading-snug">
@@ -468,38 +492,59 @@ export default function ForumDiscussionDetailPage() {
                     </div>
                   </div>
 
-                  {canDeleteReply && (
-                    confirmDeleteReplyId === reply.id ? (
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          disabled={deletingReplyId === reply.id}
-                          onClick={() => handleDeleteReply(reply.id)}
-                          className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
-                        >
-                          {deletingReplyId === reply.id ? '...' : 'Supprimer'}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={deletingReplyId === reply.id}
-                          onClick={() => setConfirmDeleteReplyId(null)}
-                          className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600 text-[11px] font-semibold transition-colors cursor-pointer"
-                        >
-                          Annuler
-                        </button>
-                      </div>
-                    ) : (
+                  <div className="flex items-center gap-1 shrink-0">
+                    {profile && reply.authorId !== profile.id && (
                       <button
                         type="button"
-                        onClick={() => setConfirmDeleteReplyId(reply.id)}
-                        aria-label="Supprimer cette réponse"
-                        title="Supprimer cette réponse"
-                        className="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all shrink-0 cursor-pointer"
+                        onClick={() =>
+                          setReportTarget({
+                            targetType: 'forum_reponse',
+                            targetId: reply.id,
+                            extrait: reply.content || 'Note vocale',
+                            label: 'cette réponse',
+                          })
+                        }
+                        aria-label="Signaler cette réponse"
+                        title="Signaler cette réponse"
+                        className="p-1.5 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-rose-50 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all shrink-0 cursor-pointer"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Flag className="w-4 h-4" />
                       </button>
-                    )
-                  )}
+                    )}
+
+                    {canDeleteReply && (
+                      confirmDeleteReplyId === reply.id ? (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={deletingReplyId === reply.id}
+                            onClick={() => handleDeleteReply(reply.id)}
+                            className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            {deletingReplyId === reply.id ? '...' : 'Supprimer'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingReplyId === reply.id}
+                            onClick={() => setConfirmDeleteReplyId(null)}
+                            className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600 text-[11px] font-semibold transition-colors cursor-pointer"
+                          >
+                            Annuler
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteReplyId(reply.id)}
+                          aria-label="Supprimer cette réponse"
+                          title="Supprimer cette réponse"
+                          className="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-all shrink-0 cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )
+                    )}
+                  </div>
                 </div>
 
                 {reply.content && (
@@ -591,6 +636,11 @@ export default function ForumDiscussionDetailPage() {
           </button>
         </form>
       </div>
+      <ReportModal
+        target={reportTarget}
+        onClose={() => setReportTarget(null)}
+        onSuccess={(msg) => showToast(msg)}
+      />
     </div>
   );
 }

@@ -27,6 +27,7 @@ const TARGET_LABELS: Record<SignalementTargetType, string> = {
   forum_reponse: 'Forum (Réponse)',
   bibliotheque: 'Bibliothèque',
   commentaire: 'Commentaire de cours',
+  message: 'Message privé',
 };
 
 const STATUS_LABELS: Record<SignalementStatus, string> = {
