@@ -221,7 +221,7 @@ export function NotificationBell() {
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl border border-[#EAE3D6] shadow-xl overflow-hidden z-50">
+        <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96 max-h-[75dvh] flex flex-col bg-white rounded-2xl border border-[#EAE3D6] shadow-xl overflow-hidden z-50">
           {/* Header */}
           <div className="px-4 py-3 bg-[#FAF7F2] border-b border-stone-200/80 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">

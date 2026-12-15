@@ -158,7 +158,7 @@ export default function AdminComptePage() {
     <div className="max-w-3xl space-y-6 animate-in fade-in duration-300">
       {toast && (
         <div
-          className={`fixed bottom-6 right-6 z-50 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-3 ${
+          className={`fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-6 sm:right-6 z-50 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-3 ${
             toast.error ? 'bg-red-700' : 'bg-[#0F3833]'
           }`}
         >

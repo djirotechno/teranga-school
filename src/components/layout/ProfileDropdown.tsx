@@ -147,7 +147,7 @@ export function ProfileDropdown({
 
       {/* Dropdown Menu */}
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-72 sm:w-80 bg-white rounded-3xl shadow-xl border border-stone-200/90 py-2.5 px-2 z-50 animate-in fade-in zoom-in-95 duration-150 flex flex-col">
+        <div className="absolute right-0 mt-2 w-[min(19rem,calc(100vw-1.5rem))] sm:w-80 bg-white rounded-3xl shadow-xl border border-stone-200/90 py-2.5 px-2 z-50 animate-in fade-in zoom-in-95 duration-150 flex flex-col">
           {/* User Profile Header */}
           <div className="p-3 bg-[#FAF7F2] rounded-2xl border border-stone-100 flex items-center gap-3 mb-1.5">
             <div className="relative shrink-0">

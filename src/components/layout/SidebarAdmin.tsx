@@ -62,7 +62,7 @@ export function SidebarAdmin({ isOpen = false, onClose }: SidebarAdminProps) {
       )}
 
       <aside
-        className={`fixed lg:sticky top-0 h-screen z-50 flex flex-col justify-between w-64 bg-[#0F3833] text-white p-5 transition-transform duration-300 ease-in-out ${
+        className={`fixed lg:sticky top-0 h-[100dvh] z-50 flex flex-col justify-between w-64 max-w-[82vw] bg-[#0F3833] text-white p-5 transition-transform duration-300 ease-in-out ${
           isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         } shrink-0 select-none overflow-y-auto`}
       >

@@ -17,6 +17,7 @@ import {
   AlertCircle,
   Trash2,
   Flag,
+  ArrowLeft,
 } from 'lucide-react';
 import { useCurrentProfile, getInitials } from '@/hooks/useCurrentProfile';
 import {
@@ -56,6 +57,7 @@ function EnseignantMessagesContent() {
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
+  const [mobileShowChat, setMobileShowChat] = useState(false);
   const handledTargetKeyRef = useRef<string | null>(null);
 
   const [showStudentPicker, setShowStudentPicker] = useState(false);
@@ -273,6 +275,7 @@ function EnseignantMessagesContent() {
 
   const handleSelectConv = async (id: string) => {
     setActiveConvId(id);
+    setMobileShowChat(true);
     setIsRecording(false);
     setErrorMsg(null);
     setConversations((prev) =>
@@ -509,9 +512,13 @@ function EnseignantMessagesContent() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-0 bg-white rounded-3xl border border-[#EAE3D6] shadow-[0_2px_8px_rgba(0,0,0,0.03)] overflow-hidden min-h-[580px]">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-0 bg-white rounded-3xl border border-[#EAE3D6] shadow-[0_2px_8px_rgba(0,0,0,0.03)] overflow-hidden min-h-[480px] md:min-h-[580px]">
         {/* Conversations List */}
-        <div className="md:col-span-5 border-b md:border-b-0 md:border-r border-stone-200 p-4 space-y-2 max-h-[640px] overflow-y-auto">
+        <div
+          className={`${
+            mobileShowChat && activeConv ? 'hidden md:block' : 'block'
+          } md:col-span-5 border-b md:border-b-0 md:border-r border-stone-200 p-4 space-y-2 max-h-[640px] overflow-y-auto`}
+        >
           <h3 className="text-xs font-bold uppercase tracking-wider text-stone-500 px-2 py-1">
             Conversations en cours ({conversations.length})
           </h3>
@@ -583,7 +590,11 @@ function EnseignantMessagesContent() {
         </div>
 
         {/* Chat window */}
-        <div className="md:col-span-7 flex flex-col justify-between p-4 sm:p-6 bg-[#FAF7F2]/40">
+        <div
+          className={`${
+            mobileShowChat && activeConv ? 'flex' : 'hidden md:flex'
+          } md:col-span-7 flex-col justify-between p-4 sm:p-6 bg-[#FAF7F2]/40 min-h-[calc(100dvh-230px)] md:min-h-0`}
+        >
           <input
             type="file"
             ref={fileInputRef}
@@ -595,7 +606,15 @@ function EnseignantMessagesContent() {
           {activeConv ? (
             <>
               <div className="flex items-center justify-between gap-3 pb-4 border-b border-stone-200">
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setMobileShowChat(false)}
+                    aria-label="Retour aux conversations"
+                    className="md:hidden p-2 -ml-1 rounded-xl bg-white border border-stone-200 text-stone-600 hover:text-stone-900 shrink-0 cursor-pointer"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                  </button>
                   <div className="w-10 h-10 rounded-full bg-[#0F3833] text-white font-bold text-sm flex items-center justify-center shrink-0">
                     {activeConv.initials}
                   </div>

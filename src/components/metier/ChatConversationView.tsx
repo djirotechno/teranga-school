@@ -174,7 +174,7 @@ export function ChatConversationView({
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-140px)] min-h-[560px]">
+    <div className="flex flex-col h-[calc(100dvh-104px)] sm:h-[calc(100dvh-140px)] min-h-[420px]">
       {/* Hidden file input */}
       <input
         type="file"
@@ -243,7 +243,7 @@ export function ChatConversationView({
             if (isStudent) {
               return (
                 <div key={msg.id} className="flex flex-col items-end group">
-                  <div className="bg-[#D6EADB] text-stone-900 px-4 py-3 rounded-2xl rounded-tr-xs max-w-lg shadow-xs space-y-2">
+                  <div className="bg-[#D6EADB] text-stone-900 px-3.5 sm:px-4 py-3 rounded-2xl rounded-tr-xs max-w-[88%] sm:max-w-lg shadow-xs space-y-2">
                     {msg.text && (
                       <p className="text-sm sm:text-base leading-relaxed select-text font-normal whitespace-pre-wrap">
                         {msg.text}
@@ -356,7 +356,7 @@ export function ChatConversationView({
             // Teacher message
             return (
               <div key={msg.id} className="flex flex-col items-start group">
-                <div className="bg-white rounded-2xl rounded-tl-xs p-4 sm:p-5 max-w-md sm:max-w-lg border border-stone-100 shadow-[0_2px_8px_rgba(0,0,0,0.02)] space-y-3">
+                <div className="bg-white rounded-2xl rounded-tl-xs p-3.5 sm:p-5 max-w-[88%] sm:max-w-lg border border-stone-100 shadow-[0_2px_8px_rgba(0,0,0,0.02)] space-y-3">
                   {msg.text && (
                     <p className="text-sm sm:text-base text-stone-900 leading-relaxed font-normal whitespace-pre-wrap">
                       {msg.text}
