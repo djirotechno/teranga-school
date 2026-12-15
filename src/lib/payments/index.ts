@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { abonnements } from "@/db/schema";
 import { createNotification } from "@/lib/notifications";
 import { PayDunyaProvider } from "./paydunya";
+import { NabooPayProvider } from "./naboopay";
 import {
   SUBSCRIPTION_PLANS,
   type PaymentProvider,
@@ -12,9 +13,11 @@ import {
 
 export * from "./types";
 export { PayDunyaProvider, computePayDunyaHash, verifyPayDunyaHash, parseBracketFormData } from "./paydunya";
+export { NabooPayProvider, computeNabooPaySignature, verifyNabooPaySignature } from "./naboopay";
 
 const PROVIDERS: Record<PaymentProviderName, PaymentProvider> = {
   paydunya: new PayDunyaProvider(),
+  naboopay: new NabooPayProvider(),
 };
 
 export function getPaymentProvider(name?: string | null): PaymentProvider | null {

@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 const checkoutSchema = z.object({
   plan: z.enum(["mensuel", "annuel"]),
   methode_paiement: z.enum(["wave", "orange_money"]),
-  provider: z.enum(["paydunya"]).optional(),
+  provider: z.enum(["paydunya", "naboopay"]).optional(),
 });
 
 function resolveAppOrigin(request: Request): string {

@@ -1,4 +1,4 @@
-export type PaymentProviderName = "paydunya";
+export type PaymentProviderName = "paydunya" | "naboopay";
 
 export type SubscriptionPlanKey = "mensuel" | "annuel";
 
