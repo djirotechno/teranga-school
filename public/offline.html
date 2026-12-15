@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0F3833" />
+    <title>Hors ligne · Téranga S'cool</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: #F8F5EE;
+        color: #1F2937;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      }
+      .card {
+        width: 100%;
+        max-width: 420px;
+        background: #FFFFFF;
+        border: 1px solid #EAE3D6;
+        border-radius: 28px;
+        padding: 32px 24px;
+        text-align: center;
+        box-shadow: 0 8px 24px rgba(15, 56, 51, 0.06);
+      }
+      .logo {
+        width: 72px;
+        height: 72px;
+        border-radius: 18px;
+        margin: 0 auto 18px;
+        display: block;
+        border: 1px solid #EAE3D6;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 22px;
+        font-weight: 800;
+        color: #0F3833;
+      }
+      p {
+        margin: 0 0 24px;
+        font-size: 14px;
+        line-height: 1.55;
+        color: #6B7280;
+      }
+      button {
+        appearance: none;
+        border: 0;
+        background: #E75A24;
+        color: #FFFFFF;
+        font-size: 14px;
+        font-weight: 700;
+        padding: 13px 24px;
+        border-radius: 16px;
+        cursor: pointer;
+        width: 100%;
+      }
+      button:active {
+        background: #D04D1B;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <img class="logo" src="/icons/icon-192.png" alt="Téranga S'cool" />
+      <h1>Connexion interrompue</h1>
+      <p>
+        Vous semblez hors ligne pour le moment. Vérifiez votre connexion Internet
+        (Wi-Fi ou données mobiles) puis réessayez pour reprendre vos cours sur Téranga S'cool.
+      </p>
+      <button type="button" onclick="window.location.reload()">Réessayer</button>
+    </main>
+  </body>
+</html>

@@ -21,6 +21,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { formatRelativeTime } from '@/lib/utils/formatters';
+import { PdfViewerModal, isPdfFile, type PdfModalFile } from '@/components/media/PdfViewerModal';
 
 interface StudentDetailPayload {
   eleve: {
@@ -90,6 +91,7 @@ export default function EnseignantEleveDetailPage() {
   const [gradeValue, setGradeValue] = useState('');
   const [feedbackValue, setFeedbackValue] = useState('');
   const [savingGrade, setSavingGrade] = useState(false);
+  const [pdfPreview, setPdfPreview] = useState<PdfModalFile | null>(null);
 
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
   const showToast = (text: string, error = false) => {
@@ -378,15 +380,33 @@ export default function EnseignantEleveDetailPage() {
                   <div className="flex items-center gap-3 text-[11px] text-stone-400">
                     {s.soumis_at && <span>Envoyé {formatRelativeTime(s.soumis_at)}</span>}
                     {s.fichier_rendu_url && (
-                      <a
-                        href={s.fichier_rendu_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-semibold text-[#E75A24] hover:underline"
-                      >
-                        <ExternalLink className="w-3 h-3" />
-                        <span>Copie jointe</span>
-                      </a>
+                      isPdfFile(s.fichier_rendu_url) ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPdfPreview({
+                              url: s.fichier_rendu_url!,
+                              title: `Copie — ${s.exercice_titre}`,
+                              matiere: s.matiere_nom,
+                              allowDownload: true,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 font-semibold text-[#E75A24] hover:underline cursor-pointer"
+                        >
+                          <FileText className="w-3 h-3" />
+                          <span>Lire la copie PDF</span>
+                        </button>
+                      ) : (
+                        <a
+                          href={s.fichier_rendu_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-semibold text-[#E75A24] hover:underline"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          <span>Copie jointe</span>
+                        </a>
+                      )
                     )}
                   </div>
                 </div>
@@ -541,6 +561,7 @@ export default function EnseignantEleveDetailPage() {
           </form>
         </div>
       )}
+      <PdfViewerModal file={pdfPreview} onClose={() => setPdfPreview(null)} />
     </div>
   );
 }

@@ -21,6 +21,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { normalizeMatiereTag } from '@/lib/utils/formatters';
+import { PdfViewerModal, isPdfFile, type PdfModalFile } from '@/components/media/PdfViewerModal';
 
 interface StudentQuizQuestion {
   id: string;
@@ -104,6 +105,7 @@ export default function MonSuiviExercicesPage() {
     setToast({ text, error });
     setTimeout(() => setToast(null), 4000);
   };
+  const [pdfPreview, setPdfPreview] = useState<PdfModalFile | null>(null);
 
   const loadExercices = useCallback(async () => {
     setIsLoading(true);
@@ -702,15 +704,33 @@ export default function MonSuiviExercicesPage() {
                 {selectedExo.consignes}
               </p>
               {selectedExo.fichier_joint_url && (
-                <a
-                  href={selectedExo.fichier_joint_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 pt-2 text-xs font-bold text-[#0F3833] hover:text-[#E75A24] hover:underline"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Télécharger / Ouvrir le sujet PDF</span>
-                </a>
+                isPdfFile(selectedExo.fichier_joint_url) ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPdfPreview({
+                        url: selectedExo.fichier_joint_url!,
+                        title: `Sujet — ${selectedExo.titre}`,
+                        matiere: selectedExo.matiere_nom,
+                        allowDownload: true,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 pt-2 text-xs font-bold text-[#0F3833] hover:text-[#E75A24] hover:underline cursor-pointer"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Lire le sujet PDF</span>
+                  </button>
+                ) : (
+                  <a
+                    href={selectedExo.fichier_joint_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 pt-2 text-xs font-bold text-[#0F3833] hover:text-[#E75A24] hover:underline"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Télécharger / Ouvrir le sujet</span>
+                  </a>
+                )
               )}
             </div>
 
@@ -725,15 +745,33 @@ export default function MonSuiviExercicesPage() {
                   </p>
                 )}
                 {selectedExo.soumission.fichier_rendu_url && (
-                  <a
-                    href={selectedExo.soumission.fichier_rendu_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#E75A24] hover:underline"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Ouvrir le fichier joint</span>
-                  </a>
+                  isPdfFile(selectedExo.soumission.fichier_rendu_url) ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPdfPreview({
+                          url: selectedExo.soumission!.fichier_rendu_url!,
+                          title: `Ma copie — ${selectedExo.titre}`,
+                          matiere: selectedExo.matiere_nom,
+                          allowDownload: true,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#E75A24] hover:underline cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Lire ma copie PDF</span>
+                    </button>
+                  ) : (
+                    <a
+                      href={selectedExo.soumission.fichier_rendu_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#E75A24] hover:underline"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Ouvrir le fichier joint</span>
+                    </a>
+                  )
                 )}
               </div>
             )}
@@ -889,6 +927,7 @@ export default function MonSuiviExercicesPage() {
           </form>
         </div>
       )}
+      <PdfViewerModal file={pdfPreview} onClose={() => setPdfPreview(null)} />
     </div>
   );
 }

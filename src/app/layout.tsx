@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import ServiceWorkerRegister from '@/components/pwa/ServiceWorkerRegister';
 import './globals.css';
 
 export const viewport: Viewport = {
@@ -18,9 +19,9 @@ export const metadata: Metadata = {
     title: "Téranga S'cool",
   },
   icons: {
-    icon: '/images/logo-teranga.jpeg',
-    shortcut: '/images/logo-teranga.jpeg',
-    apple: '/images/logo-teranga.jpeg',
+    icon: '/icons/icon-192.png',
+    shortcut: '/icons/icon-192.png',
+    apple: '/icons/icon-192.png',
   },
 };
 
@@ -32,10 +33,11 @@ export default function RootLayout({
   return (
     <html lang="fr" className="h-full">
       <head>
-        <link rel="icon" href="/images/logo-teranga.jpeg" type="image/jpeg" />
-        <link rel="apple-touch-icon" href="/images/logo-teranga.jpeg" />
+        <link rel="icon" href="/icons/icon-192.png" type="image/png" />
+        <link rel="apple-touch-icon" href="/icons/icon-192.png" />
       </head>
       <body className="min-h-full bg-[#F8F5EE] text-stone-900 antialiased font-sans overflow-x-clip">
+        <ServiceWorkerRegister />
         {children}
       </body>
     </html>

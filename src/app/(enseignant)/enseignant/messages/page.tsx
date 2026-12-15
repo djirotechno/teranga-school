@@ -27,6 +27,7 @@ import {
 } from '@/lib/utils/formatters';
 import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { AudioRecorder } from '@/components/media/AudioRecorder';
+import { PdfViewerModal, isPdfFile, type PdfModalFile } from '@/components/media/PdfViewerModal';
 import ReportModal, { type ReportTarget } from '@/components/metier/ReportModal';
 import type {
   StudentOption,
@@ -71,6 +72,7 @@ function EnseignantMessagesContent() {
   const [confirmDeleteMsgId, setConfirmDeleteMsgId] = useState<string | null>(null);
   const [deletingMsgId, setDeletingMsgId] = useState<string | null>(null);
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
+  const [pdfPreview, setPdfPreview] = useState<PdfModalFile | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -733,26 +735,48 @@ function EnseignantMessagesContent() {
                                     </p>
                                   </div>
                                 </div>
-                                {msg.attachment.url && (
-                                  <a
-                                    href={msg.attachment.url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    download={msg.attachment.title}
-                                    className={`p-1.5 rounded-lg transition-colors shrink-0 ${
-                                      isTeacher
-                                        ? 'text-white/80 hover:text-white hover:bg-white/15'
-                                        : 'text-stone-500 hover:text-[#E75A24] hover:bg-white'
-                                    }`}
-                                    title="Ouvrir / Télécharger"
-                                  >
-                                    {isTeacher ? (
-                                      <Download className="w-4 h-4" />
-                                    ) : (
-                                      <ExternalLink className="w-4 h-4" />
-                                    )}
-                                  </a>
-                                )}
+                                {msg.attachment.url &&
+                                  (isPdfFile(msg.attachment.url, msg.attachment.format) ? (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setPdfPreview({
+                                          url: msg.attachment!.url!,
+                                          title: msg.attachment!.title,
+                                          size: msg.attachment!.size,
+                                          matiere: activeConv.subject || 'Messagerie',
+                                          allowDownload: true,
+                                        })
+                                      }
+                                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors shrink-0 cursor-pointer ${
+                                        isTeacher
+                                          ? 'bg-white/20 text-white hover:bg-white/30'
+                                          : 'bg-[#0F3833] text-white hover:bg-[#0B2B27]'
+                                      }`}
+                                      title="Lire dans le lecteur interne"
+                                    >
+                                      Lire
+                                    </button>
+                                  ) : (
+                                    <a
+                                      href={msg.attachment.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      download={msg.attachment.title}
+                                      className={`p-1.5 rounded-lg transition-colors shrink-0 ${
+                                        isTeacher
+                                          ? 'text-white/80 hover:text-white hover:bg-white/15'
+                                          : 'text-stone-500 hover:text-[#E75A24] hover:bg-white'
+                                      }`}
+                                      title="Ouvrir / Télécharger"
+                                    >
+                                      {isTeacher ? (
+                                        <Download className="w-4 h-4" />
+                                      ) : (
+                                        <ExternalLink className="w-4 h-4" />
+                                      )}
+                                    </a>
+                                  ))}
                               </div>
                             </div>
                           )}
@@ -900,6 +924,10 @@ function EnseignantMessagesContent() {
       <ReportModal
         target={reportTarget}
         onClose={() => setReportTarget(null)}
+      />
+      <PdfViewerModal
+        file={pdfPreview}
+        onClose={() => setPdfPreview(null)}
       />
     </div>
   );

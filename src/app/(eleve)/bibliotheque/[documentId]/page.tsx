@@ -14,6 +14,7 @@ import {
   FileText,
 } from 'lucide-react';
 import type { BibliothequeDetailApiDoc } from '@/types/pedagogie';
+import PdfViewer from '@/components/media/PdfViewer';
 
 function formatFileSize(bytes: number): string {
   if (!bytes || bytes <= 0) return 'PDF';
@@ -199,11 +200,15 @@ export default function DocumentDetailPage() {
 
       {/* Document Viewer */}
       {hasLivePdf ? (
-        <div className="bg-white rounded-3xl p-3 sm:p-4 border border-stone-200/80 shadow-xs flex flex-col gap-3">
-          <iframe
-            src={`${doc.fichier_url.split('#')[0]}#toolbar=0&navpanes=0`}
+        <div className="flex flex-col gap-3">
+          <PdfViewer
             title={doc.titre}
-            className="w-full h-[75vh] rounded-2xl border border-stone-200 bg-stone-50"
+            matiere={doc.matiere_nom}
+            size={sizeLabel}
+            pagesCount={doc.nombre_pages ?? undefined}
+            url={doc.fichier_url}
+            allowDownload={false}
+            heightClassName="h-[72dvh] min-h-[420px]"
           />
           <div className="flex flex-wrap items-center justify-between gap-2 px-2 text-xs text-stone-500">
             <span>

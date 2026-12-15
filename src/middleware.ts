@@ -9,7 +9,10 @@ const PUBLIC_AUTH_ROUTES = [
   "/admin/connexion",
 ];
 
-const PUBLIC_UTILITY_ROUTES = ["/reinitialiser-mot-de-passe"];
+const PUBLIC_UTILITY_ROUTES = [
+  "/reinitialiser-mot-de-passe",
+  "/confidentialite",
+];
 
 const ELEVE_ROUTES = [
   "/accueil",
@@ -136,6 +139,6 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!api/|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    "/((?!api/|_next/static|_next/image|favicon.ico|manifest\\.json|sw\\.js|pdf\\.worker\\.min\\.mjs|offline\\.html|\\.well-known/|icons/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

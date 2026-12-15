@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
 import { uploadMediaFile, type UploadProgressInfo } from '@/lib/upload-client';
+import { PdfViewerModal, type PdfModalFile } from '@/components/media/PdfViewerModal';
 import type {
   ChapitreOption,
   DocumentCategory,
@@ -76,6 +77,7 @@ export default function PublierCoursPage() {
   const [uploadProgress, setUploadProgress] = useState<UploadProgressInfo | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [pdfPreview, setPdfPreview] = useState<PdfModalFile | null>(null);
 
   // Nettoyer l'URL blob d'aperçu
   useEffect(() => {
@@ -719,16 +721,23 @@ export default function PublierCoursPage() {
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
-                    {typeContenu === 'document' && (
-                      <a
-                        href={previewObjectUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-stone-200 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                    {typeContenu === 'document' && previewObjectUrl && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPdfPreview({
+                            url: previewObjectUrl,
+                            title: selectedFile.name,
+                            size: formatBytes(selectedFile.size),
+                            matiere: 'Aperçu du document',
+                            allowDownload: false,
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-stone-200 text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
                       >
-                        <ExternalLink className="w-3.5 h-3.5" />
+                        <FileText className="w-3.5 h-3.5" />
                         <span>Aperçu PDF</span>
-                      </a>
+                      </button>
                     )}
                     {!isSubmitting && (
                       <button
@@ -828,6 +837,7 @@ export default function PublierCoursPage() {
           </div>
         </form>
       )}
+      <PdfViewerModal file={pdfPreview} onClose={() => setPdfPreview(null)} />
     </div>
   );
 }

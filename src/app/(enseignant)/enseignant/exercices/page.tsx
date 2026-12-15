@@ -24,6 +24,7 @@ import {
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
 import { getMatiereTagClasses, normalizeMatiereTag } from '@/lib/utils/formatters';
 import QuizBuilder from '@/components/metier/QuizBuilder';
+import { PdfViewerModal, isPdfFile, type PdfModalFile } from '@/components/media/PdfViewerModal';
 import type { QuizData, QuizQuestion } from '@/types/pedagogie';
 
 type TabKey = 'mes_exercices' | 'epreuves_bac' | 'a_corriger' | 'corriges';
@@ -157,6 +158,7 @@ export default function EnseignantExercicesPage() {
   const [gradeNote, setGradeNote] = useState('14');
   const [gradeFeedback, setGradeFeedback] = useState('');
   const [savingGrade, setSavingGrade] = useState(false);
+  const [pdfPreview, setPdfPreview] = useState<PdfModalFile | null>(null);
 
   // Toast
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
@@ -764,15 +766,33 @@ export default function EnseignantExercicesPage() {
                         </span>
                       )}
                       {exo.fichier_joint_url && (
-                        <a
-                          href={exo.fichier_joint_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-bold text-[#0F3833] hover:text-[#E75A24]"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                          <span>Sujet PDF</span>
-                        </a>
+                        isPdfFile(exo.fichier_joint_url) ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPdfPreview({
+                                url: exo.fichier_joint_url!,
+                                title: `Sujet — ${exo.titre}`,
+                                matiere: exo.matiere_nom,
+                                allowDownload: true,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 font-bold text-[#0F3833] hover:text-[#E75A24] cursor-pointer"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            <span>Lire le sujet PDF</span>
+                          </button>
+                        ) : (
+                          <a
+                            href={exo.fichier_joint_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-bold text-[#0F3833] hover:text-[#E75A24]"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            <span>Sujet joint</span>
+                          </a>
+                        )
                       )}
                       <span className="font-semibold text-amber-700">
                         {exo.soumissions_en_attente} à corriger
@@ -860,15 +880,33 @@ export default function EnseignantExercicesPage() {
                   )}
 
                   {sub.fichier_rendu_url && (
-                    <a
-                      href={sub.fichier_rendu_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F3833] hover:text-[#E75A24] pt-1"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      <span>Consulter la copie jointe</span>
-                    </a>
+                    isPdfFile(sub.fichier_rendu_url) ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPdfPreview({
+                            url: sub.fichier_rendu_url!,
+                            title: `Copie de ${sub.eleve_nom} — ${sub.exercice_titre}`,
+                            matiere: sub.matiere_nom,
+                            allowDownload: true,
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F3833] hover:text-[#E75A24] pt-1 cursor-pointer"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Lire la copie PDF</span>
+                      </button>
+                    ) : (
+                      <a
+                        href={sub.fichier_rendu_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F3833] hover:text-[#E75A24] pt-1"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Consulter la copie jointe</span>
+                      </a>
+                    )
                   )}
                 </div>
 
@@ -925,15 +963,33 @@ export default function EnseignantExercicesPage() {
                 )}
 
                 {sub.fichier_rendu_url && (
-                  <a
-                    href={sub.fichier_rendu_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F3833] hover:text-[#E75A24] pt-1"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Voir la copie de l&apos;élève</span>
-                  </a>
+                  isPdfFile(sub.fichier_rendu_url) ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPdfPreview({
+                          url: sub.fichier_rendu_url!,
+                          title: `Copie de ${sub.eleve_nom} — ${sub.exercice_titre}`,
+                          matiere: sub.matiere_nom,
+                          allowDownload: true,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F3833] hover:text-[#E75A24] pt-1 cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Lire la copie PDF</span>
+                    </button>
+                  ) : (
+                    <a
+                      href={sub.fichier_rendu_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F3833] hover:text-[#E75A24] pt-1"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Voir la copie de l&apos;élève</span>
+                    </a>
+                  )
                 )}
               </div>
 
@@ -1154,14 +1210,20 @@ export default function EnseignantExercicesPage() {
                   />
                   {fichierJointUrl ? (
                     <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#FAF7F2] border border-stone-200 text-xs">
-                      <a
-                        href={fichierJointUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="font-semibold text-[#0F3833] hover:underline truncate"
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPdfPreview({
+                            url: fichierJointUrl,
+                            title: titre.trim() || 'Sujet PDF joint',
+                            matiere: 'Aperçu sujet',
+                            allowDownload: true,
+                          })
+                        }
+                        className="font-semibold text-[#0F3833] hover:underline truncate cursor-pointer"
                       >
-                        Sujet PDF joint
-                      </a>
+                        Lire le sujet PDF joint
+                      </button>
                       <button
                         type="button"
                         onClick={() => setFichierJointUrl(null)}
@@ -1262,15 +1324,33 @@ export default function EnseignantExercicesPage() {
                   </p>
                 )}
                 {gradingSub.fichier_rendu_url && (
-                  <a
-                    href={gradingSub.fichier_rendu_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 font-bold text-[#E75A24] hover:underline"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Ouvrir la copie jointe</span>
-                  </a>
+                  isPdfFile(gradingSub.fichier_rendu_url) ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPdfPreview({
+                          url: gradingSub.fichier_rendu_url!,
+                          title: `Copie de ${gradingSub.eleve_nom} — ${gradingSub.exercice_titre}`,
+                          matiere: gradingSub.matiere_nom,
+                          allowDownload: true,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 font-bold text-[#E75A24] hover:underline cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Lire la copie PDF</span>
+                    </button>
+                  ) : (
+                    <a
+                      href={gradingSub.fichier_rendu_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 font-bold text-[#E75A24] hover:underline"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Ouvrir la copie jointe</span>
+                    </a>
+                  )
                 )}
               </div>
             )}
@@ -1327,6 +1407,7 @@ export default function EnseignantExercicesPage() {
           </div>
         </div>
       )}
+      <PdfViewerModal file={pdfPreview} onClose={() => setPdfPreview(null)} />
     </div>
   );
 }

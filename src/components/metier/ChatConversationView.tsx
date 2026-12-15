@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { AudioPlayer } from '@/components/media/AudioPlayer';
 import { AudioRecorder } from '@/components/media/AudioRecorder';
+import { PdfViewerModal, isPdfFile, type PdfModalFile } from '@/components/media/PdfViewerModal';
 import ReportModal, { type ReportTarget } from '@/components/metier/ReportModal';
 import type { Conversation, ChatMessage } from '@/types/communication';
 import { getMatiereTagClasses } from '@/lib/utils/formatters';
@@ -55,6 +56,7 @@ export function ChatConversationView({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
+  const [pdfPreview, setPdfPreview] = useState<PdfModalFile | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -290,18 +292,36 @@ export function ChatConversationView({
                               </p>
                             </div>
                           </div>
-                          {msg.attachment.url && (
-                            <a
-                              href={msg.attachment.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              download={msg.attachment.title}
-                              className="p-1.5 rounded-lg text-stone-600 hover:text-stone-900 hover:bg-white transition-colors shrink-0"
-                              title="Ouvrir / Télécharger"
-                            >
-                              <Download className="w-4 h-4" />
-                            </a>
-                          )}
+                          {msg.attachment.url &&
+                            (isPdfFile(msg.attachment.url, msg.attachment.format) ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPdfPreview({
+                                    url: msg.attachment!.url!,
+                                    title: msg.attachment!.title,
+                                    size: msg.attachment!.size,
+                                    matiere: conversation.subject || 'Messagerie',
+                                    allowDownload: true,
+                                  })
+                                }
+                                className="px-2.5 py-1.5 rounded-lg bg-[#0F3833] text-white hover:bg-[#0B2B27] text-[11px] font-semibold transition-colors shrink-0 cursor-pointer"
+                                title="Lire dans le lecteur interne"
+                              >
+                                Lire
+                              </button>
+                            ) : (
+                              <a
+                                href={msg.attachment.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                download={msg.attachment.title}
+                                className="p-1.5 rounded-lg text-stone-600 hover:text-stone-900 hover:bg-white transition-colors shrink-0"
+                                title="Ouvrir / Télécharger"
+                              >
+                                <Download className="w-4 h-4" />
+                              </a>
+                            ))}
                         </div>
                       </div>
                     )}
@@ -403,17 +423,35 @@ export function ChatConversationView({
                             </p>
                           </div>
                         </div>
-                        {msg.attachment.url && (
-                          <a
-                            href={msg.attachment.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="p-2 rounded-lg text-stone-500 hover:text-[#E75A24] hover:bg-white transition-colors shrink-0"
-                            title="Ouvrir la pièce jointe"
-                          >
-                            <ExternalLink className="w-4 h-4" />
-                          </a>
-                        )}
+                        {msg.attachment.url &&
+                          (isPdfFile(msg.attachment.url, msg.attachment.format) ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPdfPreview({
+                                  url: msg.attachment!.url!,
+                                  title: msg.attachment!.title,
+                                  size: msg.attachment!.size,
+                                  matiere: conversation.subject || 'Messagerie',
+                                  allowDownload: true,
+                                })
+                              }
+                              className="px-2.5 py-1.5 rounded-lg bg-[#0F3833] text-white hover:bg-[#0B2B27] text-xs font-semibold transition-colors shrink-0 cursor-pointer"
+                              title="Lire dans le lecteur interne"
+                            >
+                              Lire
+                            </button>
+                          ) : (
+                            <a
+                              href={msg.attachment.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="p-2 rounded-lg text-stone-500 hover:text-[#E75A24] hover:bg-white transition-colors shrink-0"
+                              title="Ouvrir la pièce jointe"
+                            >
+                              <ExternalLink className="w-4 h-4" />
+                            </a>
+                          ))}
                       </div>
                     </div>
                   )}
@@ -563,6 +601,10 @@ export function ChatConversationView({
       <ReportModal
         target={reportTarget}
         onClose={() => setReportTarget(null)}
+      />
+      <PdfViewerModal
+        file={pdfPreview}
+        onClose={() => setPdfPreview(null)}
       />
     </div>
   );
