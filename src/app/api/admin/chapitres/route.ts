@@ -21,7 +21,7 @@ const createChapitreSchema = z.object({
   matiere_id: z.string().uuid("Matière invalide."),
   numero: z.string().trim().min(1).max(40).default("Chapitre 01"),
   titre: z.string().trim().min(2, "Le titre doit contenir au moins 2 caractères.").max(140),
-  objectif: z.string().trim().max(400).default(""),
+  objectif: z.string().trim().max(5000, "L'objectif pédagogique ne doit pas dépasser 5 000 caractères.").default(""),
   niveau: z
     .enum(["Terminale", "Première", "Seconde", "Troisième", "Autre"])
     .default("Terminale"),
@@ -36,7 +36,7 @@ const updateChapitreSchema = z.object({
   id: z.string().uuid("Identifiant de chapitre invalide."),
   numero: z.string().trim().min(1).max(40).optional(),
   titre: z.string().trim().min(2, "Le titre doit contenir au moins 2 caractères.").max(140).optional(),
-  objectif: z.string().trim().max(400).optional(),
+  objectif: z.string().trim().max(5000, "L'objectif pédagogique ne doit pas dépasser 5 000 caractères.").optional(),
   niveau: z
     .enum(["Terminale", "Première", "Seconde", "Troisième", "Autre"])
     .optional(),

@@ -715,7 +715,7 @@ export function AdminMatieresTab({ onNotify }: AdminMatieresTabProps) {
                   Objectif pédagogique
                 </label>
                 <textarea
-                  rows={2}
+                  rows={4}
                   value={chapObjectif}
                   onChange={(e) => setChapObjectif(e.target.value)}
                   placeholder="Maîtriser l'étude de fonctions et les équations différentielles..."
