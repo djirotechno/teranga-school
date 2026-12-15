@@ -44,8 +44,8 @@ export function DynamicWatermark({
 
   const colorClasses =
     theme === 'dark'
-      ? 'text-white/35 bg-black/20 border-white/10'
-      : 'text-stone-700/35 bg-white/40 border-stone-300/30';
+      ? 'text-white/20'
+      : 'text-stone-600/20';
 
   return (
     <div
@@ -53,7 +53,7 @@ export function DynamicWatermark({
       className="pointer-events-none select-none absolute inset-0 z-20 overflow-hidden"
     >
       <div
-        className={`absolute transition-all duration-700 ease-in-out px-2.5 py-1 rounded-lg border backdrop-blur-[1px] text-[10px] sm:text-xs font-mono font-semibold tracking-wide whitespace-nowrap -rotate-3 ${POSITIONS[posIndex]} ${colorClasses}`}
+        className={`absolute transition-all duration-700 ease-in-out text-[10px] sm:text-xs font-mono font-medium tracking-wide whitespace-nowrap -rotate-3 ${POSITIONS[posIndex]} ${colorClasses}`}
       >
         Téranga S&apos;cool · {label}
       </div>

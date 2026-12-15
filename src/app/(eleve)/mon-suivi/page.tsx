@@ -423,33 +423,47 @@ export default function MonSuiviPage() {
         )}
       </div>
 
-      <div className="bg-white rounded-2xl p-6 sm:p-7 border border-stone-100 shadow-[0_2px_8px_rgba(0,0,0,0.02)] space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="bg-white rounded-2xl p-6 border border-stone-100 shadow-[0_2px_8px_rgba(0,0,0,0.02)] flex flex-col justify-between gap-4">
+          <div>
+            <h3 className="font-bold text-base sm:text-lg text-stone-900">
+              S&apos;entraîner &amp; répondre en ligne
+            </h3>
+            <p className="text-xs sm:text-sm text-stone-500 font-normal mt-1">
+              Accède à tes quiz, épreuves du Bac et exercices à faire directement sur la plateforme.
+            </p>
+          </div>
+          <div>
+            <Link
+              href="/mon-suivi/exercices"
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F3833] text-white hover:bg-[#0B2B27] font-medium text-sm transition-all shadow-xs active:scale-95"
+            >
+              <span>Faire mon exercice</span>
+              <ChevronRight className="w-4 h-4" />
+            </Link>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl p-6 border border-stone-100 shadow-[0_2px_8px_rgba(0,0,0,0.02)] flex flex-col justify-between gap-4">
           <div>
             <h3 className="font-bold text-base sm:text-lg text-stone-900">Déposer un exercice</h3>
-            <p className="text-xs sm:text-sm text-stone-500 font-normal mt-0.5">
+            <p className="text-xs sm:text-sm text-stone-500 font-normal mt-1">
               {exercises.length > 0
                 ? 'Envoie un document ou une photo lisible à ton enseignant.'
                 : 'Aucun exercice publié pour le moment. Dès qu’un enseignant publie un devoir, tu pourras le déposer ici.'}
             </p>
           </div>
-          <Link
-            href="/mon-suivi/exercices"
-            className="text-xs font-bold text-[#0F3833] hover:text-[#E75A24] transition-colors shrink-0"
-          >
-            Voir tous les exercices →
-          </Link>
-        </div>
-        <div>
-          <button
-            type="button"
-            onClick={() => openDepositModal()}
-            disabled={isLoading || exercises.length === 0}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#E75A24] text-white hover:bg-[#D04D1B] font-medium text-sm transition-all shadow-xs active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <Paperclip className="w-4 h-4" />
-            <span>Joindre mon travail</span>
-          </button>
+          <div>
+            <button
+              type="button"
+              onClick={() => openDepositModal()}
+              disabled={isLoading || exercises.length === 0}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#E75A24] text-white hover:bg-[#D04D1B] font-medium text-sm transition-all shadow-xs active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Paperclip className="w-4 h-4" />
+              <span>Joindre mon travail</span>
+            </button>
+          </div>
         </div>
       </div>
 
