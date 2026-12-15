@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Send, Mic, CheckCircle2, Loader2, MessageSquare, Trash2, Mail, Flag } from 'lucide-react';
 import AudioPlayer from '../media/AudioPlayer';
@@ -85,6 +85,8 @@ export function CourseComments({
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [comments, setComments] = useState<CommentItem[]>([]);
+  const onCountChangeRef = useRef(onCountChange);
+  onCountChangeRef.current = onCountChange;
 
   const isRealCourse = Boolean(coursId && UUID_REGEX.test(coursId));
 
@@ -106,7 +108,7 @@ export function CourseComments({
         const rows: CoursCommentaireApiItem[] = data.commentaires ?? [];
         if (!active) return;
         setComments(rows.map(mapApiComment));
-        onCountChange?.(rows.length);
+        onCountChangeRef.current?.(rows.length);
       } catch {
         // ignore network error
       } finally {
@@ -114,35 +116,10 @@ export function CourseComments({
       }
     })();
 
-    const handleDeleteComment = async (commentId: string) => {
-    if (!isRealCourse || !coursId || deletingId) return;
-    setDeletingId(commentId);
-    try {
-      const res = await fetch(`/api/cours/${coursId}/commentaires/${commentId}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        showToast(data.error || 'Impossible de supprimer ce commentaire.');
-        return;
-      }
-      const next = comments.filter((c) => c.id !== commentId);
-      setComments(next);
-      onCountChange?.(next.length);
-      setConfirmDeleteId(null);
-      showToast('Commentaire supprimé.');
-    } catch {
-      showToast('Erreur réseau lors de la suppression.');
-    } finally {
-      setDeletingId(null);
-    }
-  };
-
-  return () => {
+    return () => {
       active = false;
     };
-  }, [coursId, isRealCourse, onCountChange]);
+  }, [coursId, isRealCourse]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -196,6 +173,10 @@ export function CourseComments({
     setIsRecording(false);
     if (!isRealCourse || !coursId) {
       showToast('Sélectionnez une vidéo publiée pour envoyer une note vocale.');
+      return;
+    }
+    if (!audioUrl) {
+      showToast("L'enregistrement vocal n'a pas pu être téléversé. Réessayez.");
       return;
     }
 
@@ -284,6 +265,7 @@ export function CourseComments({
 
         {isRecording ? (
           <AudioRecorder
+            prefix={coursId ? `commentaires/${coursId}` : 'commentaires'}
             onSendAudio={handleSendAudio}
             onCancel={() => setIsRecording(false)}
           />
