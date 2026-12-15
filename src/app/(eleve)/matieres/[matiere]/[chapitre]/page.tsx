@@ -550,57 +550,7 @@ export default function ChapitreDetailPage() {
             </span>
           </div>
 
-          {exercices.length === 0 ? (
-            <div className="bg-white rounded-3xl p-8 text-center border border-stone-200/80 shadow-xs text-stone-500 text-sm">
-              Les exercices pour ce chapitre seront mis en ligne très prochainement.
-            </div>
-          ) : (
-            <div className="flex flex-col gap-3">
-              {exercices.map((ex) => (
-                <div
-                  key={ex.id}
-                  className="bg-white rounded-2xl p-5 border border-stone-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-[#E75A24]/40 transition-all"
-                >
-                  <div className="flex items-start gap-3.5">
-                    <div className="w-10 h-10 rounded-xl bg-[#EBF4EE] text-[#236B48] flex items-center justify-center shrink-0 mt-0.5">
-                      <CheckCircle2 className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-stone-900 text-base">{ex.titre}</h4>
-                      <p className="text-xs text-stone-500 mt-0.5 line-clamp-2">
-                        {ex.consignes}
-                      </p>
-                      <p className="text-[11px] text-stone-400 mt-1">
-                        Type : <span className="font-semibold text-stone-600 uppercase">{ex.type}</span> · Difficulté :{' '}
-                        <span className="font-semibold text-stone-700">{difficultyLabel(ex.difficulte)}</span>
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-3 self-end sm:self-auto shrink-0">
-                    {ex.soumission?.statut === 'corrige' && ex.soumission.note && (
-                      <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200/60">
-                        Note : {ex.soumission.note}/20
-                      </span>
-                    )}
-                    {ex.soumission?.statut === 'envoye' && (
-                      <span className="text-xs font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200/60">
-                        Envoyé
-                      </span>
-                    )}
-                    <Link
-                      href="/mon-suivi"
-                      className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#E75A24] hover:bg-[#D04D1B] text-white transition-all shadow-xs"
-                    >
-                      {ex.soumission ? 'Voir ma copie' : "Rendre l'exercice"}
-                    </Link>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="bg-white rounded-2xl p-6 border border-stone-200/80 shadow-xs flex flex-col justify-between gap-4">
               <div>
                 <h3 className="font-bold text-base sm:text-lg text-stone-900">
