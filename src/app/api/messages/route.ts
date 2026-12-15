@@ -3,8 +3,11 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import {
+  chapitres,
   conversations,
+  cours,
   enseignantMatieres,
+  exercices,
   matieres,
   messages,
   profiles,
@@ -50,7 +53,16 @@ export async function GET() {
     new Set(convRows.map((c) => c.matiereId).filter((id): id is string => Boolean(id)))
   );
 
-  const [msgRows, profileRows, matRows, teacherRows, teacherMatRows, studentRows] = await Promise.all([
+  const [
+    msgRows,
+    profileRows,
+    matRows,
+    teacherRows,
+    teacherMatRows,
+    courseMatRows,
+    exoMatRows,
+    studentRows,
+  ] = await Promise.all([
     convIds.length > 0
       ? db
           .select()
@@ -91,6 +103,25 @@ export async function GET() {
       .from(enseignantMatieres)
       .leftJoin(matieres, eq(enseignantMatieres.matiereId, matieres.id))
       .orderBy(asc(matieres.ordre)),
+    db
+      .select({
+        enseignantId: cours.enseignantId,
+        matiereId: chapitres.matiereId,
+        matiereNom: matieres.nom,
+      })
+      .from(cours)
+      .innerJoin(chapitres, eq(cours.chapitreId, chapitres.id))
+      .innerJoin(matieres, eq(chapitres.matiereId, matieres.id))
+      .orderBy(asc(matieres.ordre)),
+    db
+      .select({
+        enseignantId: exercices.enseignantId,
+        matiereId: exercices.matiereId,
+        matiereNom: matieres.nom,
+      })
+      .from(exercices)
+      .innerJoin(matieres, eq(exercices.matiereId, matieres.id))
+      .orderBy(asc(matieres.ordre)),
     profile.role === "enseignant" || profile.role === "admin"
       ? db
           .select({
@@ -115,13 +146,27 @@ export async function GET() {
   }
 
   const matsByTeacher = new Map<string, Array<{ matiereId: string; matiereNom: string }>>();
-  for (const tm of teacherMatRows) {
-    if (!tm.matiereNom) continue;
-    const arr = matsByTeacher.get(tm.enseignantId) ?? [];
-    if (!arr.some((item) => item.matiereId === tm.matiereId)) {
-      arr.push({ matiereId: tm.matiereId, matiereNom: tm.matiereNom });
+  const addTeacherMatiere = (
+    enseignantId: string | null | undefined,
+    matiereId: string | null | undefined,
+    matiereNom: string | null | undefined
+  ) => {
+    if (!enseignantId || !matiereId || !matiereNom) return;
+    const arr = matsByTeacher.get(enseignantId) ?? [];
+    if (!arr.some((item) => item.matiereId === matiereId)) {
+      arr.push({ matiereId, matiereNom });
     }
-    matsByTeacher.set(tm.enseignantId, arr);
+    matsByTeacher.set(enseignantId, arr);
+  };
+
+  for (const tm of teacherMatRows) {
+    addTeacherMatiere(tm.enseignantId, tm.matiereId, tm.matiereNom);
+  }
+  for (const cm of courseMatRows) {
+    addTeacherMatiere(cm.enseignantId, cm.matiereId, cm.matiereNom);
+  }
+  for (const em of exoMatRows) {
+    addTeacherMatiere(em.enseignantId, em.matiereId, em.matiereNom);
   }
 
   const getTeacherSubjectLabel = (teacherId: string): string | null => {
@@ -180,7 +225,8 @@ export async function GET() {
         id: t.id,
         full_name: t.fullName,
         matiere_id: list[0]?.matiereId ?? null,
-        matiere_nom: getTeacherSubjectLabel(t.id) ?? "Enseignant",
+        matiere_nom: getTeacherSubjectLabel(t.id),
+        matieres: list.map((m) => ({ id: m.matiereId, nom: m.matiereNom })),
       };
     }),
     students: studentRows.map((s) => ({

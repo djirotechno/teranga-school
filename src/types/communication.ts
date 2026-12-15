@@ -81,7 +81,8 @@ export interface TeacherOption {
   id: string;
   full_name: string;
   matiere_id?: string | null;
-  matiere_nom?: string;
+  matiere_nom?: string | null;
+  matieres?: Array<{ id: string; nom: string }>;
 }
 
 export interface StudentOption {

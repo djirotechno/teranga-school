@@ -147,15 +147,15 @@ export default function MessagesPage() {
     });
   };
 
-  const handleStartConversation = async (teacher: TeacherOption) => {
+  const handleStartConversation = async (teacherId: string, matiereId?: string | null) => {
     if (!profile) return;
     const res = await fetch('/api/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
       body: JSON.stringify({
-        enseignant_id: teacher.id,
-        matiere_id: teacher.matiere_id ?? null,
+        enseignant_id: teacherId,
+        matiere_id: matiereId ?? null,
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -279,16 +279,34 @@ export default function MessagesPage() {
             </p>
           ) : (
             <div className="flex flex-wrap gap-2">
-              {teachers.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => handleStartConversation(t)}
-                  className="px-3.5 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#FCEEE7] text-stone-800 hover:text-[#C85A2B] text-xs font-semibold border border-stone-200 cursor-pointer transition-colors"
-                >
-                  {t.matiere_nom}
-                </button>
-              ))}
+              {teachers.flatMap((t) => {
+                const teacherMatieres = t.matieres ?? [];
+                if (teacherMatieres.length > 0) {
+                  return teacherMatieres.map((m) => (
+                    <button
+                      key={`${t.id}-${m.id}`}
+                      type="button"
+                      onClick={() => handleStartConversation(t.id, m.id)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#FCEEE7] text-stone-800 hover:text-[#C85A2B] text-xs font-semibold border border-stone-200 cursor-pointer transition-colors"
+                    >
+                      <span>{m.nom}</span>
+                      <span className="text-[11px] font-normal text-stone-500">
+                        · {t.full_name}
+                      </span>
+                    </button>
+                  ));
+                }
+                return [
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => handleStartConversation(t.id, t.matiere_id ?? null)}
+                    className="px-3.5 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#FCEEE7] text-stone-800 hover:text-[#C85A2B] text-xs font-semibold border border-stone-200 cursor-pointer transition-colors"
+                  >
+                    {t.matiere_nom || t.full_name}
+                  </button>,
+                ];
+              })}
             </div>
           )}
         </div>
