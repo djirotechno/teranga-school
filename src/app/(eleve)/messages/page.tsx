@@ -268,49 +268,41 @@ export default function MessagesPage() {
         </div>
       </div>
 
-      {showNewPicker && (
-        <div className="bg-white rounded-2xl p-4 border border-[#EAE3D6] shadow-xs space-y-2">
-          <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
-            Choisis une matière :
-          </p>
-          {teachers.length === 0 ? (
-            <p className="text-xs text-stone-500">
-              Aucun enseignant disponible pour le moment.
+      {showNewPicker && (() => {
+        const subjectEntries = teachers.flatMap((t) =>
+          (t.matieres ?? []).map((m) => ({
+            teacherId: t.id,
+            matiereId: m.id,
+            matiereNom: m.nom,
+          }))
+        );
+
+        return (
+          <div className="bg-white rounded-2xl p-4 border border-[#EAE3D6] shadow-xs space-y-2">
+            <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+              Choisis une matière :
             </p>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {teachers.flatMap((t) => {
-                const teacherMatieres = t.matieres ?? [];
-                if (teacherMatieres.length > 0) {
-                  return teacherMatieres.map((m) => (
-                    <button
-                      key={`${t.id}-${m.id}`}
-                      type="button"
-                      onClick={() => handleStartConversation(t.id, m.id)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#FCEEE7] text-stone-800 hover:text-[#C85A2B] text-xs font-semibold border border-stone-200 cursor-pointer transition-colors"
-                    >
-                      <span>{m.nom}</span>
-                      <span className="text-[11px] font-normal text-stone-500">
-                        · {t.full_name}
-                      </span>
-                    </button>
-                  ));
-                }
-                return [
+            {subjectEntries.length === 0 ? (
+              <p className="text-xs text-stone-500">
+                Aucune matière disponible pour le moment.
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {subjectEntries.map((entry) => (
                   <button
-                    key={t.id}
+                    key={`${entry.teacherId}-${entry.matiereId}`}
                     type="button"
-                    onClick={() => handleStartConversation(t.id, t.matiere_id ?? null)}
+                    onClick={() => handleStartConversation(entry.teacherId, entry.matiereId)}
                     className="px-3.5 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#FCEEE7] text-stone-800 hover:text-[#C85A2B] text-xs font-semibold border border-stone-200 cursor-pointer transition-colors"
                   >
-                    {t.matiere_nom || t.full_name}
-                  </button>,
-                ];
-              })}
-            </div>
-          )}
-        </div>
-      )}
+                    {entry.matiereNom}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       <div className="bg-white rounded-2xl border border-stone-100 divide-y divide-stone-100 shadow-[0_2px_8px_rgba(0,0,0,0.02)] overflow-hidden">
         {isLoading ? (
