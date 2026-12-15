@@ -22,6 +22,7 @@ import type {
   DocumentCategory,
   MatiereOption,
   PublicationStatus,
+  SousChapitreOption,
 } from '@/types/pedagogie';
 
 const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
@@ -49,11 +50,13 @@ export default function PublierCoursPage() {
 
   const [matieres, setMatieres] = useState<MatiereOption[]>([]);
   const [chapitres, setChapitres] = useState<ChapitreOption[]>([]);
+  const [sousChapitres, setSousChapitres] = useState<SousChapitreOption[]>([]);
   const [loadingOptions, setLoadingOptions] = useState(true);
 
   const [titre, setTitre] = useState('');
   const [matiereId, setMatiereId] = useState('');
   const [chapitreId, setChapitreId] = useState('');
+  const [sousChapitreId, setSousChapitreId] = useState('');
   const [dureeMinutes, setDureeMinutes] = useState(15);
   const [dureeSecondes, setDureeSecondes] = useState(0);
   const [detectedVideoSeconds, setDetectedVideoSeconds] = useState<number | null>(null);
@@ -100,10 +103,12 @@ export default function PublierCoursPage() {
 
         const matList: MatiereOption[] = json.matieres ?? [];
         const allChaps: ChapitreOption[] = json.chapitres ?? [];
+        const allSousChaps: SousChapitreOption[] = json.sous_chapitres ?? [];
 
         if (!active) return;
         setMatieres(matList);
         setChapitres(allChaps);
+        setSousChapitres(allSousChaps);
 
         if (matList.length > 0) {
           const firstMatId = matList[0].id;
@@ -122,11 +127,18 @@ export default function PublierCoursPage() {
   }, [profile]);
 
   const filteredChapitres = chapitres.filter((c) => c.matiere_id === matiereId);
+  const filteredSousChapitres = sousChapitres.filter((sc) => sc.chapitre_id === chapitreId);
 
   const handleMatiereChange = (newMatId: string) => {
     setMatiereId(newMatId);
     const firstChap = chapitres.find((c) => c.matiere_id === newMatId);
     setChapitreId(firstChap?.id ?? '');
+    setSousChapitreId('');
+  };
+
+  const handleChapitreChange = (newChapId: string) => {
+    setChapitreId(newChapId);
+    setSousChapitreId('');
   };
 
   const handleTypeChange = (nextType: 'video' | 'document') => {
@@ -255,6 +267,7 @@ export default function PublierCoursPage() {
         credentials: 'include',
         body: JSON.stringify({
           chapitre_id: chapitreId,
+          sous_chapitre_id: sousChapitreId || null,
           titre: titre.trim(),
           description: description.trim(),
           type: typeContenu,
@@ -441,7 +454,7 @@ export default function PublierCoursPage() {
               <label className="text-sm font-bold text-stone-900">Chapitre *</label>
               <select
                 value={chapitreId}
-                onChange={(e) => setChapitreId(e.target.value)}
+                onChange={(e) => handleChapitreChange(e.target.value)}
                 disabled={loadingOptions || filteredChapitres.length === 0 || isSubmitting}
                 className="w-full px-4 py-3 rounded-xl border border-stone-200 focus:outline-none focus:border-[#E75A24] text-stone-900 text-sm bg-white disabled:bg-stone-50"
               >
@@ -457,6 +470,29 @@ export default function PublierCoursPage() {
               </select>
             </div>
           </div>
+
+          {/* Sous-chapitre (optionnel) */}
+          {filteredSousChapitres.length > 0 && (
+            <div className="space-y-2">
+              <label className="text-sm font-bold text-stone-900">
+                Sous-chapitre{' '}
+                <span className="font-normal text-stone-400 text-xs">(optionnel)</span>
+              </label>
+              <select
+                value={sousChapitreId}
+                onChange={(e) => setSousChapitreId(e.target.value)}
+                disabled={loadingOptions || isSubmitting}
+                className="w-full px-4 py-3 rounded-xl border border-stone-200 focus:outline-none focus:border-[#E75A24] text-stone-900 text-sm bg-white disabled:bg-stone-50"
+              >
+                <option value="">Aucun sous-chapitre (chapitre général)</option>
+                {filteredSousChapitres.map((sc) => (
+                  <option key={sc.id} value={sc.id}>
+                    {sc.numero} — {sc.titre}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Durée (vidéo) + Statut */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

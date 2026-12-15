@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { cours } from "@/db/schema";
+import { cours, sousChapitres } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
 import { ensureCoursPublishedAtColumn } from "@/lib/cours-visibility";
 import { notifyCoursePublished } from "@/lib/notifications";
+import { ensureSousChapitresSchema } from "@/lib/sous-chapitres-schema";
 import { deleteUploadedFile, parseStoredFileUrl } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +14,7 @@ export const dynamic = "force-dynamic";
 const updateCoursSchema = z.object({
   titre: z.string().trim().min(3, "Le titre est trop court.").max(200).optional(),
   description: z.string().trim().max(2000).optional(),
+  sous_chapitre_id: z.string().uuid("Sous-chapitre invalide.").nullable().optional(),
   media_url: z.string().trim().max(500).nullable().optional(),
   duree_secondes: z.number().int().min(0).max(86400).optional(),
   statut: z.enum(["brouillon", "publie", "archive"]).optional(),
@@ -57,7 +59,7 @@ export async function PATCH(
   }
 
   try {
-    await ensureCoursPublishedAtColumn();
+    await Promise.all([ensureCoursPublishedAtColumn(), ensureSousChapitresSchema()]);
 
     const body = await request.json();
     const parsed = updateCoursSchema.safeParse(body);
@@ -72,6 +74,29 @@ export async function PATCH(
     const patch: Partial<typeof cours.$inferInsert> = {};
     if (d.titre !== undefined) patch.titre = d.titre;
     if (d.description !== undefined) patch.description = d.description;
+    if (d.sous_chapitre_id !== undefined) {
+      if (!d.sous_chapitre_id) {
+        patch.sousChapitreId = null;
+      } else {
+        const [scRow] = await db
+          .select({ id: sousChapitres.id })
+          .from(sousChapitres)
+          .where(
+            and(
+              eq(sousChapitres.id, d.sous_chapitre_id),
+              eq(sousChapitres.chapitreId, existing.chapitreId)
+            )
+          )
+          .limit(1);
+        if (!scRow) {
+          return NextResponse.json(
+            { error: "Le sous-chapitre sélectionné n'appartient pas à ce chapitre." },
+            { status: 400 }
+          );
+        }
+        patch.sousChapitreId = scRow.id;
+      }
+    }
     if (d.media_url !== undefined) patch.mediaUrl = d.media_url;
     if (d.duree_secondes !== undefined) patch.dureeSecondes = d.duree_secondes;
     if (d.statut !== undefined) patch.statut = d.statut;

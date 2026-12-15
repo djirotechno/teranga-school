@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { chapitres, matiereNotifications, matieres, profiles } from "@/db/schema";
+import { chapitres, matiereNotifications, matieres, profiles, sousChapitres } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
 import { createNotifications } from "@/lib/notifications";
+import { ensureSousChapitresSchema } from "@/lib/sous-chapitres-schema";
 
 export const dynamic = "force-dynamic";
 
@@ -54,10 +55,40 @@ export async function GET() {
   const { errorResponse } = await requireApiAuth(["admin"]);
   if (errorResponse) return errorResponse;
 
-  const [matRows, chapRows] = await Promise.all([
+  await ensureSousChapitresSchema();
+
+  const [matRows, chapRows, sousChapRows] = await Promise.all([
     db.select().from(matieres).orderBy(asc(matieres.ordre), asc(matieres.nom)),
     db.select().from(chapitres).orderBy(asc(chapitres.ordre), asc(chapitres.titre)),
+    db.select().from(sousChapitres).orderBy(asc(sousChapitres.ordre), asc(sousChapitres.titre)),
   ]);
+
+  const sousChapsByChapitre = new Map<
+    string,
+    Array<{
+      id: string;
+      chapitre_id: string;
+      numero: string;
+      titre: string;
+      slug: string;
+      objectif: string;
+      ordre: number;
+    }>
+  >();
+
+  for (const sc of sousChapRows) {
+    const list = sousChapsByChapitre.get(sc.chapitreId) ?? [];
+    list.push({
+      id: sc.id,
+      chapitre_id: sc.chapitreId,
+      numero: sc.numero,
+      titre: sc.titre,
+      slug: sc.slug,
+      objectif: sc.objectif,
+      ordre: sc.ordre,
+    });
+    sousChapsByChapitre.set(sc.chapitreId, list);
+  }
 
   const chapsByMatiere = new Map<
     string,
@@ -71,6 +102,15 @@ export async function GET() {
       niveau: string;
       serie: string | null;
       ordre: number;
+      sous_chapitres: Array<{
+        id: string;
+        chapitre_id: string;
+        numero: string;
+        titre: string;
+        slug: string;
+        objectif: string;
+        ordre: number;
+      }>;
     }>
   >();
 
@@ -86,6 +126,7 @@ export async function GET() {
       niveau: c.niveau,
       serie: c.serie,
       ordre: c.ordre,
+      sous_chapitres: sousChapsByChapitre.get(c.id) ?? [],
     });
     chapsByMatiere.set(c.matiereId, list);
   }

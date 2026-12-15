@@ -12,12 +12,14 @@ import {
   profiles,
   progressionCours,
   soumissionsExercices,
+  sousChapitres,
 } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
 import {
   ensureCoursPublishedAtColumn,
   isCoursVisibleToStudent,
 } from "@/lib/cours-visibility";
+import { ensureSousChapitresSchema } from "@/lib/sous-chapitres-schema";
 import {
   evaluateVideoLockState,
   getAllowedFreeVideoIdForStudent,
@@ -74,12 +76,18 @@ export async function GET(
     return NextResponse.json({ error: "Chapitre introuvable." }, { status: 404 });
   }
 
-  await ensureCoursPublishedAtColumn();
+  await Promise.all([ensureCoursPublishedAtColumn(), ensureSousChapitresSchema()]);
 
-  const [coursRows, exerciceRows, docRows] = await Promise.all([
+  const [sousChapRows, coursRows, exerciceRows, docRows] = await Promise.all([
+    db
+      .select()
+      .from(sousChapitres)
+      .where(eq(sousChapitres.chapitreId, chapitre.id))
+      .orderBy(asc(sousChapitres.ordre), asc(sousChapitres.titre)),
     db
       .select({
         id: cours.id,
+        sousChapitreId: cours.sousChapitreId,
         titre: cours.titre,
         description: cours.description,
         type: cours.type,
@@ -191,6 +199,15 @@ export async function GET(
       serie: chapitre.serie,
       ordre: chapitre.ordre,
     },
+    sous_chapitres: sousChapRows.map((sc) => ({
+      id: sc.id,
+      chapitre_id: sc.chapitreId,
+      numero: sc.numero,
+      titre: sc.titre,
+      slug: sc.slug,
+      objectif: sc.objectif,
+      ordre: sc.ordre,
+    })),
     cours: coursRows.map((co) => {
       const prog = progByCours.get(co.id);
       const { isLocked, isFreePreview } = evaluateVideoLockState({
@@ -202,6 +219,7 @@ export async function GET(
       });
       return {
         id: co.id,
+        sous_chapitre_id: co.sousChapitreId,
         titre: co.titre,
         description: co.description,
         type: co.type,

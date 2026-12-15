@@ -177,7 +177,67 @@ export default function ChapitreDetailPage() {
   }
 
   const { matiere, chapitre, cours: coursList, exercices, ressources } = data;
+  const sousChapitres = data.sous_chapitres ?? [];
   const firstCourseId = featuredVideo?.id ?? coursList[0]?.id ?? null;
+
+  const renderLessonItem = (lesson: (typeof coursList)[number]) => {
+    const isVideo = lesson.type === 'video';
+    const showLockedBadge = Boolean(
+      isVideo && !data.has_active_subscription && lesson.is_locked
+    );
+    const showFreeBadge = Boolean(
+      isVideo &&
+        !data.has_active_subscription &&
+        !lesson.is_locked &&
+        lesson.is_free_preview
+    );
+    const subtitle = isVideo
+      ? `Vidéo · ${formatDuration(lesson.duree_secondes)}${
+          lesson.pourcentage > 0 ? ` · ${lesson.pourcentage} %` : ''
+        }`
+      : 'Document PDF du cours';
+
+    return (
+      <ChapitreItem
+        key={lesson.id}
+        title={lesson.titre}
+        type={isVideo ? 'video' : 'pdf'}
+        subtitle={subtitle}
+        isLocked={showLockedBadge}
+        isFreePreview={showFreeBadge}
+        href={
+          isVideo
+            ? `/matieres/${matiere.slug}/${chapitre.slug}/cours/${lesson.id}`
+            : undefined
+        }
+        onRead={
+          !isVideo
+            ? () =>
+                handleReadPdf({
+                  title: lesson.titre,
+                  description: lesson.description,
+                  url: lesson.media_url,
+                })
+            : undefined
+        }
+        onClick={
+          !isVideo
+            ? () =>
+                handleReadPdf({
+                  title: lesson.titre,
+                  description: lesson.description,
+                  url: lesson.media_url,
+                })
+            : undefined
+        }
+      />
+    );
+  };
+
+  const sousChapitreIds = new Set(sousChapitres.map((sc) => sc.id));
+  const ungroupedCours = coursList.filter(
+    (c) => !c.sous_chapitre_id || !sousChapitreIds.has(c.sous_chapitre_id)
+  );
 
   // Éviter les doublons quand un PDF publié est à la fois dans `cours` et dans `bibliotheque_documents`
   const coursMediaUrls = new Set(
@@ -370,65 +430,67 @@ export default function ChapitreDetailPage() {
               Dans ce chapitre
             </h2>
 
-            {coursList.length === 0 && ressources.length === 0 && exercices.length === 0 ? (
+            {coursList.length === 0 &&
+            sousChapitres.length === 0 &&
+            ressources.length === 0 &&
+            exercices.length === 0 ? (
               <div className="bg-white rounded-3xl p-8 text-center border border-stone-200/80 shadow-xs text-stone-500 text-sm">
                 Aucun contenu publié dans ce chapitre pour le moment.
               </div>
             ) : (
-              <div className="flex flex-col gap-2.5">
-                {coursList.map((lesson) => {
-                  const isVideo = lesson.type === 'video';
-                  const showLockedBadge = Boolean(
-                    isVideo && !data.has_active_subscription && lesson.is_locked
-                  );
-                  const showFreeBadge = Boolean(
-                    isVideo &&
-                      !data.has_active_subscription &&
-                      !lesson.is_locked &&
-                      lesson.is_free_preview
-                  );
-                  const subtitle = isVideo
-                    ? `Vidéo · ${formatDuration(lesson.duree_secondes)}${
-                        lesson.pourcentage > 0 ? ` · ${lesson.pourcentage} %` : ''
-                      }`
-                    : 'Document PDF du cours';
+              <div className="flex flex-col gap-4">
+                {sousChapitres.length > 0 ? (
+                  <>
+                    {sousChapitres.map((sc) => {
+                      const scLessons = coursList.filter((c) => c.sous_chapitre_id === sc.id);
+                      return (
+                        <div
+                          key={sc.id}
+                          className="bg-white/70 rounded-3xl p-4 sm:p-5 border border-stone-200/80 space-y-3"
+                        >
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#0F3833] text-white">
+                                {sc.numero}
+                              </span>
+                              <h3 className="text-base sm:text-lg font-bold text-stone-900">
+                                {sc.titre}
+                              </h3>
+                            </div>
+                            {sc.objectif && (
+                              <p className="text-xs sm:text-sm text-stone-500 mt-1">
+                                {sc.objectif}
+                              </p>
+                            )}
+                          </div>
 
-                  return (
-                    <ChapitreItem
-                      key={lesson.id}
-                      title={lesson.titre}
-                      type={isVideo ? 'video' : 'pdf'}
-                      subtitle={subtitle}
-                      isLocked={showLockedBadge}
-                      isFreePreview={showFreeBadge}
-                      href={
-                        isVideo
-                          ? `/matieres/${matiere.slug}/${chapitre.slug}/cours/${lesson.id}`
-                          : undefined
-                      }
-                      onRead={
-                        !isVideo
-                          ? () =>
-                              handleReadPdf({
-                                title: lesson.titre,
-                                description: lesson.description,
-                                url: lesson.media_url,
-                              })
-                          : undefined
-                      }
-                      onClick={
-                        !isVideo
-                          ? () =>
-                              handleReadPdf({
-                                title: lesson.titre,
-                                description: lesson.description,
-                                url: lesson.media_url,
-                              })
-                          : undefined
-                      }
-                    />
-                  );
-                })}
+                          {scLessons.length === 0 ? (
+                            <p className="text-xs text-stone-400 italic px-1">
+                              Aucun cours publié dans ce sous-chapitre pour le moment.
+                            </p>
+                          ) : (
+                            <div className="flex flex-col gap-2.5">
+                              {scLessons.map(renderLessonItem)}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+
+                    {ungroupedCours.length > 0 && (
+                      <div className="flex flex-col gap-2.5">
+                        <h3 className="text-sm font-bold uppercase tracking-wider text-stone-500 px-1">
+                          Autres leçons du chapitre
+                        </h3>
+                        {ungroupedCours.map(renderLessonItem)}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="flex flex-col gap-2.5">
+                    {coursList.map(renderLessonItem)}
+                  </div>
+                )}
 
                 {uniqueRessourcesInChapter.map((res: ChapitreRessourceApiItem) => (
                   <ChapitreItem

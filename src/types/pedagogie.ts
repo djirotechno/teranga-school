@@ -52,8 +52,25 @@ export interface ChapitreOption {
   slug: string;
 }
 
+export interface SousChapitreOption {
+  id: string;
+  chapitre_id: string;
+  numero: string;
+  titre: string;
+  slug: string;
+  objectif: string;
+  ordre: number;
+}
+
 export interface CoursItem {
   id: string;
+  chapitre_id?: string;
+  sous_chapitre_id?: string | null;
+  sous_chapitre?: {
+    id: string;
+    numero: string;
+    titre: string;
+  } | null;
   titre: string;
   description: string;
   type: CoursType;
@@ -178,6 +195,7 @@ export interface MatiereDetailApiResponse {
 
 export interface ChapitreCoursApiItem {
   id: string;
+  sous_chapitre_id?: string | null;
   titre: string;
   description: string;
   type: CoursType;
@@ -244,6 +262,7 @@ export interface ChapitreDetailApiResponse {
     serie: string | null;
     ordre: number;
   };
+  sous_chapitres?: SousChapitreOption[];
   cours: ChapitreCoursApiItem[];
   exercices: ChapitreExerciceApiItem[];
   ressources: ChapitreRessourceApiItem[];

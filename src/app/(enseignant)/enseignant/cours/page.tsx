@@ -24,7 +24,12 @@ import { VideoPlayer } from '@/components/media/VideoPlayer';
 import PdfViewer from '@/components/media/PdfViewer';
 import CourseComments from '@/components/metier/CourseComments';
 import { uploadMediaFile, type UploadProgressInfo } from '@/lib/upload-client';
-import type { CoursItem, CoursType, PublicationStatus } from '@/types/pedagogie';
+import type {
+  CoursItem,
+  CoursType,
+  PublicationStatus,
+  SousChapitreOption,
+} from '@/types/pedagogie';
 
 function formatDuration(seconds: number, type: CoursType): string {
   if (type === 'document') return 'Document PDF';
@@ -71,6 +76,7 @@ export default function MesCoursPage() {
   const editFileInputRef = useRef<HTMLInputElement>(null);
 
   const [coursList, setCoursList] = useState<CoursItem[]>([]);
+  const [sousChapitres, setSousChapitres] = useState<SousChapitreOption[]>([]);
   const [filterType, setFilterType] = useState<'all' | 'video' | 'document'>('all');
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -82,6 +88,7 @@ export default function MesCoursPage() {
   const [editing, setEditing] = useState<CoursItem | null>(null);
   const [editTitre, setEditTitre] = useState('');
   const [editDesc, setEditDesc] = useState('');
+  const [editSousChapitreId, setEditSousChapitreId] = useState('');
   const [editMinutes, setEditMinutes] = useState(15);
   const [editStatut, setEditStatut] = useState<PublicationStatus>('publie');
   const [editPublishedAt, setEditPublishedAt] = useState('');
@@ -112,6 +119,7 @@ export default function MesCoursPage() {
       }
 
       setCoursList((json.cours as CoursItem[]) ?? []);
+      setSousChapitres((json.sous_chapitres as SousChapitreOption[]) ?? []);
     } finally {
       setIsLoading(false);
     }
@@ -125,6 +133,7 @@ export default function MesCoursPage() {
     setEditing(item);
     setEditTitre(item.titre);
     setEditDesc(item.description);
+    setEditSousChapitreId(item.sous_chapitre_id ?? '');
     setEditMinutes(Math.max(0, Math.round(item.duree_secondes / 60)));
     setEditStatut(item.statut);
     setEditPublishedAt(toDatetimeLocalValue(item.published_at));
@@ -160,6 +169,7 @@ export default function MesCoursPage() {
       const payload: Record<string, unknown> = {
         titre: editTitre.trim(),
         description: editDesc.trim(),
+        sous_chapitre_id: editSousChapitreId || null,
         duree_secondes: editing.type === 'video' ? Math.max(0, Number(editMinutes) * 60) : 0,
         statut: editStatut,
         published_at: nextPublishedAtIso,
@@ -181,6 +191,10 @@ export default function MesCoursPage() {
         return;
       }
 
+      const matchedSc = editSousChapitreId
+        ? sousChapitres.find((sc) => sc.id === editSousChapitreId) ?? null
+        : null;
+
       setCoursList((prev) =>
         prev.map((c) =>
           c.id === editing.id
@@ -188,6 +202,10 @@ export default function MesCoursPage() {
                 ...c,
                 titre: editTitre.trim(),
                 description: editDesc.trim(),
+                sous_chapitre_id: editSousChapitreId || null,
+                sous_chapitre: matchedSc
+                  ? { id: matchedSc.id, numero: matchedSc.numero, titre: matchedSc.titre }
+                  : null,
                 duree_secondes: editing.type === 'video' ? Math.max(0, Number(editMinutes) * 60) : 0,
                 statut: editStatut,
                 published_at: nextPublishedAtIso,
@@ -649,6 +667,30 @@ export default function MesCoursPage() {
                   className="w-full px-4 py-2.5 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-[#E75A24]"
                 />
               </div>
+
+              {editing.chapitre_id &&
+                sousChapitres.some((sc) => sc.chapitre_id === editing.chapitre_id) && (
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Sous-chapitre <span className="font-normal text-stone-400">(optionnel)</span>
+                    </label>
+                    <select
+                      value={editSousChapitreId}
+                      disabled={savingEdit}
+                      onChange={(e) => setEditSousChapitreId(e.target.value)}
+                      className="w-full px-4 py-2.5 rounded-xl border border-stone-200 text-sm bg-white focus:outline-none focus:border-[#E75A24]"
+                    >
+                      <option value="">Aucun sous-chapitre (chapitre général)</option>
+                      {sousChapitres
+                        .filter((sc) => sc.chapitre_id === editing.chapitre_id)
+                        .map((sc) => (
+                          <option key={sc.id} value={sc.id}>
+                            {sc.numero} — {sc.titre}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                )}
 
               <div className="grid grid-cols-2 gap-3">
                 {editing.type === 'video' ? (

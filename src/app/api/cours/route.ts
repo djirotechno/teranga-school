@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import {
@@ -9,15 +9,18 @@ import {
   coursCommentaires,
   enseignantMatieres,
   matieres,
+  sousChapitres,
 } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
 import { ensureCoursPublishedAtColumn } from "@/lib/cours-visibility";
 import { notifyCoursePublished } from "@/lib/notifications";
+import { ensureSousChapitresSchema } from "@/lib/sous-chapitres-schema";
 
 export const dynamic = "force-dynamic";
 
 const createCoursSchema = z.object({
   chapitre_id: z.string().uuid("Chapitre invalide."),
+  sous_chapitre_id: z.string().uuid("Sous-chapitre invalide.").nullable().optional(),
   titre: z.string().trim().min(3, "Le titre doit comporter au moins 3 caractères.").max(200),
   description: z.string().trim().max(2000).optional().default(""),
   type: z.enum(["video", "document"]).default("video"),
@@ -46,11 +49,13 @@ export async function GET() {
   const { profile, errorResponse } = await requireApiAuth(["enseignant", "admin"]);
   if (errorResponse) return errorResponse;
 
-  await ensureCoursPublishedAtColumn();
+  await Promise.all([ensureCoursPublishedAtColumn(), ensureSousChapitresSchema()]);
 
   const baseCoursQuery = db
     .select({
       id: cours.id,
+      chapitreId: cours.chapitreId,
+      sousChapitreId: cours.sousChapitreId,
       titre: cours.titre,
       description: cours.description,
       type: cours.type,
@@ -64,12 +69,15 @@ export async function GET() {
       chapitreTitre: chapitres.titre,
       chapitreNiveau: chapitres.niveau,
       chapitreSerie: chapitres.serie,
+      sousChapitreNumero: sousChapitres.numero,
+      sousChapitreTitre: sousChapitres.titre,
       matiereNom: matieres.nom,
       matiereBg: matieres.couleurBg,
       matiereText: matieres.couleurText,
     })
     .from(cours)
     .leftJoin(chapitres, eq(cours.chapitreId, chapitres.id))
+    .leftJoin(sousChapitres, eq(cours.sousChapitreId, sousChapitres.id))
     .leftJoin(matieres, eq(chapitres.matiereId, matieres.id));
 
   const coursRows =
@@ -114,20 +122,44 @@ export async function GET() {
     }
   }
 
-  const allChapitres = await db
-    .select({
-      id: chapitres.id,
-      matiere_id: chapitres.matiereId,
-      numero: chapitres.numero,
-      titre: chapitres.titre,
-      slug: chapitres.slug,
-    })
-    .from(chapitres)
-    .orderBy(asc(chapitres.ordre));
+  const [allChapitres, allSousChapitres] = await Promise.all([
+    db
+      .select({
+        id: chapitres.id,
+        matiere_id: chapitres.matiereId,
+        numero: chapitres.numero,
+        titre: chapitres.titre,
+        slug: chapitres.slug,
+      })
+      .from(chapitres)
+      .orderBy(asc(chapitres.ordre)),
+    db
+      .select({
+        id: sousChapitres.id,
+        chapitre_id: sousChapitres.chapitreId,
+        numero: sousChapitres.numero,
+        titre: sousChapitres.titre,
+        slug: sousChapitres.slug,
+        objectif: sousChapitres.objectif,
+        ordre: sousChapitres.ordre,
+      })
+      .from(sousChapitres)
+      .orderBy(asc(sousChapitres.ordre), asc(sousChapitres.titre)),
+  ]);
 
   return NextResponse.json({
     cours: coursRows.map((row) => ({
       id: row.id,
+      chapitre_id: row.chapitreId,
+      sous_chapitre_id: row.sousChapitreId,
+      sous_chapitre:
+        row.sousChapitreId && row.sousChapitreTitre
+          ? {
+              id: row.sousChapitreId,
+              numero: row.sousChapitreNumero ?? "",
+              titre: row.sousChapitreTitre,
+            }
+          : null,
       titre: row.titre,
       description: row.description,
       type: row.type,
@@ -156,6 +188,7 @@ export async function GET() {
     })),
     matieres: allowedMatieres,
     chapitres: allChapitres,
+    sous_chapitres: allSousChapitres,
   });
 }
 
@@ -164,7 +197,7 @@ export async function POST(request: Request) {
   if (errorResponse) return errorResponse;
 
   try {
-    await ensureCoursPublishedAtColumn();
+    await Promise.all([ensureCoursPublishedAtColumn(), ensureSousChapitresSchema()]);
 
     const body = await request.json();
     const parsed = createCoursSchema.safeParse(body);
@@ -198,10 +231,33 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Chapitre introuvable." }, { status: 404 });
     }
 
+    let resolvedSousChapitreId: string | null = null;
+    if (d.sous_chapitre_id) {
+      const [scRow] = await db
+        .select({ id: sousChapitres.id })
+        .from(sousChapitres)
+        .where(
+          and(
+            eq(sousChapitres.id, d.sous_chapitre_id),
+            eq(sousChapitres.chapitreId, d.chapitre_id)
+          )
+        )
+        .limit(1);
+
+      if (!scRow) {
+        return NextResponse.json(
+          { error: "Le sous-chapitre sélectionné n'appartient pas à ce chapitre." },
+          { status: 400 }
+        );
+      }
+      resolvedSousChapitreId = scRow.id;
+    }
+
     const [created] = await db
       .insert(cours)
       .values({
         chapitreId: d.chapitre_id,
+        sousChapitreId: resolvedSousChapitreId,
         enseignantId: profile.id,
         titre: d.titre,
         description: d.description,

@@ -13,6 +13,16 @@ import {
   ChevronUp,
 } from 'lucide-react';
 
+interface AdminSousChapitre {
+  id: string;
+  chapitre_id: string;
+  numero: string;
+  titre: string;
+  slug: string;
+  objectif: string;
+  ordre: number;
+}
+
 interface AdminChapitre {
   id: string;
   matiere_id: string;
@@ -23,6 +33,7 @@ interface AdminChapitre {
   niveau: string;
   serie: string | null;
   ordre: number;
+  sous_chapitres: AdminSousChapitre[];
 }
 
 interface AdminMatiere {
@@ -78,6 +89,17 @@ export function AdminMatieresTab({ onNotify }: AdminMatieresTabProps) {
   const [chapObjectif, setChapObjectif] = useState('');
   const [chapNiveau, setChapNiveau] = useState('Terminale');
   const [chapOrdre, setChapOrdre] = useState(1);
+
+  // Modal sous-chapitre (création ou édition)
+  const [sousChapParent, setSousChapParent] = useState<{
+    matiereId: string;
+    chapitre: AdminChapitre;
+  } | null>(null);
+  const [editingSousChapitre, setEditingSousChapitre] = useState<AdminSousChapitre | null>(null);
+  const [scNumero, setScNumero] = useState('1.1');
+  const [scTitre, setScTitre] = useState('');
+  const [scObjectif, setScObjectif] = useState('');
+  const [scOrdre, setScOrdre] = useState(1);
 
   const loadMatieres = useCallback(async () => {
     setIsLoading(true);
@@ -291,6 +313,99 @@ export function AdminMatieresTab({ onNotify }: AdminMatieresTabProps) {
     await loadMatieres();
   };
 
+  const openCreateSousChapitre = (m: AdminMatiere, ch: AdminChapitre) => {
+    const nextNum = (ch.sous_chapitres?.length ?? 0) + 1;
+    setEditingSousChapitre(null);
+    setSousChapParent({ matiereId: m.id, chapitre: ch });
+    setScNumero(`${ch.ordre || 1}.${nextNum}`);
+    setScTitre('');
+    setScObjectif('');
+    setScOrdre(nextNum);
+  };
+
+  const openEditSousChapitre = (
+    m: AdminMatiere,
+    ch: AdminChapitre,
+    sc: AdminSousChapitre
+  ) => {
+    setEditingSousChapitre(sc);
+    setSousChapParent({ matiereId: m.id, chapitre: ch });
+    setScNumero(sc.numero);
+    setScTitre(sc.titre);
+    setScObjectif(sc.objectif ?? '');
+    setScOrdre(sc.ordre || 1);
+  };
+
+  const handleSaveSousChapitre = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sousChapParent || !scTitre.trim()) return;
+    setSaving(true);
+    try {
+      const isEditing = Boolean(editingSousChapitre);
+      const res = await fetch('/api/admin/sous-chapitres', {
+        method: isEditing ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(
+          isEditing
+            ? {
+                id: editingSousChapitre!.id,
+                numero: scNumero.trim(),
+                titre: scTitre.trim(),
+                objectif: scObjectif.trim(),
+                ordre: scOrdre,
+              }
+            : {
+                chapitre_id: sousChapParent.chapitre.id,
+                numero: scNumero.trim(),
+                titre: scTitre.trim(),
+                objectif: scObjectif.trim(),
+                ordre: scOrdre,
+              }
+        ),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        onNotify(
+          json.error ??
+            (isEditing
+              ? 'Impossible de modifier le sous-chapitre.'
+              : 'Impossible de créer le sous-chapitre.'),
+          true
+        );
+        return;
+      }
+      onNotify(
+        isEditing
+          ? `Sous-chapitre « ${scTitre.trim()} » mis à jour.`
+          : `Sous-chapitre « ${scTitre.trim()} » ajouté à ${sousChapParent.chapitre.titre}.`
+      );
+      setExpandedId(sousChapParent.matiereId);
+      setSousChapParent(null);
+      setEditingSousChapitre(null);
+      await loadMatieres();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteSousChapitre = async (sc: AdminSousChapitre) => {
+    if (!window.confirm(`Supprimer le sous-chapitre « ${sc.titre} » ?`)) return;
+    const res = await fetch('/api/admin/sous-chapitres', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ id: sc.id }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      onNotify(json.error ?? 'Suppression impossible.', true);
+      return;
+    }
+    onNotify(`Sous-chapitre « ${sc.titre} » supprimé.`);
+    await loadMatieres();
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -426,36 +541,91 @@ export function AdminMatieresTab({ onNotify }: AdminMatieresTabProps) {
                         m.chapitres.map((ch) => (
                           <div
                             key={ch.id}
-                            className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[#FAF8F4] border border-stone-200/70"
+                            className="rounded-xl bg-[#FAF8F4] border border-stone-200/70 overflow-hidden"
                           >
-                            <div className="min-w-0">
-                              <p className="text-xs sm:text-sm font-semibold text-stone-800 truncate">
-                                <span className="text-[#E75A24] mr-1.5">{ch.numero} ·</span>
-                                {ch.titre}
-                              </p>
-                              <p className="text-[11px] text-stone-500">
-                                {ch.niveau}
-                                {ch.objectif ? ` · ${ch.objectif}` : ''}
-                              </p>
+                            <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                              <div className="min-w-0">
+                                <p className="text-xs sm:text-sm font-semibold text-stone-800 truncate">
+                                  <span className="text-[#E75A24] mr-1.5">{ch.numero} ·</span>
+                                  {ch.titre}
+                                </p>
+                                <p className="text-[11px] text-stone-500">
+                                  {ch.niveau}
+                                  {ch.sous_chapitres?.length > 0
+                                    ? ` · ${ch.sous_chapitres.length} sous-chapitre(s)`
+                                    : ''}
+                                  {ch.objectif ? ` · ${ch.objectif}` : ''}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => openCreateSousChapitre(m, ch)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-[#0F3833] text-[#0F3833] hover:text-white border border-stone-200 text-[11px] font-semibold transition-colors cursor-pointer"
+                                  title="Ajouter un sous-chapitre"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                  <span className="hidden sm:inline">Sous-chapitre</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openEditChapitre(m, ch)}
+                                  className="p-1.5 rounded-lg text-stone-400 hover:text-[#0F3833] hover:bg-stone-200/70 transition-colors cursor-pointer"
+                                  title="Modifier ce chapitre"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteChapitre(ch)}
+                                  className="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                                  title="Supprimer ce chapitre"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </div>
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => openEditChapitre(m, ch)}
-                                className="p-1.5 rounded-lg text-stone-400 hover:text-[#0F3833] hover:bg-stone-200/70 transition-colors cursor-pointer"
-                                title="Modifier ce chapitre"
-                              >
-                                <Pencil className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteChapitre(ch)}
-                                className="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-                                title="Supprimer ce chapitre"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
+
+                            {ch.sous_chapitres && ch.sous_chapitres.length > 0 && (
+                              <div className="border-t border-stone-200/60 bg-white/70 px-3.5 py-2 space-y-1.5 pl-6 sm:pl-8">
+                                {ch.sous_chapitres.map((sc) => (
+                                  <div
+                                    key={sc.id}
+                                    className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-white border border-stone-200/60"
+                                  >
+                                    <div className="min-w-0">
+                                      <p className="text-xs font-semibold text-stone-800 truncate">
+                                        <span className="text-[#0F3833] mr-1.5">{sc.numero} ·</span>
+                                        {sc.titre}
+                                      </p>
+                                      {sc.objectif && (
+                                        <p className="text-[11px] text-stone-500 truncate">
+                                          {sc.objectif}
+                                        </p>
+                                      )}
+                                    </div>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => openEditSousChapitre(m, ch, sc)}
+                                        className="p-1 rounded-md text-stone-400 hover:text-[#0F3833] hover:bg-stone-100 transition-colors cursor-pointer"
+                                        title="Modifier ce sous-chapitre"
+                                      >
+                                        <Pencil className="w-3 h-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteSousChapitre(sc)}
+                                        className="p-1 rounded-md text-stone-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                                        title="Supprimer ce sous-chapitre"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         ))
                       )}
@@ -741,6 +911,117 @@ export function AdminMatieresTab({ onNotify }: AdminMatieresTabProps) {
                 >
                   {saving && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>{editingChapitre ? 'Enregistrer' : 'Ajouter le chapitre'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modale Création / Édition Sous-chapitre */}
+      {sousChapParent && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 border border-stone-200 shadow-2xl">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-lg font-extrabold text-[#0F3833]">
+                  {editingSousChapitre ? 'Modifier le sous-chapitre' : 'Nouveau sous-chapitre'}
+                </h3>
+                <p className="text-xs text-stone-500">
+                  Chapitre : {sousChapParent.chapitre.numero} · {sousChapParent.chapitre.titre}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSousChapParent(null);
+                  setEditingSousChapitre(null);
+                }}
+                className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveSousChapitre} className="space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Numéro
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={scNumero}
+                    onChange={(e) => setScNumero(e.target.value)}
+                    placeholder="1.1"
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-[#E75A24]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Ordre
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={999}
+                    required
+                    value={scOrdre}
+                    onChange={(e) => setScOrdre(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-[#E75A24]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  Titre du sous-chapitre *
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  value={scTitre}
+                  onChange={(e) => setScTitre(e.target.value)}
+                  placeholder="Ex. Limites et asymptotes"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-[#E75A24]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  Description / Objectif (optionnel)
+                </label>
+                <textarea
+                  rows={3}
+                  value={scObjectif}
+                  onChange={(e) => setScObjectif(e.target.value)}
+                  placeholder="Notions abordées dans ce sous-chapitre..."
+                  className="w-full px-3.5 py-2 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-[#E75A24]"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSousChapParent(null);
+                    setEditingSousChapitre(null);
+                  }}
+                  className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-stone-200 text-stone-700 hover:bg-stone-50"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#0F3833] hover:bg-[#184540] text-white inline-flex items-center gap-2 disabled:opacity-60"
+                >
+                  {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>
+                    {editingSousChapitre ? 'Enregistrer' : 'Ajouter le sous-chapitre'}
+                  </span>
                 </button>
               </div>
             </form>

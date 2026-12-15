@@ -234,11 +234,34 @@ export const chapitres = pgTable(
   (table) => [uniqueIndex("chapitres_matiere_slug_uidx").on(table.matiereId, table.slug)]
 );
 
+export const sousChapitres = pgTable(
+  "sous_chapitres",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    chapitreId: uuid("chapitre_id")
+      .notNull()
+      .references(() => chapitres.id, { onDelete: "cascade" }),
+    numero: text("numero").notNull().default("1.1"),
+    titre: text("titre").notNull(),
+    slug: text("slug").notNull(),
+    objectif: text("objectif").notNull().default(""),
+    ordre: smallint("ordre").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("sous_chapitres_chapitre_slug_uidx").on(table.chapitreId, table.slug),
+  ]
+);
+
 export const cours = pgTable("cours", {
   id: uuid("id").defaultRandom().primaryKey(),
   chapitreId: uuid("chapitre_id")
     .notNull()
     .references(() => chapitres.id, { onDelete: "cascade" }),
+  sousChapitreId: uuid("sous_chapitre_id").references(() => sousChapitres.id, {
+    onDelete: "set null",
+  }),
   enseignantId: uuid("enseignant_id").references(() => profiles.id, { onDelete: "set null" }),
   titre: text("titre").notNull(),
   description: text("description").notNull().default(""),

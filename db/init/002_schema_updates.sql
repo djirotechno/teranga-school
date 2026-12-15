@@ -32,6 +32,32 @@ CREATE UNIQUE INDEX IF NOT EXISTS free_video_unlocks_eleve_matiere_uidx
 -- 3b. Signalement des messages privés
 ALTER TYPE public.signalement_target_type ADD VALUE IF NOT EXISTS 'message';
 
+-- 3c. Sous-chapitres pour les cours
+CREATE TABLE IF NOT EXISTS public.sous_chapitres (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  chapitre_id UUID NOT NULL REFERENCES public.chapitres(id) ON DELETE CASCADE,
+  numero      TEXT NOT NULL DEFAULT '1.1',
+  titre       TEXT NOT NULL,
+  slug        TEXT NOT NULL,
+  objectif    TEXT NOT NULL DEFAULT '',
+  ordre       SMALLINT NOT NULL DEFAULT 1,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS sous_chapitres_chapitre_slug_uidx
+  ON public.sous_chapitres (chapitre_id, slug);
+
+CREATE INDEX IF NOT EXISTS idx_sous_chapitres_chapitre_ordre
+  ON public.sous_chapitres (chapitre_id, ordre);
+
+ALTER TABLE public.cours
+  ADD COLUMN IF NOT EXISTS sous_chapitre_id UUID
+    REFERENCES public.sous_chapitres(id) ON DELETE SET NULL;
+
+CREATE INDEX IF NOT EXISTS idx_cours_sous_chapitre_id
+  ON public.cours (sous_chapitre_id);
+
 -- 4. Donner les droits au rôle applicatif `teranga` (si présent et non propriétaire)
 DO $$
 DECLARE
