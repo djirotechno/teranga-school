@@ -32,6 +32,21 @@ const createChapitreSchema = z.object({
   ordre: z.coerce.number().int().min(1).max(999).default(1),
 });
 
+const updateChapitreSchema = z.object({
+  id: z.string().uuid("Identifiant de chapitre invalide."),
+  numero: z.string().trim().min(1).max(40).optional(),
+  titre: z.string().trim().min(2, "Le titre doit contenir au moins 2 caractères.").max(140).optional(),
+  objectif: z.string().trim().max(400).optional(),
+  niveau: z
+    .enum(["Terminale", "Première", "Seconde", "Troisième", "Autre"])
+    .optional(),
+  serie: z
+    .enum(["L", "L1", "L2", "S", "S1", "S2", "G", "Autre"])
+    .nullable()
+    .optional(),
+  ordre: z.coerce.number().int().min(1).max(999).optional(),
+});
+
 const deleteChapitreSchema = z.object({
   id: z.string().uuid("Identifiant de chapitre invalide."),
 });
@@ -83,6 +98,51 @@ export async function POST(request: Request) {
     console.error("[POST /api/admin/chapitres]", err);
     return NextResponse.json(
       { error: "Impossible de créer le chapitre." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(request: Request) {
+  const { errorResponse } = await requireApiAuth(["admin"]);
+  if (errorResponse) return errorResponse;
+
+  try {
+    const body = await request.json();
+    const parsed = updateChapitreSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "Données invalides." },
+        { status: 400 }
+      );
+    }
+
+    const d = parsed.data;
+    const patch: Partial<typeof chapitres.$inferInsert> = {
+      updatedAt: new Date(),
+    };
+    if (d.numero !== undefined) patch.numero = d.numero;
+    if (d.titre !== undefined) patch.titre = d.titre;
+    if (d.objectif !== undefined) patch.objectif = d.objectif;
+    if (d.niveau !== undefined) patch.niveau = d.niveau;
+    if (d.serie !== undefined) patch.serie = d.serie;
+    if (d.ordre !== undefined) patch.ordre = d.ordre;
+
+    const [updated] = await db
+      .update(chapitres)
+      .set(patch)
+      .where(eq(chapitres.id, d.id))
+      .returning();
+
+    if (!updated) {
+      return NextResponse.json({ error: "Chapitre introuvable." }, { status: 404 });
+    }
+
+    return NextResponse.json({ chapitre: updated });
+  } catch (err) {
+    console.error("[PATCH /api/admin/chapitres]", err);
+    return NextResponse.json(
+      { error: "Impossible de modifier le chapitre." },
       { status: 500 }
     );
   }

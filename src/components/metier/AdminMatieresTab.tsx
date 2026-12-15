@@ -70,8 +70,9 @@ export function AdminMatieresTab({ onNotify }: AdminMatieresTabProps) {
   const [couleurText, setCouleurText] = useState(COLOR_PRESETS[0].text);
   const [couleurBorder, setCouleurBorder] = useState(COLOR_PRESETS[0].border);
 
-  // Modal chapitre
+  // Modal chapitre (création ou édition)
   const [chapitreMatiere, setChapitreMatiere] = useState<AdminMatiere | null>(null);
+  const [editingChapitre, setEditingChapitre] = useState<AdminChapitre | null>(null);
   const [chapNumero, setChapNumero] = useState('Chapitre 01');
   const [chapTitre, setChapTitre] = useState('');
   const [chapObjectif, setChapObjectif] = useState('');
@@ -201,6 +202,7 @@ export function AdminMatieresTab({ onNotify }: AdminMatieresTabProps) {
 
   const openCreateChapitre = (m: AdminMatiere) => {
     const nextNum = m.chapitres.length + 1;
+    setEditingChapitre(null);
     setChapitreMatiere(m);
     setChapNumero(`Chapitre ${String(nextNum).padStart(2, '0')}`);
     setChapTitre('');
@@ -209,32 +211,63 @@ export function AdminMatieresTab({ onNotify }: AdminMatieresTabProps) {
     setChapOrdre(nextNum);
   };
 
+  const openEditChapitre = (m: AdminMatiere, ch: AdminChapitre) => {
+    setEditingChapitre(ch);
+    setChapitreMatiere(m);
+    setChapNumero(ch.numero);
+    setChapTitre(ch.titre);
+    setChapObjectif(ch.objectif ?? '');
+    setChapNiveau(ch.niveau || 'Terminale');
+    setChapOrdre(ch.ordre || 1);
+  };
+
   const handleSaveChapitre = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!chapitreMatiere || !chapTitre.trim()) return;
     setSaving(true);
     try {
+      const isEditing = Boolean(editingChapitre);
       const res = await fetch('/api/admin/chapitres', {
-        method: 'POST',
+        method: isEditing ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({
-          matiere_id: chapitreMatiere.id,
-          numero: chapNumero.trim(),
-          titre: chapTitre.trim(),
-          objectif: chapObjectif.trim(),
-          niveau: chapNiveau,
-          ordre: chapOrdre,
-        }),
+        body: JSON.stringify(
+          isEditing
+            ? {
+                id: editingChapitre!.id,
+                numero: chapNumero.trim(),
+                titre: chapTitre.trim(),
+                objectif: chapObjectif.trim(),
+                niveau: chapNiveau,
+                ordre: chapOrdre,
+              }
+            : {
+                matiere_id: chapitreMatiere.id,
+                numero: chapNumero.trim(),
+                titre: chapTitre.trim(),
+                objectif: chapObjectif.trim(),
+                niveau: chapNiveau,
+                ordre: chapOrdre,
+              }
+        ),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        onNotify(json.error ?? 'Impossible de créer le chapitre.', true);
+        onNotify(
+          json.error ??
+            (isEditing ? 'Impossible de modifier le chapitre.' : 'Impossible de créer le chapitre.'),
+          true
+        );
         return;
       }
-      onNotify(`Chapitre « ${chapTitre.trim()} » ajouté à ${chapitreMatiere.nom}.`);
+      onNotify(
+        isEditing
+          ? `Chapitre « ${chapTitre.trim()} » mis à jour.`
+          : `Chapitre « ${chapTitre.trim()} » ajouté à ${chapitreMatiere.nom}.`
+      );
       setExpandedId(chapitreMatiere.id);
       setChapitreMatiere(null);
+      setEditingChapitre(null);
       await loadMatieres();
     } finally {
       setSaving(false);
@@ -405,14 +438,24 @@ export function AdminMatieresTab({ onNotify }: AdminMatieresTabProps) {
                                 {ch.objectif ? ` · ${ch.objectif}` : ''}
                               </p>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteChapitre(ch)}
-                              className="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 shrink-0"
-                              title="Supprimer ce chapitre"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => openEditChapitre(m, ch)}
+                                className="p-1.5 rounded-lg text-stone-400 hover:text-[#0F3833] hover:bg-stone-200/70 transition-colors cursor-pointer"
+                                title="Modifier ce chapitre"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteChapitre(ch)}
+                                className="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                                title="Supprimer ce chapitre"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
                         ))
                       )}
@@ -582,18 +625,23 @@ export function AdminMatieresTab({ onNotify }: AdminMatieresTabProps) {
         </div>
       )}
 
-      {/* Modale Création Chapitre */}
+      {/* Modale Création / Édition Chapitre */}
       {chapitreMatiere && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-xs">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 border border-stone-200 shadow-2xl">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h3 className="text-lg font-extrabold text-[#0F3833]">Nouveau chapitre</h3>
+                <h3 className="text-lg font-extrabold text-[#0F3833]">
+                  {editingChapitre ? 'Modifier le chapitre' : 'Nouveau chapitre'}
+                </h3>
                 <p className="text-xs text-stone-500">Matière : {chapitreMatiere.nom}</p>
               </div>
               <button
                 type="button"
-                onClick={() => setChapitreMatiere(null)}
+                onClick={() => {
+                  setChapitreMatiere(null);
+                  setEditingChapitre(null);
+                }}
                 className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100"
               >
                 <X className="w-4 h-4" />
@@ -601,7 +649,7 @@ export function AdminMatieresTab({ onNotify }: AdminMatieresTabProps) {
             </div>
 
             <form onSubmit={handleSaveChapitre} className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-stone-700 mb-1">
                     Numéro
@@ -630,6 +678,20 @@ export function AdminMatieresTab({ onNotify }: AdminMatieresTabProps) {
                     <option value="Troisième">Troisième</option>
                     <option value="Autre">Autre</option>
                   </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Ordre
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={999}
+                    required
+                    value={chapOrdre}
+                    onChange={(e) => setChapOrdre(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-xl border border-stone-200 text-sm focus:outline-none focus:border-[#E75A24]"
+                  />
                 </div>
               </div>
 
@@ -664,7 +726,10 @@ export function AdminMatieresTab({ onNotify }: AdminMatieresTabProps) {
               <div className="flex items-center justify-end gap-2.5 pt-2">
                 <button
                   type="button"
-                  onClick={() => setChapitreMatiere(null)}
+                  onClick={() => {
+                    setChapitreMatiere(null);
+                    setEditingChapitre(null);
+                  }}
                   className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-stone-200 text-stone-700 hover:bg-stone-50"
                 >
                   Annuler
@@ -675,7 +740,7 @@ export function AdminMatieresTab({ onNotify }: AdminMatieresTabProps) {
                   className="px-5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#0F3833] hover:bg-[#184540] text-white inline-flex items-center gap-2 disabled:opacity-60"
                 >
                   {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>Ajouter le chapitre</span>
+                  <span>{editingChapitre ? 'Enregistrer' : 'Ajouter le chapitre'}</span>
                 </button>
               </div>
             </form>
