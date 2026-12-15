@@ -14,6 +14,8 @@ import {
   ExternalLink,
   Loader2,
   BookMarked,
+  ChevronRight,
+  Paperclip,
 } from 'lucide-react';
 import ChapitreItem from '@/components/metier/ChapitreItem';
 import CourseComments from '@/components/metier/CourseComments';
@@ -597,6 +599,48 @@ export default function ChapitreDetailPage() {
               ))}
             </div>
           )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+            <div className="bg-white rounded-2xl p-6 border border-stone-200/80 shadow-xs flex flex-col justify-between gap-4">
+              <div>
+                <h3 className="font-bold text-base sm:text-lg text-stone-900">
+                  S&apos;entraîner &amp; répondre en ligne
+                </h3>
+                <p className="text-xs sm:text-sm text-stone-500 font-normal mt-1">
+                  Accède à tes quiz, épreuves du Bac et exercices à faire directement sur la plateforme.
+                </p>
+              </div>
+              <div>
+                <Link
+                  href="/mon-suivi/exercices"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F3833] text-white hover:bg-[#0B2B27] font-medium text-sm transition-all shadow-xs active:scale-95"
+                >
+                  <span>Faire mon exercice</span>
+                  <ChevronRight className="w-4 h-4" />
+                </Link>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl p-6 border border-stone-200/80 shadow-xs flex flex-col justify-between gap-4">
+              <div>
+                <h3 className="font-bold text-base sm:text-lg text-stone-900">
+                  Déposer un exercice
+                </h3>
+                <p className="text-xs sm:text-sm text-stone-500 font-normal mt-1">
+                  Envoie un document ou une photo lisible à ton enseignant.
+                </p>
+              </div>
+              <div>
+                <Link
+                  href="/mon-suivi"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#E75A24] text-white hover:bg-[#D04D1B] font-medium text-sm transition-all shadow-xs active:scale-95"
+                >
+                  <Paperclip className="w-4 h-4" />
+                  <span>Joindre mon travail</span>
+                </Link>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
