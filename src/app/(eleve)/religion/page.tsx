@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import {
   Moon,
-  BookOpen,
   HeartHandshake,
   Sparkles,
   Clock,
@@ -13,7 +12,7 @@ import {
   Library,
 } from 'lucide-react';
 
-type ReligionCategory = 'tous' | 'islam' | 'christianisme' | 'ethique';
+type ReligionCategory = 'tous' | 'islam' | 'ethique';
 
 interface ReligionModule {
   id: string;
@@ -41,18 +40,6 @@ const RELIGION_MODULES: ReligionModule[] = [
     iconColor: 'text-[#236B48]',
   },
   {
-    id: 'education-chretienne',
-    title: 'Éducation chrétienne',
-    category: 'christianisme',
-    categoryLabel: 'Christianisme',
-    description:
-      'Découverte des textes bibliques, vie communautaire, sens de l’engagement et repères spirituels.',
-    themes: ['Textes & paraboles', 'Histoire & foi', 'Service & fraternité'],
-    badgeStyle: 'bg-[#E6F0FA] text-[#1D63B8] border-[#D0E2F7]',
-    iconBg: 'bg-[#E6F0FA]',
-    iconColor: 'text-[#1D63B8]',
-  },
-  {
     id: 'valeurs-teranga',
     title: 'Valeurs, Éthique & Vivre-ensemble',
     category: 'ethique',
@@ -69,7 +56,6 @@ const RELIGION_MODULES: ReligionModule[] = [
 const FILTERS: { id: ReligionCategory; label: string }[] = [
   { id: 'tous', label: 'Tous les parcours' },
   { id: 'islam', label: 'Islam' },
-  { id: 'christianisme', label: 'Christianisme' },
   { id: 'ethique', label: 'Valeurs & Vivre-ensemble' },
 ];
 
@@ -141,7 +127,7 @@ export default function ReligionPage() {
       </div>
 
       {/* Grille des parcours */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
+      <section className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {filteredModules.map((mod) => (
           <article
             key={mod.id}
@@ -154,8 +140,6 @@ export default function ReligionPage() {
                 >
                   {mod.category === 'islam' ? (
                     <Moon className="w-5 h-5" />
-                  ) : mod.category === 'christianisme' ? (
-                    <BookOpen className="w-5 h-5" />
                   ) : (
                     <HeartHandshake className="w-5 h-5" />
                   )}
