@@ -6,7 +6,6 @@ import {
   Moon,
   HeartHandshake,
   Sparkles,
-  Clock,
   ArrowRight,
   Mic,
   Library,
@@ -88,18 +87,18 @@ export default function ReligionPage() {
 
           <div className="flex flex-wrap gap-3 shrink-0">
             <Link
-              href="/bibliotheque"
+              href="/religion/bibliotheque"
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-sm font-semibold transition-colors shadow-sm"
             >
               <Library className="w-4 h-4" />
-              <span>Bibliothèque</span>
+              <span>Bibliothèque Religion</span>
             </Link>
             <Link
-              href="/forum"
+              href="/religion/forum"
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white text-sm font-semibold transition-colors"
             >
               <Mic className="w-4 h-4" />
-              <span>Poser une question</span>
+              <span>Forum Religion</span>
             </Link>
           </div>
         </div>
@@ -171,16 +170,19 @@ export default function ReligionPage() {
               </ul>
             </div>
 
-            <div className="mt-6 pt-4 border-t border-stone-100 flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-500">
-                <Clock className="w-3.5 h-3.5" />
-                Contenus en préparation
-              </span>
+            <div className="mt-6 pt-4 border-t border-stone-100 flex items-center justify-between gap-2">
               <Link
-                href="/forum"
+                href="/religion/bibliotheque"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#236B48] hover:underline"
+              >
+                <Library className="w-3.5 h-3.5" />
+                <span>Bibliothèque</span>
+              </Link>
+              <Link
+                href="/religion/forum"
                 className="inline-flex items-center gap-1 text-xs font-semibold text-[#E75A24] hover:text-[#D04D1B] transition-colors"
               >
-                <span>Échanger</span>
+                <span>Forum Religion</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>

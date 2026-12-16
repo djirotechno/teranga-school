@@ -16,6 +16,7 @@ import {
   getForumLinkForRole,
   type CreateNotificationInput,
 } from "@/lib/notifications";
+import { ensureReligionSchema } from "@/lib/religion-schema";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,7 @@ const createDiscussionSchema = z
     contenu: z.string().trim().max(4000).nullable().optional(),
     matiere_id: z.string().uuid().nullable().optional(),
     chapitre_id: z.string().uuid().nullable().optional(),
+    espace: z.enum(["scolaire", "religion"]).optional().default("scolaire"),
     audio_url: audioUrlSchema.nullable().optional(),
     audio_duration: z.number().int().min(1).max(3600).nullable().optional(),
   })
@@ -45,9 +47,14 @@ const createDiscussionSchema = z
     message: "Veuillez rédiger votre question ou enregistrer une note vocale.",
   });
 
-export async function GET() {
+export async function GET(request: Request) {
   const { errorResponse } = await requireApiAuth();
   if (errorResponse) return errorResponse;
+
+  await ensureReligionSchema();
+
+  const { searchParams } = new URL(request.url);
+  const espace = searchParams.get("espace") === "religion" ? "religion" : "scolaire";
 
   const [matRows, chapRows, discRows, repRows] = await Promise.all([
     db
@@ -85,6 +92,7 @@ export async function GET() {
       .leftJoin(matieres, eq(forumDiscussions.matiereId, matieres.id))
       .leftJoin(chapitres, eq(forumDiscussions.chapitreId, chapitres.id))
       .leftJoin(profiles, eq(forumDiscussions.authorId, profiles.id))
+      .where(eq(forumDiscussions.espace, espace))
       .orderBy(desc(forumDiscussions.createdAt)),
     db
       .select({
@@ -157,6 +165,8 @@ export async function POST(request: Request) {
   if (errorResponse) return errorResponse;
 
   try {
+    await ensureReligionSchema();
+
     const body = await request.json();
     const parsed = createDiscussionSchema.safeParse(body);
     if (!parsed.success) {
@@ -178,8 +188,9 @@ export async function POST(request: Request) {
       .insert(forumDiscussions)
       .values({
         authorId: profile.id,
-        matiereId: d.matiere_id ?? null,
-        chapitreId: d.chapitre_id ?? null,
+        matiereId: d.espace === "religion" ? null : d.matiere_id ?? null,
+        chapitreId: d.espace === "religion" ? null : d.chapitre_id ?? null,
+        espace: d.espace,
         titre: d.titre,
         contenu: cleanContent || (audioUrl ? "Question posée par note vocale" : null),
         audioUrl,
@@ -211,7 +222,8 @@ export async function POST(request: Request) {
 
       const assignedSet = new Set(assignedTeachers);
       const hasAssignedTeachers = assignedSet.size > 0;
-      const matiereSuffix = matRow?.nom ? ` (${matRow.nom})` : "";
+      const matiereSuffix =
+        d.espace === "religion" ? " Religion" : matRow?.nom ? ` (${matRow.nom})` : "";
       const title = `Nouvelle question sur le forum${matiereSuffix}`.slice(0, 140);
       const bodyText = `${profile.fullName} : ${d.titre}`.slice(0, 180);
 
@@ -233,7 +245,10 @@ export async function POST(request: Request) {
             type: "forum_reply",
             title,
             body: bodyText,
-            linkUrl: getForumLinkForRole("eleve", created.id),
+            linkUrl:
+              d.espace === "religion"
+                ? "/religion/forum"
+                : getForumLinkForRole("eleve", created.id),
           });
         } else if (user.role === "admin") {
           notifInputs.push({

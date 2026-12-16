@@ -248,3 +248,82 @@ export async function notifyCoursePublished(params: {
     console.error("[notifyCoursePublished]", err);
   }
 }
+
+export async function notifyExercisePublished(params: {
+  exerciceId: string;
+  titre: string;
+  matiereId: string;
+  chapitreId?: string | null;
+  authorId: string;
+  authorName: string;
+}): Promise<void> {
+  try {
+    const [[matRow], chapRow, recipients] = await Promise.all([
+      db
+        .select({ nom: matieres.nom })
+        .from(matieres)
+        .where(eq(matieres.id, params.matiereId))
+        .limit(1),
+      params.chapitreId
+        ? db
+            .select({ titre: chapitres.titre })
+            .from(chapitres)
+            .where(eq(chapitres.id, params.chapitreId))
+            .limit(1)
+            .then((rows) => rows[0] ?? null)
+        : Promise.resolve(null),
+      db
+        .select({
+          id: profiles.id,
+          role: profiles.role,
+          preferences: profiles.preferences,
+        })
+        .from(profiles)
+        .where(
+          and(
+            eq(profiles.statut, "actif"),
+            inArray(profiles.role, ["eleve", "admin"]),
+            ne(profiles.id, params.authorId)
+          )
+        ),
+    ]);
+
+    const matiereNom = matRow?.nom ?? null;
+    const chapitreTitre = chapRow?.titre ?? null;
+
+    const inputs: CreateNotificationInput[] = [];
+    for (const user of recipients) {
+      if (user.role === "eleve") {
+        if (user.preferences?.notif_cours === false) continue;
+        inputs.push({
+          userId: user.id,
+          type: "exercice_corrige",
+          title: `Nouvel exercice${matiereNom ? ` en ${matiereNom}` : ""} : ${params.titre}`.slice(
+            0,
+            140
+          ),
+          body: `Publié par ${params.authorName}${chapitreTitre ? ` · ${chapitreTitre}` : ""}`.slice(
+            0,
+            180
+          ),
+          linkUrl: "/mon-suivi/exercices",
+        });
+      } else if (user.role === "admin") {
+        inputs.push({
+          userId: user.id,
+          type: "system",
+          title: `Nouvel exercice publié : ${params.titre}`.slice(0, 140),
+          body: `${params.authorName} a publié un exercice${matiereNom ? ` en ${matiereNom}` : ""}.`.slice(
+            0,
+            180
+          ),
+          linkUrl: "/admin/contenus",
+        });
+      }
+    }
+
+    await createNotifications(inputs);
+  } catch (err) {
+    console.error("[notifyExercisePublished]", err);
+  }
+}

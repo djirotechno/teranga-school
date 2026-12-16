@@ -18,6 +18,7 @@ import {
   quizDataSchema,
   sanitizeQuizForStudent,
 } from "@/lib/exercices-schema";
+import { notifyExercisePublished } from "@/lib/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -365,6 +366,17 @@ export async function POST(request: Request) {
       })
       .returning({ id: exercices.id });
 
+    if (d.statut === "publie") {
+      await notifyExercisePublished({
+        exerciceId: created.id,
+        titre: d.titre,
+        matiereId: d.matiere_id,
+        chapitreId: d.chapitre_id ?? null,
+        authorId: profile.id,
+        authorName: profile.fullName,
+      });
+    }
+
     return NextResponse.json({ id: created.id }, { status: 201 });
   } catch (err) {
     console.error("[POST /api/exercices]", err);
@@ -392,7 +404,14 @@ export async function PATCH(request: Request) {
 
     const d = parsed.data;
     const [existing] = await db
-      .select({ id: exercices.id, enseignantId: exercices.enseignantId })
+      .select({
+        id: exercices.id,
+        enseignantId: exercices.enseignantId,
+        statut: exercices.statut,
+        titre: exercices.titre,
+        matiereId: exercices.matiereId,
+        chapitreId: exercices.chapitreId,
+      })
       .from(exercices)
       .where(eq(exercices.id, d.id))
       .limit(1);
@@ -421,6 +440,17 @@ export async function PATCH(request: Request) {
     if (d.statut !== undefined) updates.statut = d.statut;
 
     await db.update(exercices).set(updates).where(eq(exercices.id, d.id));
+
+    if (existing.statut !== "publie" && d.statut === "publie") {
+      await notifyExercisePublished({
+        exerciceId: existing.id,
+        titre: d.titre ?? existing.titre,
+        matiereId: d.matiere_id ?? existing.matiereId,
+        chapitreId: d.chapitre_id !== undefined ? d.chapitre_id : existing.chapitreId,
+        authorId: profile.id,
+        authorName: profile.fullName,
+      });
+    }
 
     return NextResponse.json({ ok: true });
   } catch (err) {

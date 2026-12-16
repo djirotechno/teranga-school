@@ -401,6 +401,7 @@ export const forumDiscussions = pgTable("forum_discussions", {
   authorId: uuid("author_id")
     .notNull()
     .references(() => profiles.id, { onDelete: "cascade" }),
+  espace: text("espace").notNull().default("scolaire"),
   titre: text("titre").notNull(),
   contenu: text("contenu"),
   audioUrl: text("audio_url"),
@@ -516,6 +517,20 @@ export const notifications = pgTable("notifications", {
   linkUrl: text("link_url"),
   isRead: boolean("is_read").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const religionDocuments = pgTable("religion_documents", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  titre: text("titre").notNull(),
+  categorie: text("categorie").notNull().default("islam"),
+  description: text("description").notNull().default(""),
+  fichierUrl: text("fichier_url").notNull(),
+  tailleOctets: integer("taille_octets").notNull().default(0),
+  nombrePages: integer("nombre_pages"),
+  auteurId: uuid("auteur_id").references(() => profiles.id, { onDelete: "set null" }),
+  statut: publicationStatusEnum("statut").notNull().default("publie"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 // ----------------------------------------------------------------------------
