@@ -3,7 +3,7 @@
   "name": "Téranga S'cool",
   "short_name": "Téranga S'cool",
   "description": "Bien plus que des cours. Un espace pour comprendre, échanger et réussir au Baccalauréat.",
-  "start_url": "/accueil",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
@@ -42,7 +42,7 @@
     },
     {
       "src": "/screenshots/screenshot-mobile.png",
-      "sizes": "540x960",
+      "sizes": "390x844",
       "type": "image/png",
       "form_factor": "narrow",
       "label": "Espace élève Téranga S'cool sur mobile"
