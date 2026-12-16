@@ -7,6 +7,7 @@ import {
   Home,
   Layers,
   BookOpen,
+  Moon,
   Mic,
   MessageCircle,
   BarChart2,
@@ -41,6 +42,11 @@ export function SidebarEleve({ isOpen = false, onClose }: SidebarEleveProps) {
       label: 'Bibliothèque',
       href: '/bibliotheque',
       icon: BookOpen,
+    },
+    {
+      label: 'Religion',
+      href: '/religion',
+      icon: Moon,
     },
     {
       label: 'Forum',

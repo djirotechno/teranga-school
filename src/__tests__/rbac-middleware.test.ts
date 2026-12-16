@@ -80,6 +80,9 @@ describe("RBAC middleware & role routing", () => {
 
     const resAllowed = await middleware(makeRequest("/mon-suivi", "better-auth=ok"));
     expect(resAllowed.status).toBe(200);
+
+    const resReligion = await middleware(makeRequest("/religion", "better-auth=ok"));
+    expect(resReligion.status).toBe(200);
   });
 
   it("SEC-04 : bloque un enseignant qui tente d'accéder à /accueil ou /admin", async () => {

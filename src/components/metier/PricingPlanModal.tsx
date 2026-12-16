@@ -15,6 +15,8 @@ import { useCurrentProfile } from '@/hooks/useCurrentProfile';
 
 const STORAGE_KEY = 'teranga_pricing_modal_shown_session';
 const OPEN_EVENT = 'teranga:open-pricing-modal';
+const ENABLE_ENTRY_AUTO_OPEN =
+  process.env.NEXT_PUBLIC_ENABLE_ENTRY_PRICING_MODAL === 'true';
 
 export function openPricingPlanModal() {
   if (typeof window !== 'undefined') {
@@ -45,8 +47,9 @@ export function PricingPlanModal() {
     return () => window.removeEventListener(OPEN_EVENT, handleOpen);
   }, []);
 
-  // Ouverture automatique à chaque connexion (élèves non abonnés uniquement)
+  // Ouverture automatique à chaque connexion (suspendue par défaut ; réactivable via NEXT_PUBLIC_ENABLE_ENTRY_PRICING_MODAL=true)
   useEffect(() => {
+    if (!ENABLE_ENTRY_AUTO_OPEN) return;
     if (isSessionPending || isProfileLoading) return;
     if (!profile || profile.role !== 'eleve' || !sessionId) return;
 

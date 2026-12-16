@@ -18,6 +18,7 @@ const ELEVE_ROUTES = [
   "/accueil",
   "/matieres",
   "/bibliotheque",
+  "/religion",
   "/forum",
   "/messages",
   "/mon-suivi",
