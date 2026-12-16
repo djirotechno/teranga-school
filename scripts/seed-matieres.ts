@@ -339,6 +339,47 @@ const MATIERES_SEED: MatiereSeed[] = [
       },
     ],
   },
+  {
+    nom: "Religion",
+    slug: "religion",
+    description:
+      "Éducation islamique, éducation chrétienne, textes fondamentaux, éthique et valeurs du vivre-ensemble.",
+    niveauCible: "Tous niveaux",
+    couleurBg: "#EBF4EE",
+    couleurText: "#236B48",
+    couleurBorder: "#D9EADB",
+    statut: "disponible",
+    ordre: 7,
+    chapitres: [
+      {
+        numero: "Chapitre 01",
+        titre: "Éducation islamique",
+        slug: "education-islamique",
+        objectif: "Comprendre les fondements, l'histoire prophétique et les repères spirituels au quotidien.",
+        niveau: "Terminale",
+        serie: null,
+        ordre: 1,
+      },
+      {
+        numero: "Chapitre 02",
+        titre: "Éducation chrétienne",
+        slug: "education-chretienne",
+        objectif: "Découvrir les textes bibliques, l'histoire de la foi et le sens de l'engagement fraternel.",
+        niveau: "Terminale",
+        serie: null,
+        ordre: 2,
+      },
+      {
+        numero: "Chapitre 03",
+        titre: "Valeurs, Éthique & Vivre-ensemble",
+        slug: "valeurs-vivre-ensemble",
+        objectif: "Cultiver le dialogue interreligieux, le respect mutuel et l'esprit de Téranga.",
+        niveau: "Terminale",
+        serie: null,
+        ordre: 3,
+      },
+    ],
+  },
 ];
 
 async function main() {

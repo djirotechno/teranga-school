@@ -15,6 +15,7 @@ import {
   Maximize2,
 } from 'lucide-react';
 import { normalizeMatiereTag } from '@/lib/utils/formatters';
+import { isReligionMatiere } from '@/lib/constants/religion';
 import type { BibliothequeApiDoc } from '@/types/pedagogie';
 
 interface LiveDocumentItem {
@@ -60,7 +61,11 @@ export default function BibliothequePage() {
         if (matRes && matRes.ok) {
           const matJson = await matRes.json().catch(() => ({}));
           if (active && Array.isArray(matJson.matieres)) {
-            setMatiereNames(matJson.matieres.map((m: { nom: string }) => m.nom));
+            setMatiereNames(
+              matJson.matieres
+                .filter((m: { nom?: string; slug?: string }) => !isReligionMatiere(m))
+                .map((m: { nom: string }) => m.nom)
+            );
           }
         }
         if (!res.ok) {
@@ -68,7 +73,9 @@ export default function BibliothequePage() {
           return;
         }
         const json = await res.json();
-        const rows: BibliothequeApiDoc[] = json.documents ?? [];
+        const rows: BibliothequeApiDoc[] = (json.documents ?? []).filter(
+          (row: BibliothequeApiDoc) => !isReligionMatiere({ nom: row.matiere_nom })
+        );
         if (!active) return;
 
         const mapped: LiveDocumentItem[] = rows.map((row) => ({

@@ -10,6 +10,7 @@ import {
   Atom,
   Dna,
   Languages,
+  Moon,
   ArrowLeft,
   ChevronRight,
   Clock,
@@ -23,6 +24,7 @@ import {
   Video,
 } from 'lucide-react';
 import type { MatiereCatalogItem } from '@/types/pedagogie';
+import { isReligionMatiere } from '@/lib/constants/religion';
 import FreeDiscoveryBanner from '@/components/metier/FreeDiscoveryBanner';
 
 interface MatiereItem {
@@ -49,6 +51,7 @@ const ICON_BY_SLUG: Record<string, React.ComponentType<{ className?: string; str
   'sciences-physiques': Atom,
   svt: Dna,
   anglais: Languages,
+  religion: Moon,
 };
 
 const STYLE_BY_SLUG: Record<string, { bg: string; text: string; border: string }> = {
@@ -59,6 +62,7 @@ const STYLE_BY_SLUG: Record<string, { bg: string; text: string; border: string }
   'sciences-physiques': { bg: 'bg-[#FEF3E2]', text: 'text-[#B86B1D]', border: 'border-[#F7E5C8]' },
   svt: { bg: 'bg-[#EAF7EE]', text: 'text-[#1B7843]', border: 'border-[#CEEFD8]' },
   anglais: { bg: 'bg-[#FDF2F8]', text: 'text-[#BE185D]', border: 'border-[#FBCFE8]' },
+  religion: { bg: 'bg-[#EBF4EE]', text: 'text-[#236B48]', border: 'border-[#D9EADB]' },
 };
 
 export default function MatieresPage() {
@@ -81,7 +85,9 @@ export default function MatieresPage() {
           return;
         }
         const json = await res.json();
-        const rows: MatiereCatalogItem[] = json.matieres ?? [];
+        const rows: MatiereCatalogItem[] = (json.matieres ?? []).filter(
+          (m: MatiereCatalogItem) => !isReligionMatiere(m)
+        );
         if (!active) return;
 
         const mapped: MatiereItem[] = rows.map((m) => {

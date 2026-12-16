@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { isReligionMatiere } from '@/lib/constants/religion';
 import { useParams } from 'next/navigation';
 import {
   ArrowLeft,
@@ -156,6 +157,7 @@ export default function MatiereDetailPage() {
 
   const { matiere, chapitres } = data;
   const isAvailable = matiere.statut === 'disponible';
+  const isReligion = isReligionMatiere(matiere);
 
   return (
     <div className="flex flex-col gap-6 max-w-5xl mx-auto pb-12">
@@ -170,11 +172,11 @@ export default function MatiereDetailPage() {
       {/* Top Navigation */}
       <div className="flex items-center gap-3">
         <Link
-          href="/matieres"
+          href={isReligion ? '/religion' : '/matieres'}
           className="p-2.5 rounded-xl bg-white text-stone-600 hover:text-stone-900 shadow-xs border border-stone-200/80 hover:bg-stone-50 transition-all hover:-translate-x-0.5 inline-flex items-center gap-2 text-xs sm:text-sm font-semibold"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Toutes les matières</span>
+          <span>{isReligion ? 'Retour à Religion' : 'Toutes les matières'}</span>
         </Link>
       </div>
 
