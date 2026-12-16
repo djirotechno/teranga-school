@@ -1,7 +1,7 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
 import * as schema from "@/db/schema";
 import { sendEmail } from "@/lib/email";
@@ -92,8 +92,7 @@ export const auth = betterAuth({
     expiresIn: 60 * 60 * 24 * 7, // 7 jours
     updateAge: 60 * 60 * 24, // rafraîchit la session toutes les 24h
     cookieCache: {
-      enabled: true,
-      maxAge: 60 * 5, // 5 minutes
+      enabled: false, // Désactivé pour révoquer instantanément l'ancienne session en cas de connexion concurrente
     },
   },
   advanced: {
@@ -115,6 +114,24 @@ export const auth = betterAuth({
                 console.error("[auth databaseHook] clear internal email:", err);
               });
           }
+        },
+      },
+    },
+    session: {
+      create: {
+        after: async (createdSession) => {
+          // 1 seule session active par compte : révoque toutes les sessions précédentes dès qu'une nouvelle connexion est ouverte
+          await db
+            .delete(schema.session)
+            .where(
+              and(
+                eq(schema.session.userId, createdSession.userId),
+                ne(schema.session.id, createdSession.id)
+              )
+            )
+            .catch((err) => {
+              console.error("[auth databaseHook] revoke previous sessions:", err);
+            });
         },
       },
     },
