@@ -32,7 +32,7 @@ const globalForExercicesExt = globalThis as unknown as {
 export async function ensureExercicesExtensions(): Promise<void> {
   if (!globalForExercicesExt.terangaExercicesExtReady) {
     globalForExercicesExt.terangaExercicesExtReady = (async () => {
-      const [enumCheck, colCheck] = await Promise.all([
+      const [enumCheck, colCheck, corrigeCheck] = await Promise.all([
         db.execute(sql`
           SELECT 1
           FROM pg_enum e
@@ -51,6 +51,14 @@ export async function ensureExercicesExtensions(): Promise<void> {
             AND column_name = 'quiz_data'
           LIMIT 1;
         `),
+        db.execute(sql`
+          SELECT 1
+          FROM information_schema.columns
+          WHERE table_schema = 'public'
+            AND table_name = 'exercices'
+            AND column_name = 'corrige_url'
+          LIMIT 1;
+        `),
       ]);
 
       if (enumCheck.rows.length === 0) {
@@ -62,6 +70,12 @@ export async function ensureExercicesExtensions(): Promise<void> {
       if (colCheck.rows.length === 0) {
         await db.execute(sql`
           ALTER TABLE public.exercices ADD COLUMN IF NOT EXISTS quiz_data JSONB;
+        `);
+      }
+
+      if (corrigeCheck.rows.length === 0) {
+        await db.execute(sql`
+          ALTER TABLE public.exercices ADD COLUMN IF NOT EXISTS corrige_url TEXT;
         `);
       }
     })().catch((err) => {

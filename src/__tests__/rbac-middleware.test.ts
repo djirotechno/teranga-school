@@ -108,7 +108,7 @@ describe("RBAC middleware & role routing", () => {
     expect(resAllowed.status).toBe(200);
   });
 
-  it("SEC-05 : bloque un admin qui tente d'accéder à /accueil ou /enseignant", async () => {
+  it("SEC-05 : autorise un admin à superviser toute la plateforme (/admin, /religion, /accueil, /enseignant)", async () => {
     mockGetSessionCookie.mockReturnValue("session-token");
     global.fetch = vi.fn().mockImplementation(() =>
       Promise.resolve(
@@ -119,8 +119,13 @@ describe("RBAC middleware & role routing", () => {
     );
 
     const resEleve = await middleware(makeRequest("/accueil", "better-auth=ok"));
-    expect(resEleve.status).toBe(307);
-    expect(resEleve.headers.get("location")).toBe("http://localhost:3000/admin");
+    expect(resEleve.status).toBe(200);
+
+    const resReligion = await middleware(makeRequest("/religion", "better-auth=ok"));
+    expect(resReligion.status).toBe(200);
+
+    const resEnseignant = await middleware(makeRequest("/enseignant", "better-auth=ok"));
+    expect(resEnseignant.status).toBe(200);
 
     const resAllowed = await middleware(
       makeRequest("/admin/contenus", "better-auth=ok")

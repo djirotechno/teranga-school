@@ -123,6 +123,8 @@ export interface ExerciseItem {
   iconType: 'file' | 'check';
   teacher?: string;
   instructions?: string;
+  fichierJointUrl?: string | null;
+  corrigeUrl?: string | null;
   grade?: string;
   teacherFeedback?: string;
   submittedFile?: string;

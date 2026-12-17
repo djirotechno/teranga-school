@@ -4,7 +4,6 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Moon,
-  BookOpen,
   HeartHandshake,
   Sparkles,
   Clock,
@@ -42,18 +41,6 @@ const FALLBACK_MODULES = [
     iconBg: 'bg-[#EBF4EE]',
     iconColor: 'text-[#236B48]',
     icon: Moon,
-  },
-  {
-    id: 'education-chretienne',
-    title: 'Éducation chrétienne',
-    categoryLabel: 'Christianisme',
-    description:
-      'Découverte des textes bibliques, vie communautaire, sens de l’engagement et repères spirituels.',
-    themes: ['Textes & paraboles', 'Histoire & foi', 'Service & fraternité'],
-    badgeStyle: 'bg-[#E6F0FA] text-[#1D63B8] border-[#D0E2F7]',
-    iconBg: 'bg-[#E6F0FA]',
-    iconColor: 'text-[#1D63B8]',
-    icon: BookOpen,
   },
   {
     id: 'valeurs-teranga',
@@ -171,18 +158,18 @@ export default function ReligionPage() {
 
           <div className="flex flex-wrap gap-3 shrink-0">
             <Link
-              href="/bibliotheque"
+              href="/religion/bibliotheque"
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-sm font-semibold transition-colors shadow-sm"
             >
               <Library className="w-4 h-4" />
-              <span>Bibliothèque</span>
+              <span>Bibliothèque Religion</span>
             </Link>
             <Link
-              href="/forum"
+              href="/religion/forum"
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white text-sm font-semibold transition-colors"
             >
               <Mic className="w-4 h-4" />
-              <span>Poser une question</span>
+              <span>Forum Religion</span>
             </Link>
           </div>
         </div>
@@ -321,7 +308,7 @@ export default function ReligionPage() {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {FALLBACK_MODULES.map((mod) => {
               const Icon = mod.icon;
               return (
@@ -369,7 +356,7 @@ export default function ReligionPage() {
                       Bientôt disponible
                     </span>
                     <Link
-                      href="/forum"
+                      href="/religion/forum"
                       className="inline-flex items-center gap-1 text-xs font-semibold text-[#E75A24] hover:text-[#D04D1B] transition-colors"
                     >
                       <span>Échanger</span>
@@ -389,9 +376,18 @@ export default function ReligionPage() {
             <h2 className="text-lg font-bold text-stone-900">
               Documents &amp; fiches Religion
             </h2>
-            <span className="text-xs font-semibold text-stone-500">
-              {documents.length} document{documents.length > 1 ? 's' : ''}
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-semibold text-stone-500">
+                {documents.length} document{documents.length > 1 ? 's' : ''}
+              </span>
+              <Link
+                href="/religion/bibliotheque"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#E75A24] hover:text-[#D04D1B]"
+              >
+                <span>Tout voir</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {documents.map((doc) => (

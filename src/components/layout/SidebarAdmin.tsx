@@ -10,6 +10,9 @@ import {
   CreditCard,
   BookOpen,
   ShieldCheck,
+  Moon,
+  GraduationCap,
+  Users,
   X,
 } from 'lucide-react';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
@@ -131,6 +134,38 @@ export function SidebarAdmin({ isOpen = false, onClose }: SidebarAdminProps) {
               );
             })}
           </nav>
+
+          {/* Accès complet / Aperçu des espaces de la plateforme */}
+          <div className="pt-3 border-t border-white/10 space-y-2">
+            <p className="px-3.5 text-[11px] font-bold uppercase tracking-wider text-[#9DCAC2]/80">
+              Aperçu plateforme
+            </p>
+            <nav className="flex flex-col gap-1.5">
+              {[
+                { label: 'Partie Religion', href: '/religion', icon: Moon },
+                { label: 'Espace Élève', href: '/accueil', icon: GraduationCap },
+                { label: 'Espace Enseignant', href: '/enseignant', icon: Users },
+              ].map((item) => {
+                const Icon = item.icon;
+                const isActive = pathname?.startsWith(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={onClose}
+                    className={`flex items-center gap-3.5 px-3.5 py-2.5 rounded-2xl text-sm font-medium transition-all duration-150 ${
+                      isActive
+                        ? 'bg-[#E75A24] text-white shadow-xs font-semibold'
+                        : 'text-white/75 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" strokeWidth={1.9} />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+          </div>
         </div>
 
         {/* User Card at Bottom */}
