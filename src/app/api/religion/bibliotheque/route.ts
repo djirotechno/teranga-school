@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { profiles, religionDocuments } from "@/db/schema";
@@ -41,7 +41,12 @@ export async function GET() {
     })
     .from(religionDocuments)
     .leftJoin(profiles, eq(religionDocuments.auteurId, profiles.id))
-    .where(eq(religionDocuments.statut, "publie"))
+    .where(
+      and(
+        eq(religionDocuments.statut, "publie"),
+        eq(religionDocuments.type, "document")
+      )
+    )
     .orderBy(desc(religionDocuments.createdAt));
 
   return NextResponse.json({
@@ -60,7 +65,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const { profile, errorResponse } = await requireApiAuth(["admin", "enseignant"]);
+  const { profile, errorResponse } = await requireApiAuth(["admin"]);
   if (errorResponse) return errorResponse;
 
   try {
@@ -101,7 +106,7 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const { errorResponse } = await requireApiAuth(["admin", "enseignant"]);
+  const { errorResponse } = await requireApiAuth(["admin"]);
   if (errorResponse) return errorResponse;
 
   try {

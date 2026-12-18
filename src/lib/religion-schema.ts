@@ -5,6 +5,11 @@ const globalForReligion = globalThis as unknown as {
   terangaReligionReady?: Promise<void>;
 };
 
+function isPermissionDeniedError(err: unknown): boolean {
+  const anyErr = err as { code?: string; cause?: { code?: string } } | null;
+  return anyErr?.code === "42501" || anyErr?.cause?.code === "42501";
+}
+
 export async function ensureReligionSchema(): Promise<void> {
   if (!globalForReligion.terangaReligionReady) {
     globalForReligion.terangaReligionReady = (async () => {
@@ -18,35 +23,95 @@ export async function ensureReligionSchema(): Promise<void> {
       `);
 
       if (colCheck.rows.length === 0) {
-        await db.execute(sql`
-          ALTER TABLE public.forum_discussions
-            ADD COLUMN IF NOT EXISTS espace TEXT NOT NULL DEFAULT 'scolaire';
-        `);
-        await db.execute(sql`
-          CREATE INDEX IF NOT EXISTS idx_forum_discussions_espace
-            ON public.forum_discussions (espace, created_at DESC);
-        `);
+        try {
+          await db.execute(sql`
+            ALTER TABLE public.forum_discussions
+              ADD COLUMN IF NOT EXISTS espace TEXT NOT NULL DEFAULT 'scolaire';
+          `);
+          await db.execute(sql`
+            CREATE INDEX IF NOT EXISTS idx_forum_discussions_espace
+              ON public.forum_discussions (espace, created_at DESC);
+          `);
+        } catch (err) {
+          if (!isPermissionDeniedError(err)) throw err;
+          console.warn(
+            "[ensureReligionSchema] Droits insuffisants pour modifier forum_discussions. Exécutez db/init/002_schema_updates.sql avec postgres."
+          );
+        }
       }
 
-      await db.execute(sql`
-        CREATE TABLE IF NOT EXISTS public.religion_documents (
-          id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-          titre         TEXT NOT NULL,
-          categorie     TEXT NOT NULL DEFAULT 'islam',
-          description   TEXT NOT NULL DEFAULT '',
-          fichier_url   TEXT NOT NULL,
-          taille_octets INTEGER NOT NULL DEFAULT 0,
-          nombre_pages  INTEGER,
-          auteur_id     UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
-          statut        public.publication_status NOT NULL DEFAULT 'publie',
-          created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-          updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
-        );
+      const tableCheck = await db.execute(sql`
+        SELECT 1
+        FROM information_schema.tables
+        WHERE table_schema = 'public'
+          AND table_name = 'religion_documents'
+        LIMIT 1;
       `);
-      await db.execute(sql`
-        CREATE INDEX IF NOT EXISTS idx_religion_documents_statut_created
-          ON public.religion_documents (statut, created_at DESC);
+
+      if (tableCheck.rows.length === 0) {
+        try {
+          await db.execute(sql`
+            CREATE TABLE IF NOT EXISTS public.religion_documents (
+              id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+              titre          TEXT NOT NULL,
+              type           TEXT NOT NULL DEFAULT 'document',
+              categorie      TEXT NOT NULL DEFAULT 'islam',
+              description    TEXT NOT NULL DEFAULT '',
+              fichier_url    TEXT NOT NULL,
+              taille_octets  INTEGER NOT NULL DEFAULT 0,
+              nombre_pages   INTEGER,
+              duree_secondes INTEGER NOT NULL DEFAULT 0,
+              auteur_id      UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+              statut         public.publication_status NOT NULL DEFAULT 'publie',
+              created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+              updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+          `);
+          await db.execute(sql`
+            CREATE INDEX IF NOT EXISTS idx_religion_documents_statut_created
+              ON public.religion_documents (statut, created_at DESC);
+          `);
+        } catch (err) {
+          if (!isPermissionDeniedError(err)) throw err;
+          console.warn(
+            "[ensureReligionSchema] Droits insuffisants pour créer religion_documents. Exécutez db/init/002_schema_updates.sql avec postgres."
+          );
+        }
+        return;
+      }
+
+      const typeCol = await db.execute(sql`
+        SELECT column_name
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name = 'religion_documents'
+          AND column_name IN ('type', 'duree_secondes');
       `);
+      const existingCols = new Set(
+        typeCol.rows.map((r) => String((r as { column_name?: string }).column_name ?? ""))
+      );
+
+      if (!existingCols.has("type") || !existingCols.has("duree_secondes")) {
+        try {
+          if (!existingCols.has("type")) {
+            await db.execute(sql`
+              ALTER TABLE public.religion_documents
+                ADD COLUMN IF NOT EXISTS type TEXT NOT NULL DEFAULT 'document';
+            `);
+          }
+          if (!existingCols.has("duree_secondes")) {
+            await db.execute(sql`
+              ALTER TABLE public.religion_documents
+                ADD COLUMN IF NOT EXISTS duree_secondes INTEGER NOT NULL DEFAULT 0;
+            `);
+          }
+        } catch (err) {
+          if (!isPermissionDeniedError(err)) throw err;
+          console.warn(
+            "[ensureReligionSchema] Droits insuffisants pour modifier religion_documents. Exécutez db/init/002_schema_updates.sql avec postgres."
+          );
+        }
+      }
     })().catch((err) => {
       globalForReligion.terangaReligionReady = undefined;
       throw err;

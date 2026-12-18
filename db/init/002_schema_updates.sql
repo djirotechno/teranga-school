@@ -66,18 +66,26 @@ CREATE INDEX IF NOT EXISTS idx_forum_discussions_espace
   ON public.forum_discussions (espace, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS public.religion_documents (
-  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  titre         TEXT NOT NULL,
-  categorie     TEXT NOT NULL DEFAULT 'islam',
-  description   TEXT NOT NULL DEFAULT '',
-  fichier_url   TEXT NOT NULL,
-  taille_octets INTEGER NOT NULL DEFAULT 0,
-  nombre_pages  INTEGER,
-  auteur_id     UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
-  statut        public.publication_status NOT NULL DEFAULT 'publie',
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  titre          TEXT NOT NULL,
+  type           TEXT NOT NULL DEFAULT 'document',
+  categorie      TEXT NOT NULL DEFAULT 'islam',
+  description    TEXT NOT NULL DEFAULT '',
+  fichier_url    TEXT NOT NULL,
+  taille_octets  INTEGER NOT NULL DEFAULT 0,
+  nombre_pages   INTEGER,
+  duree_secondes INTEGER NOT NULL DEFAULT 0,
+  auteur_id      UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  statut         public.publication_status NOT NULL DEFAULT 'publie',
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.religion_documents
+  ADD COLUMN IF NOT EXISTS type TEXT NOT NULL DEFAULT 'document';
+
+ALTER TABLE public.religion_documents
+  ADD COLUMN IF NOT EXISTS duree_secondes INTEGER NOT NULL DEFAULT 0;
 
 CREATE INDEX IF NOT EXISTS idx_religion_documents_statut_created
   ON public.religion_documents (statut, created_at DESC);

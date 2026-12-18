@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import type { PublicationStatus } from '@/types/pedagogie';
 import { AdminMatieresTab } from '@/components/metier/AdminMatieresTab';
+import { AdminReligionTab } from '@/components/metier/AdminReligionTab';
 import { VideoPlayer } from '@/components/media/VideoPlayer';
 import PdfViewer from '@/components/media/PdfViewer';
 
@@ -85,7 +86,7 @@ interface AdminContenusPayload {
 }
 
 type ContentKind = 'cours' | 'document' | 'exercice';
-type AdminContenuTab = ContentKind | 'matieres';
+type AdminContenuTab = ContentKind | 'matieres' | 'religion';
 
 const STATUS_BADGES: Record<PublicationStatus, { label: string; className: string }> = {
   publie: {
@@ -352,6 +353,7 @@ export default function AdminContenusPage() {
               { key: 'cours', label: `Cours (${stats.totalCours})` },
               { key: 'document', label: `Bibliothèque (${stats.totalDocuments})` },
               { key: 'exercice', label: `Exercices (${stats.totalExercices})` },
+              { key: 'religion', label: 'Religion' },
             ] as const
           ).map((tab) => (
             <button
@@ -369,7 +371,7 @@ export default function AdminContenusPage() {
           ))}
         </div>
 
-        {activeTab !== 'matieres' && (
+        {activeTab !== 'matieres' && activeTab !== 'religion' && (
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
             <div className="relative flex-1 sm:w-64">
               <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-2.5 pointer-events-none" />
@@ -399,6 +401,8 @@ export default function AdminContenusPage() {
       {/* Content List */}
       {activeTab === 'matieres' ? (
         <AdminMatieresTab onNotify={showToast} />
+      ) : activeTab === 'religion' ? (
+        <AdminReligionTab onNotify={showToast} />
       ) : (
       <div className="bg-white rounded-3xl border border-[#EAE3D6] shadow-[0_2px_8px_rgba(0,0,0,0.03)] overflow-hidden">
         {isLoading ? (

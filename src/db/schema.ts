@@ -522,11 +522,13 @@ export const notifications = pgTable("notifications", {
 export const religionDocuments = pgTable("religion_documents", {
   id: uuid("id").defaultRandom().primaryKey(),
   titre: text("titre").notNull(),
+  type: text("type").notNull().default("document"),
   categorie: text("categorie").notNull().default("islam"),
   description: text("description").notNull().default(""),
   fichierUrl: text("fichier_url").notNull(),
   tailleOctets: integer("taille_octets").notNull().default(0),
   nombrePages: integer("nombre_pages"),
+  dureeSecondes: integer("duree_secondes").notNull().default(0),
   auteurId: uuid("auteur_id").references(() => profiles.id, { onDelete: "set null" }),
   statut: publicationStatusEnum("statut").notNull().default("publie"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
