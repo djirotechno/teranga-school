@@ -44,18 +44,6 @@ const FALLBACK_MODULES = [
     icon: Moon,
   },
   {
-    id: 'education-chretienne',
-    title: 'Éducation chrétienne',
-    categoryLabel: 'Christianisme',
-    description:
-      'Découverte des textes bibliques, vie communautaire, sens de l’engagement et repères spirituels.',
-    themes: ['Textes & paraboles', 'Histoire & foi', 'Service & fraternité'],
-    badgeStyle: 'bg-[#E6F0FA] text-[#1D63B8] border-[#D0E2F7]',
-    iconBg: 'bg-[#E6F0FA]',
-    iconColor: 'text-[#1D63B8]',
-    icon: BookOpen,
-  },
-  {
     id: 'valeurs-teranga',
     title: 'Valeurs, Éthique & Vivre-ensemble',
     categoryLabel: 'Vivre-ensemble',
@@ -73,7 +61,6 @@ export default function ReligionPage() {
   const [matieres, setMatieres] = useState<MatiereCatalogItem[]>([]);
   const [documents, setDocuments] = useState<ReligionDocumentItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [notifiedIds, setNotifiedIds] = useState<Record<string, boolean>>({});
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -86,41 +73,34 @@ export default function ReligionPage() {
             credentials: 'include',
             cache: 'no-store',
           }),
-          fetch('/api/bibliotheque', {
+          fetch('/api/religion/bibliotheque', {
             credentials: 'include',
             cache: 'no-store',
           }).catch(() => null),
         ]);
-        if (!res.ok) {
+        if (res.ok) {
+          const json = (await res.json()) as { matieres?: MatiereCatalogItem[] };
+          const religionMatieres = (json.matieres ?? []).filter(isReligionMatiere);
           if (active) {
-            setLoadError('Impossible de charger les cours de religion pour le moment.');
+            setMatieres(religionMatieres);
+            const initialNotified: Record<string, boolean> = {};
+            for (const m of religionMatieres) {
+              if (m.isNotified) initialNotified[m.id] = true;
+            }
+            setNotifiedIds(initialNotified);
           }
-          return;
+        } else {
+          if (active) setMatieres([]);
         }
-        const json = (await res.json()) as { matieres?: MatiereCatalogItem[] };
-        const religionMatieres = (json.matieres ?? []).filter(isReligionMatiere);
-        if (!active) return;
-
-        setMatieres(religionMatieres);
-        const initialNotified: Record<string, boolean> = {};
-        for (const m of religionMatieres) {
-          if (m.isNotified) initialNotified[m.id] = true;
-        }
-        setNotifiedIds(initialNotified);
 
         if (docsRes && docsRes.ok) {
           const docsJson = (await docsRes.json().catch(() => ({}))) as {
             documents?: ReligionDocumentItem[];
           };
-          const religionDocs = (docsJson.documents ?? []).filter((d) =>
-            isReligionMatiere({ nom: d.matiere_nom })
-          );
-          if (active) setDocuments(religionDocs);
+          if (active) setDocuments(docsJson.documents ?? []);
         }
       } catch {
-        if (active) {
-          setLoadError('Erreur réseau lors du chargement des cours.');
-        }
+        if (active) setMatieres([]);
       } finally {
         if (active) setIsLoading(false);
       }
@@ -171,18 +151,18 @@ export default function ReligionPage() {
 
           <div className="flex flex-wrap gap-3 shrink-0">
             <Link
-              href="/bibliotheque"
+              href="/religion/bibliotheque"
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-sm font-semibold transition-colors shadow-sm"
             >
               <Library className="w-4 h-4" />
-              <span>Bibliothèque</span>
+              <span>Bibliothèque Religion</span>
             </Link>
             <Link
-              href="/forum"
+              href="/religion/forum"
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white text-sm font-semibold transition-colors"
             >
               <Mic className="w-4 h-4" />
-              <span>Poser une question</span>
+              <span>Forum Religion</span>
             </Link>
           </div>
         </div>
@@ -193,10 +173,6 @@ export default function ReligionPage() {
         <div className="flex items-center justify-center py-16 text-stone-500 gap-2.5">
           <Loader2 className="w-5 h-5 animate-spin text-[#E75A24]" />
           <span className="text-sm font-medium">Chargement des parcours religieux...</span>
-        </div>
-      ) : loadError ? (
-        <div className="rounded-2xl bg-white border border-red-200 p-6 text-sm text-red-700">
-          {loadError}
         </div>
       ) : matieres.length > 0 ? (
         <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -321,7 +297,7 @@ export default function ReligionPage() {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {FALLBACK_MODULES.map((mod) => {
               const Icon = mod.icon;
               return (
@@ -369,10 +345,10 @@ export default function ReligionPage() {
                       Bientôt disponible
                     </span>
                     <Link
-                      href="/forum"
+                      href="/religion/forum"
                       className="inline-flex items-center gap-1 text-xs font-semibold text-[#E75A24] hover:text-[#D04D1B] transition-colors"
                     >
-                      <span>Échanger</span>
+                      <span>Forum Religion</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
                   </div>
@@ -397,7 +373,7 @@ export default function ReligionPage() {
             {documents.map((doc) => (
               <Link
                 key={doc.id}
-                href={`/bibliotheque/${doc.id}`}
+                href="/religion/bibliotheque"
                 className="flex flex-col justify-between bg-white rounded-2xl p-5 border border-stone-200/70 hover:border-[#E75A24]/40 hover:shadow-sm transition-all"
               >
                 <div className="space-y-2">

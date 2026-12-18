@@ -2,18 +2,14 @@ const RELIGION_SLUGS = new Set([
   'religion',
   'education-religieuse',
   'education-islamique',
-  'education-chretienne',
   'islam',
-  'christianisme',
   'ethique-religion',
 ]);
 
 const RELIGION_KEYWORDS = [
   'religi',
   'islam',
-  'chretien',
   'coran',
-  'catech',
   'spiritual',
 ];
 
