@@ -8,7 +8,11 @@ import {
   ensureExercicesExtensions,
   gradeQuizAnswers,
 } from "@/lib/exercices-schema";
-import { createNotification } from "@/lib/notifications";
+import {
+  createNotification,
+  createNotifications,
+  getAssignedTeacherIds,
+} from "@/lib/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -52,7 +56,13 @@ export async function POST(
   await ensureExercicesExtensions();
 
   const [exo] = await db
-    .select({ id: exercices.id, quizData: exercices.quizData })
+    .select({
+      id: exercices.id,
+      titre: exercices.titre,
+      enseignantId: exercices.enseignantId,
+      matiereId: exercices.matiereId,
+      quizData: exercices.quizData,
+    })
     .from(exercices)
     .where(eq(exercices.id, exerciceId))
     .limit(1);
@@ -60,6 +70,18 @@ export async function POST(
   if (!exo) {
     return NextResponse.json({ error: "Exercice introuvable." }, { status: 404 });
   }
+
+  const getTeacherRecipients = async (): Promise<string[]> => {
+    const ids = new Set<string>();
+    if (exo.enseignantId) {
+      ids.add(exo.enseignantId);
+    } else if (exo.matiereId) {
+      const assigned = await getAssignedTeacherIds(exo.matiereId);
+      for (const tid of assigned) ids.add(tid);
+    }
+    ids.delete(profile.id);
+    return Array.from(ids);
+  };
 
   try {
     const body = await request.json();
@@ -114,6 +136,22 @@ export async function POST(
         })
         .returning();
 
+      const teacherIds = await getTeacherRecipients();
+      if (teacherIds.length > 0) {
+        await createNotifications(
+          teacherIds.map((teacherId) => ({
+            userId: teacherId,
+            type: "exercice_corrige" as const,
+            title: `Quiz terminé : ${exo.titre}`.slice(0, 140),
+            body: `${profile.fullName} a terminé le quiz (${graded.note}/20 — ${graded.correctCount}/${graded.totalQuestions}).`.slice(
+              0,
+              180
+            ),
+            linkUrl: "/enseignant/exercices",
+          }))
+        );
+      }
+
       return NextResponse.json(
         {
           id: saved.id,
@@ -148,6 +186,19 @@ export async function POST(
         },
       })
       .returning();
+
+    const teacherIds = await getTeacherRecipients();
+    if (teacherIds.length > 0) {
+      await createNotifications(
+        teacherIds.map((teacherId) => ({
+          userId: teacherId,
+          type: "exercice_corrige" as const,
+          title: `Nouvelle copie rendue : ${exo.titre}`.slice(0, 140),
+          body: `${profile.fullName} a déposé sa copie à corriger.`.slice(0, 180),
+          linkUrl: "/enseignant/exercices",
+        }))
+      );
+    }
 
     return NextResponse.json({ id: saved.id }, { status: 201 });
   } catch (err) {
