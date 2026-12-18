@@ -37,12 +37,7 @@ function isAllowedForRole(pathname: string, role: UserRole): boolean {
     return isRouteMatch(pathname, ENSEIGNANT_ROUTES);
   }
   if (role === "admin") {
-    // L'administrateur a un accès complet en supervision sur toute la plateforme
-    return (
-      isRouteMatch(pathname, ADMIN_ROUTES) ||
-      isRouteMatch(pathname, ELEVE_ROUTES) ||
-      isRouteMatch(pathname, ENSEIGNANT_ROUTES)
-    );
+    return isRouteMatch(pathname, ADMIN_ROUTES);
   }
   return false;
 }

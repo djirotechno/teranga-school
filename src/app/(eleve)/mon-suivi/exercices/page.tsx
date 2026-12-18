@@ -45,7 +45,6 @@ interface ApiExerciceRow {
   type?: 'qcm' | 'dissertation' | 'entrainement' | 'devoir' | 'epreuve_bac';
   difficulte?: 'facile' | 'moyen' | 'difficile';
   fichier_joint_url?: string | null;
-  corrige_url?: string | null;
   quiz_data?: StudentQuizData | null;
   date_limite: string | null;
   matiere_nom: string;
@@ -477,12 +476,6 @@ export default function MonSuiviExercicesPage() {
                           À faire
                         </span>
                       )}
-                      {exo.corrige_url && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#EBF4EE] text-[#236B48] border border-[#D9EADB]">
-                          <CheckCircle2 className="w-3 h-3" />
-                          <span>Corrigé disponible</span>
-                        </span>
-                      )}
                     </div>
 
                     <h3 className="font-bold text-stone-900 text-base mt-1.5">
@@ -502,24 +495,7 @@ export default function MonSuiviExercicesPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center flex-wrap gap-2 self-end sm:self-auto shrink-0">
-                  {exo.corrige_url && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPdfPreview({
-                          url: exo.corrige_url!,
-                          title: `Corrigé — ${exo.titre}`,
-                          matiere: exo.matiere_nom,
-                          allowDownload: true,
-                        })
-                      }
-                      className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-[#EBF4EE] hover:bg-[#D9EADB] text-[#236B48] border border-[#C6E4CF] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>Corrigé</span>
-                    </button>
-                  )}
+                <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
                   <button
                     type="button"
                     onClick={() => setSelectedExo(exo)}

@@ -57,7 +57,6 @@ export default function PdfViewer({
   const [isLoadingDoc, setIsLoadingDoc] = useState<boolean>(false);
   const [isRenderingPage, setIsRenderingPage] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [fallbackBlobUrl, setFallbackBlobUrl] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [isShieldActive, setIsShieldActive] = useState<boolean>(false);
   const [containerWidth, setContainerWidth] = useState<number>(0);
@@ -123,24 +122,16 @@ export default function PdfViewer({
     };
   }, [allowDownload]);
 
-  // Charger le document PDF avec pdfjs-dist (fallback natif iframe si pdfjs échoue)
+  // Charger le document PDF avec pdfjs-dist (avec cookies de session)
   const loadPdfDocument = useCallback(async (targetUrl: string, signal: AbortSignal) => {
     setIsLoadingDoc(true);
     setLoadError(null);
     setPdfDoc(null);
-    setFallbackBlobUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return null;
-    });
     setCurrentPage(1);
 
     try {
-      const isSameOrigin =
-        targetUrl.startsWith('/') ||
-        (typeof window !== 'undefined' && targetUrl.startsWith(window.location.origin));
-
       const response = await fetch(targetUrl, {
-        credentials: isSameOrigin ? 'include' : 'omit',
+        credentials: 'include',
         signal,
       });
       if (!response.ok) {
@@ -150,37 +141,23 @@ export default function PdfViewer({
       const arrayBuffer = await response.arrayBuffer();
       if (signal.aborted) return;
 
-      if (arrayBuffer.byteLength === 0) {
-        throw new Error('Le fichier PDF est vide.');
+      const pdfjs = await import('pdfjs-dist');
+      pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+
+      const loadingTask = pdfjs.getDocument({
+        data: new Uint8Array(arrayBuffer),
+        useSystemFonts: true,
+      });
+
+      const doc = await loadingTask.promise;
+      if (signal.aborted) {
+        await loadingTask.destroy().catch(() => {});
+        return;
       }
 
-      try {
-        const pdfjs = await import('pdfjs-dist');
-        pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
-
-        // Copier le buffer avant transfert au worker afin de pouvoir basculer sur le fallback si besoin
-        const pdfBytes = new Uint8Array(arrayBuffer.slice(0));
-        const loadingTask = pdfjs.getDocument({
-          data: pdfBytes,
-          useSystemFonts: true,
-        });
-
-        const doc = await loadingTask.promise;
-        if (signal.aborted) {
-          await loadingTask.destroy().catch(() => {});
-          return;
-        }
-
-        setPdfDoc(doc);
-        setNumPages(doc.numPages);
-        setCurrentPage(1);
-      } catch (pdfjsErr) {
-        if (signal.aborted) return;
-        console.warn('[PdfViewer] pdfjs fallback to native viewer:', pdfjsErr);
-        const blob = new Blob([arrayBuffer], { type: 'application/pdf' });
-        const objectUrl = URL.createObjectURL(blob);
-        setFallbackBlobUrl(objectUrl);
-      }
+      setPdfDoc(doc);
+      setNumPages(doc.numPages);
+      setCurrentPage(1);
     } catch (err) {
       if (signal.aborted) return;
       const msg =
@@ -211,7 +188,7 @@ export default function PdfViewer({
     };
   }, [hasLivePdf, url, pagesCount, loadPdfDocument]);
 
-  // Nettoyer l'instance PDFDocumentProxy et le Blob URL au démontage / changement
+  // Nettoyer l'instance PDFDocumentProxy au démontage / changement
   useEffect(() => {
     return () => {
       if (pdfDoc) {
@@ -219,14 +196,6 @@ export default function PdfViewer({
       }
     };
   }, [pdfDoc]);
-
-  useEffect(() => {
-    return () => {
-      if (fallbackBlobUrl) {
-        URL.revokeObjectURL(fallbackBlobUrl);
-      }
-    };
-  }, [fallbackBlobUrl]);
 
   // Rendre la page courante sur le canvas
   useEffect(() => {
@@ -441,12 +410,6 @@ export default function PdfViewer({
                   <span>Réessayer</span>
                 </button>
               </div>
-            ) : fallbackBlobUrl ? (
-              <iframe
-                src={allowDownload ? fallbackBlobUrl : `${fallbackBlobUrl}#toolbar=0&navpanes=0`}
-                title={title}
-                className="w-full h-full min-h-[420px] rounded-xl border border-stone-200 bg-white"
-              />
             ) : (
               <div className="relative inline-block shadow-md rounded-lg overflow-hidden bg-white">
                 <canvas ref={canvasRef} className="block" />

@@ -18,7 +18,7 @@ import {
   quizDataSchema,
   sanitizeQuizForStudent,
 } from "@/lib/exercices-schema";
-import { notifyCorrectionPublished, notifyExercisePublished } from "@/lib/notifications";
+import { notifyExercisePublished } from "@/lib/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -52,7 +52,6 @@ const createExerciceSchema = z.object({
     .default("devoir"),
   difficulte: z.enum(["facile", "moyen", "difficile"]).default("moyen"),
   fichier_joint_url: uploadUrlSchema.nullable().optional(),
-  corrige_url: uploadUrlSchema.nullable().optional(),
   quiz_data: quizDataSchema.nullable().optional(),
   date_limite: z.string().trim().nullable().optional(),
   statut: z.enum(["brouillon", "publie", "archive"]).default("publie"),
@@ -69,7 +68,6 @@ const updateExerciceSchema = z.object({
     .optional(),
   difficulte: z.enum(["facile", "moyen", "difficile"]).optional(),
   fichier_joint_url: uploadUrlSchema.nullable().optional(),
-  corrige_url: uploadUrlSchema.nullable().optional(),
   quiz_data: quizDataSchema.nullable().optional(),
   date_limite: z.string().trim().nullable().optional(),
   statut: z.enum(["brouillon", "publie", "archive"]).optional(),
@@ -99,7 +97,6 @@ export async function GET(request: Request) {
         type: exercices.type,
         difficulte: exercices.difficulte,
         fichierJointUrl: exercices.fichierJointUrl,
-        corrigeUrl: exercices.corrigeUrl,
         quizData: exercices.quizData,
         dateLimite: exercices.dateLimite,
         statut: exercices.statut,
@@ -191,7 +188,6 @@ export async function GET(request: Request) {
         type: e.type,
         difficulte: e.difficulte,
         fichier_joint_url: e.fichierJointUrl,
-        corrige_url: e.corrigeUrl,
         quiz_data: e.quizData ?? null,
         date_limite: e.dateLimite?.toISOString() ?? null,
         statut: e.statut,
@@ -243,7 +239,6 @@ export async function GET(request: Request) {
         type: exercices.type,
         difficulte: exercices.difficulte,
         fichierJointUrl: exercices.fichierJointUrl,
-        corrigeUrl: exercices.corrigeUrl,
         quizData: exercices.quizData,
         dateLimite: exercices.dateLimite,
         matiereNom: matieres.nom,
@@ -282,7 +277,6 @@ export async function GET(request: Request) {
       type: e.type,
       difficulte: e.difficulte,
       fichier_joint_url: e.fichierJointUrl,
-      corrige_url: e.corrigeUrl,
       quiz_data: sanitizeQuizForStudent(e.quizData, s?.statut === "corrige"),
       date_limite: e.dateLimite?.toISOString() ?? null,
       matiere_nom: e.matiereNom ?? "Matière",
@@ -366,7 +360,6 @@ export async function POST(request: Request) {
         type: d.type,
         difficulte: d.difficulte,
         fichierJointUrl: d.fichier_joint_url ?? null,
-        corrigeUrl: d.corrige_url ?? null,
         quizData: d.quiz_data ?? null,
         dateLimite: parseOptionalDate(d.date_limite),
         statut: d.statut,
@@ -382,17 +375,6 @@ export async function POST(request: Request) {
         authorId: profile.id,
         authorName: profile.fullName,
       });
-
-      if (d.corrige_url) {
-        await notifyCorrectionPublished({
-          exerciceId: created.id,
-          titre: d.titre,
-          matiereId: d.matiere_id,
-          chapitreId: d.chapitre_id ?? null,
-          authorId: profile.id,
-          authorName: profile.fullName,
-        });
-      }
     }
 
     return NextResponse.json({ id: created.id }, { status: 201 });
@@ -429,7 +411,6 @@ export async function PATCH(request: Request) {
         titre: exercices.titre,
         matiereId: exercices.matiereId,
         chapitreId: exercices.chapitreId,
-        corrigeUrl: exercices.corrigeUrl,
       })
       .from(exercices)
       .where(eq(exercices.id, d.id))
@@ -454,41 +435,18 @@ export async function PATCH(request: Request) {
     if (d.type !== undefined) updates.type = d.type;
     if (d.difficulte !== undefined) updates.difficulte = d.difficulte;
     if (d.fichier_joint_url !== undefined) updates.fichierJointUrl = d.fichier_joint_url;
-    if (d.corrige_url !== undefined) updates.corrigeUrl = d.corrige_url;
     if (d.quiz_data !== undefined) updates.quizData = d.quiz_data;
     if (d.date_limite !== undefined) updates.dateLimite = parseOptionalDate(d.date_limite);
     if (d.statut !== undefined) updates.statut = d.statut;
 
     await db.update(exercices).set(updates).where(eq(exercices.id, d.id));
 
-    const effectiveStatus = d.statut ?? existing.statut;
-    const effectiveTitre = d.titre ?? existing.titre;
-    const effectiveMatiereId = d.matiere_id ?? existing.matiereId;
-    const effectiveChapitreId =
-      d.chapitre_id !== undefined ? d.chapitre_id : existing.chapitreId;
-
     if (existing.statut !== "publie" && d.statut === "publie") {
       await notifyExercisePublished({
         exerciceId: existing.id,
-        titre: effectiveTitre,
-        matiereId: effectiveMatiereId,
-        chapitreId: effectiveChapitreId,
-        authorId: profile.id,
-        authorName: profile.fullName,
-      });
-    }
-
-    const corrigeNewlyPublished =
-      effectiveStatus === "publie" &&
-      Boolean(d.corrige_url) &&
-      d.corrige_url !== existing.corrigeUrl;
-
-    if (corrigeNewlyPublished) {
-      await notifyCorrectionPublished({
-        exerciceId: existing.id,
-        titre: effectiveTitre,
-        matiereId: effectiveMatiereId,
-        chapitreId: effectiveChapitreId,
+        titre: d.titre ?? existing.titre,
+        matiereId: d.matiere_id ?? existing.matiereId,
+        chapitreId: d.chapitre_id !== undefined ? d.chapitre_id : existing.chapitreId,
         authorId: profile.id,
         authorName: profile.fullName,
       });

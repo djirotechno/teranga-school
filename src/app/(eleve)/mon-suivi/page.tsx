@@ -19,7 +19,6 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import ProgressBar from '@/components/ui/ProgressBar';
-import { PdfViewerModal, type PdfModalFile } from '@/components/media/PdfViewerModal';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
 import { normalizeMatiereTag } from '@/lib/utils/formatters';
 import type { ExerciseItem, SubjectProgress } from '@/types/pedagogie';
@@ -83,7 +82,6 @@ export default function MonSuiviPage() {
 
   const [activeFilter, setActiveFilter] = useState<'all' | 'todo' | 'submitted' | 'corrected'>('all');
   const [selectedExercise, setSelectedExercise] = useState<ExerciseItem | null>(null);
-  const [pdfPreview, setPdfPreview] = useState<PdfModalFile | null>(null);
 
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [targetExerciceId, setTargetExerciceId] = useState('');
@@ -110,8 +108,6 @@ export default function MonSuiviPage() {
         id: string;
         titre: string;
         consignes: string;
-        fichier_joint_url?: string | null;
-        corrige_url?: string | null;
         date_limite: string | null;
         matiere_nom: string;
         enseignant_nom: string;
@@ -173,8 +169,6 @@ export default function MonSuiviPage() {
           iconType: status === 'corrected' ? 'check' : 'file',
           teacher,
           instructions: e.consignes,
-          fichierJointUrl: e.fichier_joint_url ?? null,
-          corrigeUrl: e.corrige_url ?? null,
           grade: s?.note != null ? `${s.note}/20` : undefined,
           teacherFeedback: s?.feedback_texte ?? undefined,
           submittedFile: s?.fichier_rendu_url?.split('/').pop(),
@@ -418,13 +412,7 @@ export default function MonSuiviPage() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 sm:gap-3 shrink-0 ml-3">
-                {exo.corrigeUrl && (
-                  <span className="hidden sm:inline-flex items-center gap-1 bg-[#EBF4EE] text-[#236B48] text-xs font-bold px-2.5 py-1 rounded-full">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    Corrigé
-                  </span>
-                )}
+              <div className="flex items-center gap-3 shrink-0 ml-3">
                 <span className="bg-stone-100 text-stone-600 text-xs font-semibold px-3 py-1 rounded-full">
                   {exo.statusLabel}
                 </span>
@@ -619,45 +607,6 @@ export default function MonSuiviPage() {
               </div>
             )}
 
-            {(selectedExercise.fichierJointUrl || selectedExercise.corrigeUrl) && (
-              <div className="flex flex-wrap gap-2">
-                {selectedExercise.fichierJointUrl && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPdfPreview({
-                        url: selectedExercise.fichierJointUrl!,
-                        title: `Sujet — ${selectedExercise.title}`,
-                        matiere: selectedExercise.subject,
-                        allowDownload: true,
-                      })
-                    }
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#FCEEE7] text-[#0F3833] text-xs font-bold border border-stone-200 cursor-pointer"
-                  >
-                    <FileText className="w-4 h-4 text-[#E75A24]" />
-                    <span>Voir le sujet PDF</span>
-                  </button>
-                )}
-                {selectedExercise.corrigeUrl && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPdfPreview({
-                        url: selectedExercise.corrigeUrl!,
-                        title: `Corrigé — ${selectedExercise.title}`,
-                        matiere: selectedExercise.subject,
-                        allowDownload: true,
-                      })
-                    }
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#EBF4EE] hover:bg-[#D9EADB] text-[#236B48] text-xs font-bold border border-[#C6E4CF] cursor-pointer"
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Voir le corrigé PDF</span>
-                  </button>
-                )}
-              </div>
-            )}
-
             {selectedExercise.teacherFeedback && (
               <div className="space-y-1.5">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-stone-400">
@@ -813,8 +762,6 @@ export default function MonSuiviPage() {
           </div>
         </div>
       )}
-
-      <PdfViewerModal file={pdfPreview} onClose={() => setPdfPreview(null)} />
     </div>
   );
 }

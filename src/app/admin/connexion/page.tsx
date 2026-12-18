@@ -79,11 +79,13 @@ function AdminConnexionForm() {
         !nextParam.startsWith('//') &&
         nextParam !== '/admin/connexion'
       ) {
-        window.location.assign(nextParam);
+        router.push(nextParam);
+        router.refresh();
         return;
       }
 
-      window.location.assign('/admin');
+      router.push('/admin');
+      router.refresh();
     } catch {
       setErrorMsg('Impossible de se connecter pour le moment. Vérifiez votre connexion.');
     } finally {

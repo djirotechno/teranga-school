@@ -99,13 +99,9 @@ export async function GET(
   }
 
   // Pour les vidéos lourdes sur RustFS/S3 : redirection 302 vers une URL présignée (15 min)
-  // Les PDF et notes vocales sont servis en same-origin ci-dessous avec HTTP Range (206)
+  // Les notes vocales (légères) sont servies en same-origin ci-dessous avec HTTP Range (206)
   // pour garantir une lecture fiable sans problème CORS/redirect sur tous les navigateurs.
-  if (
-    bucket === "cours-videos" &&
-    !filename.toLowerCase().endsWith(".pdf") &&
-    isS3Enabled()
-  ) {
+  if (bucket === "cours-videos" && isS3Enabled()) {
     const safeKey = safeSegments.join("/");
     const signedUrl = await createPresignedDownloadUrl({
       bucket,

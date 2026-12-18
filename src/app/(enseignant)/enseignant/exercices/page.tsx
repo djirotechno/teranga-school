@@ -39,7 +39,6 @@ interface TeacherExerciceRow {
   type: ExerciceType;
   difficulte: ExerciceDifficulty;
   fichier_joint_url: string | null;
-  corrige_url?: string | null;
   quiz_data?: QuizData | null;
   date_limite: string | null;
   statut: PublicationStatus;
@@ -121,7 +120,6 @@ function toDateInputValue(iso?: string | null): string {
 export default function EnseignantExercicesPage() {
   const { profile } = useCurrentProfile();
   const pdfInputRef = useRef<HTMLInputElement>(null);
-  const corrigeInputRef = useRef<HTMLInputElement>(null);
 
   const [activeTab, setActiveTab] = useState<TabKey>('mes_exercices');
   const [exercicesList, setExercicesList] = useState<TeacherExerciceRow[]>([]);
@@ -145,13 +143,11 @@ export default function EnseignantExercicesPage() {
   const [dateLimite, setDateLimite] = useState('');
   const [statut, setStatut] = useState<PublicationStatus>('publie');
   const [fichierJointUrl, setFichierJointUrl] = useState<string | null>(null);
-  const [corrigeUrl, setCorrigeUrl] = useState<string | null>(null);
   const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[]>([]);
   const [quizSource, setQuizSource] = useState<'manual' | 'ai'>('manual');
   const [bacSession, setBacSession] = useState('');
   const [bacSerie, setBacSerie] = useState('');
   const [uploadingPdf, setUploadingPdf] = useState(false);
-  const [uploadingCorrige, setUploadingCorrige] = useState(false);
   const [savingExo, setSavingExo] = useState(false);
 
   // Delete state
@@ -287,7 +283,6 @@ export default function EnseignantExercicesPage() {
     setDateLimite('');
     setStatut('publie');
     setFichierJointUrl(null);
-    setCorrigeUrl(null);
     setQuizQuestions([]);
     setQuizSource('manual');
     setBacSession(initialType === 'epreuve_bac' ? 'Bac 2025' : '');
@@ -306,7 +301,6 @@ export default function EnseignantExercicesPage() {
     setDateLimite(toDateInputValue(exo.date_limite));
     setStatut(exo.statut);
     setFichierJointUrl(exo.fichier_joint_url);
-    setCorrigeUrl(exo.corrige_url ?? null);
     setQuizQuestions(exo.quiz_data?.questions ?? []);
     setQuizSource(exo.quiz_data?.source ?? 'manual');
     setBacSession(exo.quiz_data?.bacSession ?? '');
@@ -347,42 +341,6 @@ export default function EnseignantExercicesPage() {
     } finally {
       setUploadingPdf(false);
       if (pdfInputRef.current) pdfInputRef.current.value = '';
-    }
-  };
-
-  const handleUploadCorrige = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.name.toLowerCase().endsWith('.pdf')) {
-      showToast('Veuillez sélectionner un fichier PDF pour le corrigé.', true);
-      return;
-    }
-
-    setUploadingCorrige(true);
-    try {
-      const fd = new FormData();
-      fd.append('file', file);
-      fd.append('bucket', 'bibliotheque-pdf');
-      fd.append('prefix', 'exercices-corriges');
-
-      const res = await fetch('/api/uploads', {
-        method: 'POST',
-        credentials: 'include',
-        body: fd,
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok || !json.url) {
-        showToast(json.error ?? "Échec de l'envoi du corrigé PDF.", true);
-        return;
-      }
-
-      setCorrigeUrl(String(json.url));
-      showToast('Corrigé PDF joint avec succès.');
-    } catch {
-      showToast("Erreur réseau lors de l'envoi du corrigé.", true);
-    } finally {
-      setUploadingCorrige(false);
-      if (corrigeInputRef.current) corrigeInputRef.current.value = '';
     }
   };
 
@@ -437,7 +395,6 @@ export default function EnseignantExercicesPage() {
         difficulte,
         date_limite: dateLimite ? new Date(`${dateLimite}T23:59:00`).toISOString() : null,
         fichier_joint_url: fichierJointUrl,
-        corrige_url: corrigeUrl,
         quiz_data: computedQuizData,
         statut,
       };
@@ -793,12 +750,6 @@ export default function EnseignantExercicesPage() {
                       <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${st.cls}`}>
                         {st.label}
                       </span>
-                      {exo.corrige_url && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#EBF4EE] text-[#236B48] border border-[#D9EADB]">
-                          <CheckCircle2 className="w-3 h-3" />
-                          Corrigé publié
-                        </span>
-                      )}
                     </div>
 
                     <h3 className="text-base font-bold text-stone-900">{exo.titre}</h3>
@@ -842,23 +793,6 @@ export default function EnseignantExercicesPage() {
                             <span>Sujet joint</span>
                           </a>
                         )
-                      )}
-                      {exo.corrige_url && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPdfPreview({
-                              url: exo.corrige_url!,
-                              title: `Corrigé — ${exo.titre}`,
-                              matiere: exo.matiere_nom,
-                              allowDownload: true,
-                            })
-                          }
-                          className="inline-flex items-center gap-1 font-bold text-[#236B48] hover:text-[#0F3833] cursor-pointer"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Lire le corrigé PDF</span>
-                        </button>
                       )}
                       <span className="font-semibold text-amber-700">
                         {exo.soumissions_en_attente} à corriger
@@ -1262,10 +1196,10 @@ export default function EnseignantExercicesPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
                 <div>
                   <label className="block text-xs font-bold text-stone-700 mb-1">
-                    Énoncé / Sujet PDF (optionnel)
+                    Sujet PDF joint (optionnel)
                   </label>
                   <input
                     ref={pdfInputRef}
@@ -1311,83 +1245,25 @@ export default function EnseignantExercicesPage() {
                       ) : (
                         <Upload className="w-4 h-4 text-[#E75A24]" />
                       )}
-                      <span>{uploadingPdf ? 'Envoi du sujet...' : 'Joindre un sujet PDF'}</span>
+                      <span>{uploadingPdf ? 'Envoi du PDF...' : 'Joindre un sujet PDF'}</span>
                     </button>
                   )}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-[#236B48] mb-1">
-                    Corrigé PDF (optionnel · distinct du sujet)
+                  <label className="block text-xs font-bold text-stone-700 mb-1">
+                    Statut de publication
                   </label>
-                  <input
-                    ref={corrigeInputRef}
-                    type="file"
-                    accept="application/pdf"
-                    onChange={handleUploadCorrige}
-                    className="hidden"
-                  />
-                  {corrigeUrl ? (
-                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#EBF4EE] border border-[#D9EADB] text-xs">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPdfPreview({
-                            url: corrigeUrl,
-                            title: `Corrigé — ${titre.trim() || 'Exercice'}`,
-                            matiere: 'Aperçu corrigé',
-                            allowDownload: true,
-                          })
-                        }
-                        className="font-semibold text-[#236B48] hover:underline truncate cursor-pointer"
-                      >
-                        Lire le corrigé PDF joint
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setCorrigeUrl(null)}
-                        className="text-stone-400 hover:text-red-600 cursor-pointer"
-                        title="Retirer le corrigé"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={uploadingCorrige}
-                      onClick={() => corrigeInputRef.current?.click()}
-                      className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-dashed border-[#A7D7B8] bg-[#EBF4EE]/60 hover:border-[#236B48] text-xs font-semibold text-[#236B48] cursor-pointer disabled:opacity-50"
-                    >
-                      {uploadingCorrige ? (
-                        <Loader2 className="w-4 h-4 animate-spin text-[#236B48]" />
-                      ) : (
-                        <CheckCircle2 className="w-4 h-4 text-[#236B48]" />
-                      )}
-                      <span>
-                        {uploadingCorrige ? 'Envoi du corrigé...' : 'Publier le corrigé PDF'}
-                      </span>
-                    </button>
-                  )}
-                  <p className="text-[11px] text-stone-500 mt-1">
-                    La publication du corrigé envoie automatiquement une notification aux élèves.
-                  </p>
+                  <select
+                    value={statut}
+                    onChange={(e) => setStatut(e.target.value as PublicationStatus)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm text-stone-900 bg-white focus:outline-none focus:border-[#E75A24]"
+                  >
+                    <option value="publie">Publié (visible par les élèves)</option>
+                    <option value="brouillon">Brouillon</option>
+                    <option value="archive">Archivé</option>
+                  </select>
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Statut de publication
-                </label>
-                <select
-                  value={statut}
-                  onChange={(e) => setStatut(e.target.value as PublicationStatus)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm text-stone-900 bg-white focus:outline-none focus:border-[#E75A24]"
-                >
-                  <option value="publie">Publié (visible par les élèves)</option>
-                  <option value="brouillon">Brouillon</option>
-                  <option value="archive">Archivé</option>
-                </select>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-stone-100">
@@ -1400,7 +1276,7 @@ export default function EnseignantExercicesPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={savingExo || uploadingPdf || uploadingCorrige}
+                  disabled={savingExo || uploadingPdf}
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-sm font-bold shadow-xs disabled:opacity-60 cursor-pointer"
                 >
                   {savingExo && <Loader2 className="w-4 h-4 animate-spin" />}

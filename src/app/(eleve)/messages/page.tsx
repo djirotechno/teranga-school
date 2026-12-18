@@ -269,37 +269,13 @@ export default function MessagesPage() {
       </div>
 
       {showNewPicker && (() => {
-        const normalizePickerSubject = (rawNom: string): string => {
-          const n = rawNom
-            .normalize('NFD')
-            .replace(/[\u0300-\u036f]/g, '')
-            .toLowerCase();
-          if (n.includes('phys') || n.includes('chim')) return 'Physique-Chimie';
-          if (n.includes('hist') || n.includes('geo')) return 'Histoire-Géographie';
-          if (n.includes('svt') || n.includes('sciences de la vie')) return 'SVT';
-          return rawNom.trim();
-        };
-
-        const groupedMap = new Map<
-          string,
-          { teacherId: string; matiereId: string; label: string }
-        >();
-
-        for (const t of teachers) {
-          for (const m of t.matieres ?? []) {
-            const label = normalizePickerSubject(m.nom);
-            const key = label.toLowerCase();
-            if (!groupedMap.has(key)) {
-              groupedMap.set(key, {
-                teacherId: t.id,
-                matiereId: m.id,
-                label,
-              });
-            }
-          }
-        }
-
-        const subjectEntries = Array.from(groupedMap.values());
+        const subjectEntries = teachers.flatMap((t) =>
+          (t.matieres ?? []).map((m) => ({
+            teacherId: t.id,
+            matiereId: m.id,
+            matiereNom: m.nom,
+          }))
+        );
 
         return (
           <div className="bg-white rounded-2xl p-4 border border-[#EAE3D6] shadow-xs space-y-2">
@@ -314,12 +290,12 @@ export default function MessagesPage() {
               <div className="flex flex-wrap gap-2">
                 {subjectEntries.map((entry) => (
                   <button
-                    key={`${entry.teacherId}-${entry.matiereId}-${entry.label}`}
+                    key={`${entry.teacherId}-${entry.matiereId}`}
                     type="button"
                     onClick={() => handleStartConversation(entry.teacherId, entry.matiereId)}
                     className="px-3.5 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#FCEEE7] text-stone-800 hover:text-[#C85A2B] text-xs font-semibold border border-stone-200 cursor-pointer transition-colors"
                   >
-                    {entry.label}
+                    {entry.matiereNom}
                   </button>
                 ))}
               </div>

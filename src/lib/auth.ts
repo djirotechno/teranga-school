@@ -120,30 +120,18 @@ export const auth = betterAuth({
     session: {
       create: {
         after: async (createdSession) => {
-          // 1 seule session active pour les comptes élèves (anti-partage d'abonnement).
-          // Les administrateurs et enseignants peuvent rester connectés sur plusieurs appareils/onglets.
-          try {
-            const [profile] = await db
-              .select({ role: schema.profiles.role })
-              .from(schema.profiles)
-              .where(eq(schema.profiles.id, createdSession.userId))
-              .limit(1);
-
-            if (profile?.role !== "eleve") {
-              return;
-            }
-
-            await db
-              .delete(schema.session)
-              .where(
-                and(
-                  eq(schema.session.userId, createdSession.userId),
-                  ne(schema.session.id, createdSession.id)
-                )
-              );
-          } catch (err) {
-            console.error("[auth databaseHook] revoke previous sessions:", err);
-          }
+          // 1 seule session active par compte : révoque toutes les sessions précédentes dès qu'une nouvelle connexion est ouverte
+          await db
+            .delete(schema.session)
+            .where(
+              and(
+                eq(schema.session.userId, createdSession.userId),
+                ne(schema.session.id, createdSession.id)
+              )
+            )
+            .catch((err) => {
+              console.error("[auth databaseHook] revoke previous sessions:", err);
+            });
         },
       },
     },
