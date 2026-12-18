@@ -59,7 +59,7 @@ export function SidebarEleve({ isOpen = false, onClose }: SidebarEleveProps) {
       icon: MessageCircle,
     },
     {
-      label: 'Mon suivi',
+      label: 'Exercices et suivi',
       href: '/mon-suivi',
       icon: BarChart2,
     },

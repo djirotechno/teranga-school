@@ -349,6 +349,116 @@ export default function MonSuiviPage() {
         </div>
       </div>
 
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="bg-white rounded-2xl p-6 border border-stone-100 shadow-[0_2px_8px_rgba(0,0,0,0.02)] flex flex-col justify-between gap-4">
+          <div>
+            <h3 className="font-bold text-base sm:text-lg text-stone-900">
+              S&apos;entraîner &amp; répondre en ligne
+            </h3>
+            <p className="text-xs sm:text-sm text-stone-500 font-normal mt-1">
+              Accède à tes quiz, épreuves du Bac et exercices à faire directement sur la plateforme.
+            </p>
+          </div>
+          <div>
+            <Link
+              href="/mon-suivi/exercices"
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F3833] text-white hover:bg-[#0B2B27] font-medium text-sm transition-all shadow-xs active:scale-95"
+            >
+              <span>Faire mon exercice</span>
+              <ChevronRight className="w-4 h-4" />
+            </Link>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl p-6 border border-stone-100 shadow-[0_2px_8px_rgba(0,0,0,0.02)] flex flex-col justify-between gap-4">
+          <div>
+            <h3 className="font-bold text-base sm:text-lg text-stone-900">Déposer un exercice</h3>
+            <p className="text-xs sm:text-sm text-stone-500 font-normal mt-1">
+              {exercises.length > 0
+                ? 'Envoie un document ou une photo lisible à ton enseignant.'
+                : 'Aucun exercice publié pour le moment. Dès qu’un enseignant publie un devoir, tu pourras le déposer ici.'}
+            </p>
+          </div>
+          <div>
+            <button
+              type="button"
+              onClick={() => openDepositModal()}
+              disabled={isLoading || exercises.length === 0}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#E75A24] text-white hover:bg-[#D04D1B] font-medium text-sm transition-all shadow-xs active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Paperclip className="w-4 h-4" />
+              <span>Joindre mon travail</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-4">
+        <h2 className="text-lg sm:text-xl font-bold text-stone-900 tracking-tight flex items-center gap-2">
+          <span>Progression par matière & Statistiques</span>
+          <Sparkles className="w-4 h-4 text-[#E75A24]" />
+        </h2>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 sm:gap-4">
+          {stats.map((s) => {
+            const Icon = s.icon;
+            return (
+              <div
+                key={s.label}
+                className="bg-white rounded-2xl p-4 sm:p-5 border border-stone-100 shadow-[0_2px_8px_rgba(0,0,0,0.02)] flex items-center gap-3.5"
+              >
+                <div className={`p-3 rounded-xl ${s.bg} ${s.color} shrink-0`}>
+                  <Icon className="w-5 h-5 sm:w-6 sm:h-6" />
+                </div>
+                <div>
+                  <span className="text-2xl font-black text-stone-900">{s.value}</span>
+                  <p className="text-xs text-stone-500 font-medium">{s.label}</p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {subjectsProgress.length > 0 && (
+          <div className="bg-white rounded-2xl p-6 sm:p-7 border border-stone-100 shadow-[0_2px_8px_rgba(0,0,0,0.02)] flex flex-col gap-5">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+              <div>
+                <h3 className="font-bold text-base text-stone-900">Avancement par discipline</h3>
+                <p className="text-xs text-stone-500">Calculé en direct depuis votre progression</p>
+              </div>
+              <span className="text-xs font-semibold px-3 py-1 rounded-full bg-[#EAF7EE] text-[#236B48]">
+                Objectif Bac : 75%
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
+              {subjectsProgress.map((sp) => (
+                <div
+                  key={sp.name}
+                  className="p-4 rounded-2xl bg-stone-50/70 border border-stone-100/90 flex flex-col gap-2.5"
+                >
+                  <div className="flex justify-between items-center text-sm">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className={`w-2.5 h-2.5 rounded-full ${sp.dotColor} shrink-0`} />
+                      <span className="font-bold text-stone-900 truncate">{sp.name}</span>
+                    </div>
+                    <span className="text-xs text-stone-500 font-semibold shrink-0">
+                      {sp.hours}
+                    </span>
+                  </div>
+                  <ProgressBar
+                    progress={sp.progress}
+                    gradientClass={sp.gradient}
+                    heightClass="h-2.5"
+                    showPercentage={true}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
       <div className="flex items-center gap-2 overflow-x-auto pb-1 select-none">
         {(
           [
@@ -420,116 +530,6 @@ export default function MonSuiviPage() {
               </div>
             </div>
           ))
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="bg-white rounded-2xl p-6 border border-stone-100 shadow-[0_2px_8px_rgba(0,0,0,0.02)] flex flex-col justify-between gap-4">
-          <div>
-            <h3 className="font-bold text-base sm:text-lg text-stone-900">
-              S&apos;entraîner &amp; répondre en ligne
-            </h3>
-            <p className="text-xs sm:text-sm text-stone-500 font-normal mt-1">
-              Accède à tes quiz, épreuves du Bac et exercices à faire directement sur la plateforme.
-            </p>
-          </div>
-          <div>
-            <Link
-              href="/mon-suivi/exercices"
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F3833] text-white hover:bg-[#0B2B27] font-medium text-sm transition-all shadow-xs active:scale-95"
-            >
-              <span>Faire mon exercice</span>
-              <ChevronRight className="w-4 h-4" />
-            </Link>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl p-6 border border-stone-100 shadow-[0_2px_8px_rgba(0,0,0,0.02)] flex flex-col justify-between gap-4">
-          <div>
-            <h3 className="font-bold text-base sm:text-lg text-stone-900">Déposer un exercice</h3>
-            <p className="text-xs sm:text-sm text-stone-500 font-normal mt-1">
-              {exercises.length > 0
-                ? 'Envoie un document ou une photo lisible à ton enseignant.'
-                : 'Aucun exercice publié pour le moment. Dès qu’un enseignant publie un devoir, tu pourras le déposer ici.'}
-            </p>
-          </div>
-          <div>
-            <button
-              type="button"
-              onClick={() => openDepositModal()}
-              disabled={isLoading || exercises.length === 0}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#E75A24] text-white hover:bg-[#D04D1B] font-medium text-sm transition-all shadow-xs active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <Paperclip className="w-4 h-4" />
-              <span>Joindre mon travail</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div className="space-y-4 pt-2">
-        <h2 className="text-lg sm:text-xl font-bold text-stone-900 tracking-tight flex items-center gap-2">
-          <span>Progression par matière & Statistiques</span>
-          <Sparkles className="w-4 h-4 text-[#E75A24]" />
-        </h2>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 sm:gap-4">
-          {stats.map((s) => {
-            const Icon = s.icon;
-            return (
-              <div
-                key={s.label}
-                className="bg-white rounded-2xl p-4 sm:p-5 border border-stone-100 shadow-[0_2px_8px_rgba(0,0,0,0.02)] flex items-center gap-3.5"
-              >
-                <div className={`p-3 rounded-xl ${s.bg} ${s.color} shrink-0`}>
-                  <Icon className="w-5 h-5 sm:w-6 sm:h-6" />
-                </div>
-                <div>
-                  <span className="text-2xl font-black text-stone-900">{s.value}</span>
-                  <p className="text-xs text-stone-500 font-medium">{s.label}</p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {subjectsProgress.length > 0 && (
-          <div className="bg-white rounded-2xl p-6 sm:p-7 border border-stone-100 shadow-[0_2px_8px_rgba(0,0,0,0.02)] flex flex-col gap-5">
-            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
-              <div>
-                <h3 className="font-bold text-base text-stone-900">Avancement par discipline</h3>
-                <p className="text-xs text-stone-500">Calculé en direct depuis votre progression</p>
-              </div>
-              <span className="text-xs font-semibold px-3 py-1 rounded-full bg-[#EAF7EE] text-[#236B48]">
-                Objectif Bac : 75%
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
-              {subjectsProgress.map((sp) => (
-                <div
-                  key={sp.name}
-                  className="p-4 rounded-2xl bg-stone-50/70 border border-stone-100/90 flex flex-col gap-2.5"
-                >
-                  <div className="flex justify-between items-center text-sm">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className={`w-2.5 h-2.5 rounded-full ${sp.dotColor} shrink-0`} />
-                      <span className="font-bold text-stone-900 truncate">{sp.name}</span>
-                    </div>
-                    <span className="text-xs text-stone-500 font-semibold shrink-0">
-                      {sp.hours}
-                    </span>
-                  </div>
-                  <ProgressBar
-                    progress={sp.progress}
-                    gradientClass={sp.gradient}
-                    heightClass="h-2.5"
-                    showPercentage={true}
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
         )}
       </div>
 

@@ -105,5 +105,15 @@ BEGIN
     LOOP
       EXECUTE format('ALTER TABLE public.%I OWNER TO teranga', r.tablename);
     END LOOP;
+
+    FOR r IN
+      SELECT t.typname
+      FROM pg_type t
+      JOIN pg_namespace n ON n.oid = t.typnamespace
+      JOIN pg_roles rol ON rol.oid = t.typowner
+      WHERE n.nspname = 'public' AND t.typtype = 'e' AND rol.rolname <> 'teranga'
+    LOOP
+      EXECUTE format('ALTER TYPE public.%I OWNER TO teranga', r.typname);
+    END LOOP;
   END IF;
 END $$;

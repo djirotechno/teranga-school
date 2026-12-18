@@ -6,6 +6,11 @@ const globalForCoursVisibility = globalThis as unknown as {
   terangaPublishedAtReady?: Promise<void>;
 };
 
+function isPermissionDeniedError(err: unknown): boolean {
+  const anyErr = err as { code?: string; cause?: { code?: string } } | null;
+  return anyErr?.code === "42501" || anyErr?.cause?.code === "42501";
+}
+
 export async function ensureCoursPublishedAtColumn(): Promise<void> {
   if (!globalForCoursVisibility.terangaPublishedAtReady) {
     globalForCoursVisibility.terangaPublishedAtReady = (async () => {
@@ -22,14 +27,21 @@ export async function ensureCoursPublishedAtColumn(): Promise<void> {
         return;
       }
 
-      await db.execute(sql`
-        ALTER TABLE public.cours
-          ADD COLUMN IF NOT EXISTS published_at TIMESTAMPTZ;
-      `);
-      await db.execute(sql`
-        CREATE INDEX IF NOT EXISTS idx_cours_statut_published_at
-          ON public.cours (statut, published_at);
-      `);
+      try {
+        await db.execute(sql`
+          ALTER TABLE public.cours
+            ADD COLUMN IF NOT EXISTS published_at TIMESTAMPTZ;
+        `);
+        await db.execute(sql`
+          CREATE INDEX IF NOT EXISTS idx_cours_statut_published_at
+            ON public.cours (statut, published_at);
+        `);
+      } catch (err) {
+        if (!isPermissionDeniedError(err)) throw err;
+        console.warn(
+          "[ensureCoursPublishedAtColumn] Droits insuffisants pour modifier public.cours. Exécutez db/init/002_schema_updates.sql avec postgres."
+        );
+      }
     })().catch((err) => {
       globalForCoursVisibility.terangaPublishedAtReady = undefined;
       throw err;

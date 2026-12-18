@@ -29,6 +29,11 @@ const globalForExercicesExt = globalThis as unknown as {
   terangaExercicesExtReady?: Promise<void>;
 };
 
+function isPermissionDeniedError(err: unknown): boolean {
+  const anyErr = err as { code?: string; cause?: { code?: string } } | null;
+  return anyErr?.code === "42501" || anyErr?.cause?.code === "42501";
+}
+
 export async function ensureExercicesExtensions(): Promise<void> {
   if (!globalForExercicesExt.terangaExercicesExtReady) {
     globalForExercicesExt.terangaExercicesExtReady = (async () => {
@@ -54,15 +59,29 @@ export async function ensureExercicesExtensions(): Promise<void> {
       ]);
 
       if (enumCheck.rows.length === 0) {
-        await db.execute(sql`
-          ALTER TYPE public.exercice_type ADD VALUE IF NOT EXISTS 'epreuve_bac';
-        `);
+        try {
+          await db.execute(sql`
+            ALTER TYPE public.exercice_type ADD VALUE IF NOT EXISTS 'epreuve_bac';
+          `);
+        } catch (err) {
+          if (!isPermissionDeniedError(err)) throw err;
+          console.warn(
+            "[ensureExercicesExtensions] Droits insuffisants pour modifier exercice_type. Exécutez db/init/002_schema_updates.sql avec postgres."
+          );
+        }
       }
 
       if (colCheck.rows.length === 0) {
-        await db.execute(sql`
-          ALTER TABLE public.exercices ADD COLUMN IF NOT EXISTS quiz_data JSONB;
-        `);
+        try {
+          await db.execute(sql`
+            ALTER TABLE public.exercices ADD COLUMN IF NOT EXISTS quiz_data JSONB;
+          `);
+        } catch (err) {
+          if (!isPermissionDeniedError(err)) throw err;
+          console.warn(
+            "[ensureExercicesExtensions] Droits insuffisants pour modifier public.exercices. Exécutez db/init/002_schema_updates.sql avec postgres."
+          );
+        }
       }
     })().catch((err) => {
       globalForExercicesExt.terangaExercicesExtReady = undefined;
