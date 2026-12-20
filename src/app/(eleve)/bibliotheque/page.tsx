@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { normalizeMatiereTag } from '@/lib/utils/formatters';
 import { isReligionMatiere } from '@/lib/constants/religion';
+import PdfViewer from '@/components/media/PdfViewer';
 import type { BibliothequeApiDoc } from '@/types/pedagogie';
 
 interface LiveDocumentItem {
@@ -356,13 +357,19 @@ export default function BibliothequePage() {
             </div>
 
             {/* Document Viewer Body */}
-            <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#EFECE6]/70 flex justify-center">
+            <div className="flex-1 overflow-y-auto p-3 sm:p-5 bg-[#EFECE6]/70 flex justify-center">
               {isLivePdfUrl(readingDoc.fichierUrl) ? (
-                <iframe
-                  src={`${readingDoc.fichierUrl.split('#')[0]}#toolbar=0&navpanes=0`}
-                  title={readingDoc.title}
-                  className="w-full min-h-[68vh] rounded-2xl bg-white border border-stone-200 shadow-sm"
-                />
+                <div className="w-full">
+                  <PdfViewer
+                    title={readingDoc.title}
+                    matiere={readingDoc.matiere}
+                    size={readingDoc.size}
+                    pagesCount={readingDoc.pagesCount}
+                    url={readingDoc.fichierUrl}
+                    allowDownload={false}
+                    heightClassName="h-[65dvh] min-h-[380px]"
+                  />
+                </div>
               ) : (
                 <div
                   style={{ transform: `scale(${zoomLevel / 100})`, transformOrigin: 'top center' }}

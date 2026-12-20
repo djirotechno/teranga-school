@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import ChapitreItem from '@/components/metier/ChapitreItem';
 import CourseComments from '@/components/metier/CourseComments';
+import PdfViewer from '@/components/media/PdfViewer';
 import type {
   ChapitreDetailApiResponse,
   ChapitreExerciceApiItem,
@@ -744,13 +745,17 @@ export default function ChapitreDetailPage() {
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#EFECE6]/70 flex justify-center">
+            <div className="flex-1 overflow-y-auto p-3 sm:p-5 bg-[#EFECE6]/70 flex justify-center">
               {isLivePdfUrl(readingPdf.url) && readingPdf.url ? (
-                <iframe
-                  src={`${readingPdf.url.split('#')[0]}#toolbar=0&navpanes=0`}
-                  title={readingPdf.title}
-                  className="w-full min-h-[65vh] rounded-2xl bg-white border border-stone-200 shadow-sm"
-                />
+                <div className="w-full">
+                  <PdfViewer
+                    title={readingPdf.title}
+                    matiere={readingPdf.matiere}
+                    url={readingPdf.url}
+                    allowDownload={false}
+                    heightClassName="h-[65dvh] min-h-[380px]"
+                  />
+                </div>
               ) : (
                 <div className="w-full max-w-2xl bg-white rounded-2xl shadow-md border border-stone-200/90 p-6 sm:p-10 flex flex-col gap-5">
                   <div className="border-b border-stone-200 pb-4 text-center">
