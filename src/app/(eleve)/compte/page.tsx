@@ -1055,6 +1055,29 @@ function CompteContent() {
             </div>
           </form>
 
+          {/* Lien Politique de confidentialité (exigence Google Play & App Store) */}
+          <div className="bg-white rounded-3xl p-5 sm:p-6 border border-stone-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#0F3833]/10 text-[#0F3833] flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-stone-900">
+                  Confidentialité &amp; protection des données
+                </h3>
+                <p className="text-xs text-stone-500">
+                  Consulte comment Téranga S&apos;cool protège tes informations personnelles.
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/confidentialite"
+              className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-[#FAF7F2] hover:bg-stone-200/70 text-[#0F3833] border border-stone-200 text-xs font-bold transition-colors shrink-0"
+            >
+              Lire les règles de confidentialité
+            </Link>
+          </div>
+
           {/* Suppression de compte (conformité Apple 5.1.1 / Google Play) */}
           {profile?.role !== 'admin' && (
             <div className="bg-white rounded-3xl p-6 sm:p-8 border border-red-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">

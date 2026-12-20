@@ -236,6 +236,15 @@ function ConnexionForm() {
       >
         Créer un compte
       </Link>
+
+      <div className="mt-5 text-center">
+        <Link
+          href="/confidentialite"
+          className="text-xs font-medium text-[#6B7280] hover:text-[#0B1E47] underline underline-offset-4 transition-colors"
+        >
+          Politique de confidentialité
+        </Link>
+      </div>
     </div>
   );
 }

@@ -319,6 +319,15 @@ export default function InscriptionPage() {
           Les comptes enseignants sont créés par l&apos;administration.
         </p>
       </div>
+
+      <div className="mt-4 text-center">
+        <Link
+          href="/confidentialite"
+          className="text-xs font-medium text-[#6B7280] hover:text-[#0B1E47] underline underline-offset-4 transition-colors"
+        >
+          Politique de confidentialité
+        </Link>
+      </div>
     </div>
   );
 }
