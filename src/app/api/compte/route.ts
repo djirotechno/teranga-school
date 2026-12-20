@@ -166,3 +166,53 @@ export async function PATCH(request: Request) {
     );
   }
 }
+
+const deleteCompteSchema = z.object({
+  confirmation: z.literal("SUPPRIMER", {
+    message: 'Veuillez saisir "SUPPRIMER" pour confirmer la suppression.',
+  }),
+});
+
+/**
+ * DELETE /api/compte
+ * Suppression définitive du compte par l'utilisateur lui-même
+ * (exigence Apple App Store Guideline 5.1.1(v) et Google Play).
+ */
+export async function DELETE(request: Request) {
+  const { profile, errorResponse } = await requireApiAuth();
+  if (errorResponse) return errorResponse;
+
+  if (profile.role === "admin") {
+    return NextResponse.json(
+      {
+        error:
+          "Un compte administrateur ne peut pas être supprimé depuis cet écran.",
+      },
+      { status: 403 }
+    );
+  }
+
+  try {
+    const body = await request.json().catch(() => ({}));
+    const parsed = deleteCompteSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "Confirmation invalide." },
+        { status: 400 }
+      );
+    }
+
+    await db.transaction(async (tx) => {
+      await tx.delete(profiles).where(eq(profiles.id, profile.id));
+      await tx.delete(user).where(eq(user.id, profile.id));
+    });
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("[DELETE /api/compte]", err);
+    return NextResponse.json(
+      { error: "Impossible de supprimer le compte pour le moment." },
+      { status: 500 }
+    );
+  }
+}

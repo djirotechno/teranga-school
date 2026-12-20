@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
   User,
@@ -21,9 +21,13 @@ import {
   Loader2,
   Clock,
   RefreshCw,
+  Trash2,
+  X,
 } from 'lucide-react';
 import Avatar from '@/components/ui/Avatar';
 import { useCurrentProfile, getInitials } from '@/hooks/useCurrentProfile';
+import { signOut } from '@/lib/auth-client';
+import { isIosNativeWrapper } from '@/lib/ios-app';
 import {
   getHomePathForRole,
   type Abonnement,
@@ -72,9 +76,20 @@ function formatRoleBadge(role?: string): string {
 }
 
 function CompteContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const initialTab = searchParams.get('tab') as 'profil' | 'parametres' | 'abonnement' | null;
   const { profile, isLoading: profileLoading, refreshProfile } = useCurrentProfile();
+
+  const [isIosApp, setIsIosApp] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setIsIosApp(isIosNativeWrapper());
+  }, []);
 
   const [activeTab, setActiveTab] = useState<'profil' | 'parametres' | 'abonnement'>('profil');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -380,6 +395,44 @@ function CompteContent() {
       showToast('Votre mot de passe a été mis à jour.');
     } finally {
       setSavingPassword(false);
+    }
+  };
+
+  const handleDeleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (deletingAccount) return;
+    setDeleteError(null);
+
+    if (deleteConfirmText.trim().toUpperCase() !== 'SUPPRIMER') {
+      setDeleteError('Veuillez saisir exactement « SUPPRIMER » pour confirmer.');
+      return;
+    }
+
+    setDeletingAccount(true);
+    try {
+      const res = await fetch('/api/compte', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ confirmation: 'SUPPRIMER' }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setDeleteError(json.error ?? 'Impossible de supprimer le compte.');
+        return;
+      }
+
+      try {
+        await signOut();
+      } catch {
+        // Session déjà invalidée côté serveur
+      }
+      router.replace('/connexion');
+      router.refresh();
+    } catch {
+      setDeleteError('Erreur réseau. Veuillez réessayer.');
+    } finally {
+      setDeletingAccount(false);
     }
   };
 
@@ -1001,6 +1054,99 @@ function CompteContent() {
               </button>
             </div>
           </form>
+
+          {/* Suppression de compte (conformité Apple 5.1.1 / Google Play) */}
+          {profile?.role !== 'admin' && (
+            <div className="bg-white rounded-3xl p-6 sm:p-8 border border-red-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <h3 className="text-base sm:text-lg font-bold text-red-700 flex items-center gap-2">
+                  <Trash2 className="w-4 h-4" />
+                  <span>Supprimer mon compte</span>
+                </h3>
+                <p className="text-xs sm:text-sm text-stone-600 max-w-xl">
+                  Cette action supprime définitivement ton compte Téranga S&apos;cool, ta progression et tes données personnelles. Elle est irréversible.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteConfirmText('');
+                  setDeleteError(null);
+                  setShowDeleteModal(true);
+                }}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-50 hover:bg-red-600 text-red-700 hover:text-white border border-red-200 text-xs sm:text-sm font-bold transition-colors cursor-pointer shrink-0"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>Supprimer mon compte</span>
+              </button>
+            </div>
+          )}
+
+          {showDeleteModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-xs">
+              <div className="bg-white rounded-3xl max-w-md w-full p-6 border border-stone-200 shadow-2xl space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-lg font-extrabold text-red-700">
+                      Confirmer la suppression du compte
+                    </h3>
+                    <p className="text-xs text-stone-500 mt-1">
+                      Toutes tes données (profil, progression, soumissions) seront définitivement effacées.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={deletingAccount}
+                    onClick={() => setShowDeleteModal(false)}
+                    className="p-1.5 rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-100 cursor-pointer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                {deleteError && (
+                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700">
+                    {deleteError}
+                  </div>
+                )}
+
+                <form onSubmit={handleDeleteAccount} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1.5">
+                      Tape <span className="font-mono text-red-700">SUPPRIMER</span> pour confirmer :
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={deleteConfirmText}
+                      onChange={(e) => setDeleteConfirmText(e.target.value)}
+                      placeholder="SUPPRIMER"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-200 text-sm text-stone-900 focus:outline-none focus:border-red-500"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      disabled={deletingAccount}
+                      onClick={() => setShowDeleteModal(false)}
+                      className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-stone-200 text-stone-700 hover:bg-stone-50 cursor-pointer"
+                    >
+                      Annuler
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={deletingAccount}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-red-600 hover:bg-red-700 text-white cursor-pointer disabled:opacity-60"
+                    >
+                      {deletingAccount && <Loader2 className="w-4 h-4 animate-spin" />}
+                      <span>Supprimer définitivement</span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1186,7 +1332,7 @@ function CompteContent() {
                           : 'Expiré'}
                       </span>
 
-                      {isActiveAbo && (
+                      {isActiveAbo && !isIosApp && (
                         <button
                           type="button"
                           onClick={() => setShowRenewalForm((prev) => !prev)}
@@ -1205,7 +1351,22 @@ function CompteContent() {
                 </div>
               )}
 
-              {shouldShowCheckoutForm && (
+              {shouldShowCheckoutForm && isIosApp && (
+                <div className="bg-white rounded-3xl p-6 sm:p-8 border border-stone-200/80 shadow-xs space-y-3">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0F3833]/10 text-[#0F3833] text-xs font-bold">
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>Gestion de votre accès</span>
+                  </div>
+                  <h3 className="text-lg sm:text-xl font-black text-stone-900">
+                    Accès Téranga S&apos;cool
+                  </h3>
+                  <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
+                    Votre statut d&apos;accès est synchronisé automatiquement avec votre compte Téranga S&apos;cool. Si vous disposez déjà d&apos;un accès actif, tous vos cours, exercices et ressources sont immédiatement débloqués dans cette application.
+                  </p>
+                </div>
+              )}
+
+              {shouldShowCheckoutForm && !isIosApp && (
                 <div className="bg-white rounded-3xl p-6 sm:p-8 border border-stone-200/80 shadow-xs flex flex-col gap-6">
                   <div>
                     <h3 className="text-xl font-black text-stone-900">

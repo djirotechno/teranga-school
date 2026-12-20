@@ -22,6 +22,7 @@ import PdfViewer from '@/components/media/PdfViewer';
 import ChapitreItem from '@/components/metier/ChapitreItem';
 import CourseComments from '@/components/metier/CourseComments';
 import { useCourseProgress } from '@/hooks/useCourseProgress';
+import { isIosNativeWrapper } from '@/lib/ios-app';
 import type {
   ChapitreCoursApiItem,
   ChapitreDetailApiResponse,
@@ -67,6 +68,11 @@ export default function CoursVideoPage() {
 
   const [activeTab, setActiveTab] = useState<'cours' | 'exercices' | 'ressources' | 'discussions'>('cours');
   const [discussionsCount, setDiscussionsCount] = useState(0);
+  const [isIosApp, setIsIosApp] = useState(false);
+
+  useEffect(() => {
+    setIsIosApp(isIosNativeWrapper());
+  }, []);
   const [downloadNotification, setDownloadNotification] = useState<string | null>(null);
   const [readingPdf, setReadingPdf] = useState<{
     id?: string;
@@ -265,17 +271,21 @@ export default function CoursVideoPage() {
                   Débloque toutes les vidéos de {matiere.nom}
                 </h2>
                 <p className="text-xs sm:text-sm text-emerald-100/85 leading-relaxed">
-                  Tu as déjà découvert la vidéo gratuite de cette matière. Active ton abonnement (1 500 FCFA) pour débloquer tous les cours, exercices et corrections !
+                  {isIosApp
+                    ? "Tu as déjà découvert la vidéo gratuite de cette matière. Ce cours complet est réservé aux comptes disposant d'un accès actif Téranga S'cool."
+                    : "Tu as déjà découvert la vidéo gratuite de cette matière. Active ton abonnement (1 500 FCFA) pour débloquer tous les cours, exercices et corrections !"}
                 </p>
               </div>
 
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
-                <Link
-                  href="/compte/abonnement"
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-[#E75A24] hover:bg-[#D04D1B] text-white font-bold text-sm shadow-lg transition-all"
-                >
-                  <span>Souscrire à l&apos;abonnement (1 500 FCFA)</span>
-                </Link>
+                {!isIosApp && (
+                  <Link
+                    href="/compte/abonnement"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-[#E75A24] hover:bg-[#D04D1B] text-white font-bold text-sm shadow-lg transition-all"
+                  >
+                    <span>Souscrire à l&apos;abonnement (1 500 FCFA)</span>
+                  </Link>
+                )}
                 <Link
                   href={`/matieres/${matiere.slug}/${chapitre.slug}`}
                   className="w-full sm:w-auto inline-flex items-center justify-center px-5 py-3 rounded-2xl bg-white/10 hover:bg-white/15 text-white font-semibold text-sm border border-white/15 transition-colors"
@@ -284,9 +294,11 @@ export default function CoursVideoPage() {
                 </Link>
               </div>
 
-              <p className="text-[11px] text-emerald-100/60">
-                Paiement rapide par Wave ou Orange Money · Activation immédiate
-              </p>
+              {!isIosApp && (
+                <p className="text-[11px] text-emerald-100/60">
+                  Paiement rapide par Wave ou Orange Money · Activation immédiate
+                </p>
+              )}
             </div>
           </div>
         ) : (
