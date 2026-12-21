@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Moon,
@@ -14,9 +14,15 @@ import {
   Loader2,
   FileText,
   X,
+  MessageSquare,
+  User,
+  Calendar,
+  ChevronLeft,
 } from 'lucide-react';
-import { VideoPlayer } from '@/components/media/VideoPlayer';
+import { VideoPlayer, type VideoPlayerHandle } from '@/components/media/VideoPlayer';
 import { PdfViewerModal, type PdfModalFile } from '@/components/media/PdfViewerModal';
+import CourseComments from '@/components/metier/CourseComments';
+import { formatRelativeTime } from '@/lib/utils/formatters';
 
 interface ReligionContentItem {
   id: string;
@@ -29,6 +35,7 @@ interface ReligionContentItem {
   nombre_pages: number | null;
   duree_secondes: number;
   auteur_nom: string | null;
+  commentaires_count?: number;
   created_at: string;
 }
 
@@ -81,10 +88,14 @@ function categoryLabel(cat: 'islam' | 'ethique'): string {
 }
 
 export default function ReligionPage() {
+  const playerRef = useRef<VideoPlayerHandle>(null);
+  const theaterRef = useRef<HTMLDivElement>(null);
+
   const [contenus, setContenus] = useState<ReligionContentItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [activeCat, setActiveCat] = useState<'tous' | 'islam' | 'ethique'>('tous');
-  const [playingVideo, setPlayingVideo] = useState<ReligionContentItem | null>(null);
+  const [playingVideoId, setPlayingVideoId] = useState<string | null>(null);
+  const [currentVideoSeconds, setCurrentVideoSeconds] = useState<number>(0);
   const [viewerPdf, setViewerPdf] = useState<PdfModalFile | null>(null);
 
   useEffect(() => {
@@ -97,7 +108,19 @@ export default function ReligionPage() {
         });
         if (res.ok) {
           const json = (await res.json()) as { contenus?: ReligionContentItem[] };
-          if (active) setContenus(json.contenus ?? []);
+          const items = json.contenus ?? [];
+          if (active) {
+            setContenus(items);
+            if (typeof window !== 'undefined') {
+              const videoParam = new URLSearchParams(window.location.search).get('video');
+              if (
+                videoParam &&
+                items.some((item) => item.id === videoParam && item.type === 'video')
+              ) {
+                setPlayingVideoId(videoParam);
+              }
+            }
+          }
         } else if (active) {
           setContenus([]);
         }
@@ -112,6 +135,11 @@ export default function ReligionPage() {
       active = false;
     };
   }, []);
+
+  const playingVideo = useMemo(
+    () => contenus.find((c) => c.id === playingVideoId && c.type === 'video') ?? null,
+    [contenus, playingVideoId]
+  );
 
   const filteredContenus = useMemo(() => {
     if (activeCat === 'tous') return contenus;
@@ -132,43 +160,180 @@ export default function ReligionPage() {
     return FALLBACK_MODULES.filter((m) => m.categorie === activeCat);
   }, [activeCat]);
 
+  const handleSelectVideo = (vid: ReligionContentItem) => {
+    setPlayingVideoId(vid.id);
+    setCurrentVideoSeconds(0);
+    setTimeout(() => {
+      theaterRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
   return (
-    <div className="max-w-6xl mx-auto space-y-6 pb-10">
-      {/* Hero Banner */}
-      <section className="relative overflow-hidden rounded-3xl bg-[#0F3833] text-white p-6 sm:p-8 shadow-sm">
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-[#9DCAC2] text-xs font-semibold">
-              <Moon className="w-3.5 h-3.5" />
-              <span>Espace Religion &amp; Valeurs</span>
+    <div className="max-w-7xl mx-auto space-y-6 pb-12">
+      {/* Hero Banner (compact quand une vidéo est ouverte) */}
+      {!playingVideo && (
+        <section className="relative overflow-hidden rounded-3xl bg-[#0F3833] text-white p-6 sm:p-8 shadow-sm">
+          <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+            <div className="space-y-3 max-w-2xl">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-[#9DCAC2] text-xs font-semibold">
+                <Moon className="w-3.5 h-3.5" />
+                <span>Espace Religion &amp; Valeurs</span>
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+                Éducation islamique &amp; vivre-ensemble
+              </h1>
+              <p className="text-sm sm:text-base text-white/80 leading-relaxed">
+                Cours vidéo, fiches PDF et échanges dédiés autour de l&apos;éducation islamique,
+                des textes fondamentaux et des valeurs de Téranga.
+              </p>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-              Éducation islamique &amp; vivre-ensemble
-            </h1>
-            <p className="text-sm sm:text-base text-white/80 leading-relaxed">
-              Cours vidéo, fiches PDF et échanges dédiés autour de l&apos;éducation islamique,
-              des textes fondamentaux et des valeurs de Téranga.
-            </p>
+
+            <div className="flex flex-wrap gap-3 shrink-0">
+              <Link
+                href="/religion/bibliotheque"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-sm font-semibold transition-colors shadow-sm"
+              >
+                <Library className="w-4 h-4" />
+                <span>Bibliothèque Religion</span>
+              </Link>
+              <Link
+                href="/religion/forum"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white text-sm font-semibold transition-colors"
+              >
+                <Mic className="w-4 h-4" />
+                <span>Forum Religion</span>
+              </Link>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Lecteur vidéo intégré (mode cinéma + commentaires côte à côte) */}
+      {playingVideo && (
+        <section ref={theaterRef} className="space-y-4 scroll-mt-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => setPlayingVideoId(null)}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-stone-200/80 text-xs sm:text-sm font-semibold text-stone-700 hover:bg-stone-50 hover:text-stone-900 transition-colors cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4" />
+              <span>Toutes les vidéos Religion</span>
+            </button>
+
+            <div className="flex items-center gap-2">
+              <Link
+                href="/religion/bibliotheque"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-stone-200/80 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+              >
+                <Library className="w-3.5 h-3.5 text-[#236B48]" />
+                <span>Bibliothèque</span>
+              </Link>
+              <Link
+                href="/religion/forum"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-stone-200/80 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+              >
+                <Mic className="w-3.5 h-3.5 text-[#E75A24]" />
+                <span>Forum</span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => setPlayingVideoId(null)}
+                className="p-2 rounded-xl bg-white border border-stone-200/80 text-stone-400 hover:text-stone-700 hover:bg-stone-50 cursor-pointer"
+                title="Fermer le lecteur"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
-          <div className="flex flex-wrap gap-3 shrink-0">
-            <Link
-              href="/religion/bibliotheque"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-sm font-semibold transition-colors shadow-sm"
-            >
-              <Library className="w-4 h-4" />
-              <span>Bibliothèque Religion</span>
-            </Link>
-            <Link
-              href="/religion/forum"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white text-sm font-semibold transition-colors"
-            >
-              <Mic className="w-4 h-4" />
-              <span>Forum Religion</span>
-            </Link>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Colonne principale : Vidéo + détails */}
+            <div className="lg:col-span-7 xl:col-span-8 space-y-4">
+              <div className="rounded-3xl overflow-hidden bg-stone-950 shadow-lg border border-stone-200/60">
+                <VideoPlayer
+                  ref={playerRef}
+                  key={playingVideo.id}
+                  title={playingVideo.titre}
+                  duration={formatDuration(playingVideo.duree_secondes)}
+                  durationSeconds={playingVideo.duree_secondes}
+                  mediaUrl={playingVideo.fichier_url}
+                  onTimeChange={setCurrentVideoSeconds}
+                />
+              </div>
+
+              <div className="bg-white rounded-3xl p-5 sm:p-6 border border-stone-200/70 shadow-[0_2px_10px_rgba(0,0,0,0.03)] space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#EBF4EE] text-[#236B48] border border-[#D9EADB]">
+                    <Moon className="w-3.5 h-3.5" />
+                    {categoryLabel(playingVideo.categorie)}
+                  </span>
+                  {playingVideo.duree_secondes > 0 && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-stone-100 text-stone-600">
+                      <Clock className="w-3 h-3" />
+                      {formatDuration(playingVideo.duree_secondes)}
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-[#FBECE2] text-[#C85A2B]">
+                    <MessageSquare className="w-3 h-3" />
+                    {playingVideo.commentaires_count ?? 0} commentaire
+                    {(playingVideo.commentaires_count ?? 0) > 1 ? 's' : ''}
+                  </span>
+                </div>
+
+                <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F3833] leading-snug">
+                  {playingVideo.titre}
+                </h2>
+
+                <div className="flex flex-wrap items-center gap-4 text-xs text-stone-500">
+                  {playingVideo.auteur_nom && (
+                    <span className="inline-flex items-center gap-1.5 font-medium text-stone-700">
+                      <User className="w-3.5 h-3.5 text-[#236B48]" />
+                      {playingVideo.auteur_nom}
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-stone-400" />
+                    Publié {formatRelativeTime(playingVideo.created_at)}
+                  </span>
+                </div>
+
+                {playingVideo.description && (
+                  <p className="text-sm text-stone-700 leading-relaxed whitespace-pre-line pt-2 border-t border-stone-100">
+                    {playingVideo.description}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Colonne latérale : Commentaires & Notes vocales */}
+            <div className="lg:col-span-5 xl:col-span-4 bg-white rounded-3xl p-4 sm:p-5 border border-stone-200/70 shadow-[0_2px_10px_rgba(0,0,0,0.03)] lg:max-h-[82vh] lg:overflow-y-auto">
+              <CourseComments
+                coursId={playingVideo.id}
+                apiBasePath={`/api/religion/contenus/${playingVideo.id}/commentaires`}
+                chapterTitle={playingVideo.titre}
+                subjectName={categoryLabel(playingVideo.categorie)}
+                compact
+                currentVideoSeconds={currentVideoSeconds}
+                videoDurationSeconds={playingVideo.duree_secondes}
+                onSeekToTimestamp={(seconds) => {
+                  playerRef.current?.seekTo(seconds, true);
+                  playerRef.current?.scrollIntoView();
+                }}
+                onCountChange={(count) => {
+                  setContenus((prev) =>
+                    prev.map((item) =>
+                      item.id === playingVideo.id
+                        ? { ...item, commentaires_count: count }
+                        : item
+                    )
+                  );
+                }}
+              />
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* Filtres */}
       <div className="flex flex-wrap items-center gap-2">
@@ -267,7 +432,7 @@ export default function ReligionPage() {
             <section className="space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-lg font-bold text-stone-900">
-                  Vidéos &amp; cours Religion
+                  {playingVideo ? 'Autres vidéos & cours Religion' : 'Vidéos & cours Religion'}
                 </h2>
                 <span className="text-xs font-semibold text-stone-500">
                   {videos.length} vidéo{videos.length > 1 ? 's' : ''}
@@ -275,43 +440,76 @@ export default function ReligionPage() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                {videos.map((vid) => (
-                  <button
-                    key={vid.id}
-                    type="button"
-                    onClick={() => setPlayingVideo(vid)}
-                    className="group text-left bg-white rounded-3xl overflow-hidden border border-stone-200/70 shadow-[0_2px_10px_rgba(0,0,0,0.03)] hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col cursor-pointer"
-                  >
-                    <div className="relative h-40 w-full bg-gradient-to-br from-[#0F3833] via-[#0B2B27] to-stone-950 flex items-center justify-center">
-                      <div className="w-12 h-12 rounded-full bg-white/90 group-hover:bg-white text-stone-900 flex items-center justify-center shadow-lg transition-transform group-hover:scale-110">
-                        <Play className="w-5 h-5 fill-current ml-0.5" />
-                      </div>
-                      <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-md bg-black/80 text-white text-[11px] font-semibold">
-                        {formatDuration(vid.duree_secondes)}
-                      </span>
-                    </div>
+                {videos.map((vid) => {
+                  const isActive = playingVideo?.id === vid.id;
+                  const commentCount = vid.commentaires_count ?? 0;
 
-                    <div className="p-5 flex-1 flex flex-col justify-between gap-3">
-                      <div className="space-y-1.5">
-                        <span className="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#EBF4EE] text-[#236B48]">
+                  return (
+                    <button
+                      key={vid.id}
+                      type="button"
+                      onClick={() => handleSelectVideo(vid)}
+                      className={`group text-left bg-white rounded-3xl overflow-hidden border transition-all flex flex-col cursor-pointer ${
+                        isActive
+                          ? 'border-[#E75A24] ring-2 ring-[#E75A24]/20 shadow-md'
+                          : 'border-stone-200/70 shadow-[0_2px_10px_rgba(0,0,0,0.03)] hover:shadow-md hover:-translate-y-0.5'
+                      }`}
+                    >
+                      {/* Vignette 16:9 */}
+                      <div className="relative aspect-video w-full bg-gradient-to-br from-[#0F3833] via-[#144740] to-[#081F1C] flex items-center justify-center overflow-hidden">
+                        <div className="absolute inset-0 opacity-20 bg-[radial-gradient(circle_at_top_right,#E75A24,transparent_55%)]" />
+                        <span className="absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-black/45 backdrop-blur-xs text-white/95 border border-white/15">
+                          <Moon className="w-3 h-3 text-[#9DCAC2]" />
                           {categoryLabel(vid.categorie)}
                         </span>
-                        <h3 className="font-bold text-base text-stone-900 group-hover:text-[#E75A24] transition-colors line-clamp-2">
-                          {vid.titre}
-                        </h3>
-                        {vid.description && (
-                          <p className="text-xs text-stone-500 line-clamp-2">
-                            {vid.description}
-                          </p>
+
+                        {isActive && (
+                          <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#E75A24] text-white shadow-sm">
+                            En lecture
+                          </span>
                         )}
+
+                        <div className="relative z-10 w-14 h-14 rounded-full bg-white/95 group-hover:bg-[#E75A24] text-[#0F3833] group-hover:text-white flex items-center justify-center shadow-xl ring-4 ring-white/20 transition-all duration-200 group-hover:scale-110">
+                          <Play className="w-6 h-6 fill-current ml-0.5" />
+                        </div>
+
+                        <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/70 text-white/90 text-[11px] font-medium">
+                            <MessageSquare className="w-3 h-3" />
+                            {commentCount}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-md bg-black/80 text-white text-[11px] font-semibold tabular-nums">
+                            {formatDuration(vid.duree_secondes)}
+                          </span>
+                        </div>
                       </div>
-                      <div className="pt-2 border-t border-stone-100 flex items-center justify-between text-xs font-semibold text-[#E75A24]">
-                        <span>Regarder la vidéo</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
+
+                      <div className="p-5 flex-1 flex flex-col justify-between gap-3">
+                        <div className="space-y-1.5">
+                          <h3 className="font-bold text-base text-stone-900 group-hover:text-[#E75A24] transition-colors line-clamp-2 leading-snug">
+                            {vid.titre}
+                          </h3>
+                          {vid.description && (
+                            <p className="text-xs text-stone-500 line-clamp-2 leading-relaxed">
+                              {vid.description}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="pt-3 border-t border-stone-100 flex items-center justify-between gap-2 text-xs">
+                          <span className="text-stone-500 truncate">
+                            {vid.auteur_nom ? `${vid.auteur_nom} · ` : ''}
+                            {formatRelativeTime(vid.created_at)}
+                          </span>
+                          <span className="inline-flex items-center gap-1 font-semibold text-[#E75A24] shrink-0">
+                            <span>{isActive ? 'Voir' : 'Regarder'}</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                  </button>
-                ))}
+                    </button>
+                  );
+                })}
               </div>
             </section>
           )}
@@ -375,49 +573,6 @@ export default function ReligionPage() {
               </div>
             </section>
           )}
-        </div>
-      )}
-
-      {/* Modal lecteur vidéo Religion */}
-      {playingVideo && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/75 backdrop-blur-sm"
-          onClick={() => setPlayingVideo(null)}
-        >
-          <div
-            className="bg-white rounded-3xl max-w-4xl w-full max-h-[92vh] overflow-y-auto border border-stone-200 shadow-2xl overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-6 py-4 border-b border-stone-100 bg-[#FAF8F4]">
-              <div>
-                <span className="text-[11px] font-semibold text-[#236B48]">
-                  {categoryLabel(playingVideo.categorie)}
-                </span>
-                <h3 className="text-base sm:text-lg font-extrabold text-[#0F3833]">
-                  {playingVideo.titre}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPlayingVideo(null)}
-                className="p-2 rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-200/60 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-5 sm:p-6 space-y-4">
-              <VideoPlayer
-                title={playingVideo.titre}
-                durationSeconds={playingVideo.duree_secondes}
-                mediaUrl={playingVideo.fichier_url}
-              />
-              {playingVideo.description && (
-                <p className="text-sm text-stone-700 whitespace-pre-line">
-                  {playingVideo.description}
-                </p>
-              )}
-            </div>
-          </div>
         </div>
       )}
 

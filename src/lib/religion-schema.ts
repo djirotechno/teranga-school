@@ -79,38 +79,81 @@ export async function ensureReligionSchema(): Promise<void> {
             "[ensureReligionSchema] Droits insuffisants pour créer religion_documents. Exécutez db/init/002_schema_updates.sql avec postgres."
           );
         }
-        return;
+      } else {
+        const typeCol = await db.execute(sql`
+          SELECT column_name
+          FROM information_schema.columns
+          WHERE table_schema = 'public'
+            AND table_name = 'religion_documents'
+            AND column_name IN ('type', 'duree_secondes');
+        `);
+        const existingCols = new Set(
+          typeCol.rows.map((r) => String((r as { column_name?: string }).column_name ?? ""))
+        );
+
+        if (!existingCols.has("type") || !existingCols.has("duree_secondes")) {
+          try {
+            if (!existingCols.has("type")) {
+              await db.execute(sql`
+                ALTER TABLE public.religion_documents
+                  ADD COLUMN IF NOT EXISTS type TEXT NOT NULL DEFAULT 'document';
+              `);
+            }
+            if (!existingCols.has("duree_secondes")) {
+              await db.execute(sql`
+                ALTER TABLE public.religion_documents
+                  ADD COLUMN IF NOT EXISTS duree_secondes INTEGER NOT NULL DEFAULT 0;
+              `);
+            }
+          } catch (err) {
+            if (!isPermissionDeniedError(err)) throw err;
+            console.warn(
+              "[ensureReligionSchema] Droits insuffisants pour modifier religion_documents. Exécutez db/init/002_schema_updates.sql avec postgres."
+            );
+          }
+        }
       }
 
-      const typeCol = await db.execute(sql`
-        SELECT column_name
-        FROM information_schema.columns
+      const commTableCheck = await db.execute(sql`
+        SELECT 1
+        FROM information_schema.tables
         WHERE table_schema = 'public'
-          AND table_name = 'religion_documents'
-          AND column_name IN ('type', 'duree_secondes');
+          AND table_name = 'religion_commentaires'
+        LIMIT 1;
       `);
-      const existingCols = new Set(
-        typeCol.rows.map((r) => String((r as { column_name?: string }).column_name ?? ""))
-      );
 
-      if (!existingCols.has("type") || !existingCols.has("duree_secondes")) {
+      if (commTableCheck.rows.length === 0) {
         try {
-          if (!existingCols.has("type")) {
-            await db.execute(sql`
-              ALTER TABLE public.religion_documents
-                ADD COLUMN IF NOT EXISTS type TEXT NOT NULL DEFAULT 'document';
-            `);
-          }
-          if (!existingCols.has("duree_secondes")) {
-            await db.execute(sql`
-              ALTER TABLE public.religion_documents
-                ADD COLUMN IF NOT EXISTS duree_secondes INTEGER NOT NULL DEFAULT 0;
-            `);
-          }
+          await db.execute(sql`
+            CREATE TABLE IF NOT EXISTS public.religion_commentaires (
+              id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+              contenu_id              UUID NOT NULL REFERENCES public.religion_documents(id) ON DELETE CASCADE,
+              parent_id               UUID REFERENCES public.religion_commentaires(id) ON DELETE CASCADE,
+              author_id               UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+              contenu                 TEXT,
+              audio_url               TEXT,
+              audio_duration          INTEGER,
+              video_timestamp_seconds INTEGER,
+              created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
+              updated_at              TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+          `);
+          await db.execute(sql`
+            CREATE INDEX IF NOT EXISTS idx_religion_commentaires_contenu_created
+              ON public.religion_commentaires (contenu_id, created_at DESC);
+          `);
+          await db.execute(sql`
+            CREATE TABLE IF NOT EXISTS public.religion_commentaires_likes (
+              commentaire_id UUID NOT NULL REFERENCES public.religion_commentaires(id) ON DELETE CASCADE,
+              user_id        UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+              created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+              PRIMARY KEY (commentaire_id, user_id)
+            );
+          `);
         } catch (err) {
           if (!isPermissionDeniedError(err)) throw err;
           console.warn(
-            "[ensureReligionSchema] Droits insuffisants pour modifier religion_documents. Exécutez db/init/002_schema_updates.sql avec postgres."
+            "[ensureReligionSchema] Droits insuffisants pour créer religion_commentaires. Exécutez db/init/002_schema_updates.sql avec postgres."
           );
         }
       }

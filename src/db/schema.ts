@@ -554,6 +554,39 @@ export const religionDocuments = pgTable("religion_documents", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const religionCommentaires = pgTable("religion_commentaires", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  contenuId: uuid("contenu_id")
+    .notNull()
+    .references(() => religionDocuments.id, { onDelete: "cascade" }),
+  parentId: uuid("parent_id").references((): AnyPgColumn => religionCommentaires.id, {
+    onDelete: "cascade",
+  }),
+  authorId: uuid("author_id")
+    .notNull()
+    .references(() => profiles.id, { onDelete: "cascade" }),
+  contenu: text("contenu"),
+  audioUrl: text("audio_url"),
+  audioDuration: integer("audio_duration"),
+  videoTimestampSeconds: integer("video_timestamp_seconds"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const religionCommentairesLikes = pgTable(
+  "religion_commentaires_likes",
+  {
+    commentaireId: uuid("commentaire_id")
+      .notNull()
+      .references(() => religionCommentaires.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.commentaireId, table.userId] })]
+);
+
 // ----------------------------------------------------------------------------
 // 9. Accès Découverte (1 vidéo gratuite par matière pour élèves non abonnés)
 // ----------------------------------------------------------------------------

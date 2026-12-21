@@ -90,6 +90,29 @@ ALTER TABLE public.religion_documents
 CREATE INDEX IF NOT EXISTS idx_religion_documents_statut_created
   ON public.religion_documents (statut, created_at DESC);
 
+CREATE TABLE IF NOT EXISTS public.religion_commentaires (
+  id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  contenu_id              UUID NOT NULL REFERENCES public.religion_documents(id) ON DELETE CASCADE,
+  parent_id               UUID REFERENCES public.religion_commentaires(id) ON DELETE CASCADE,
+  author_id               UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  contenu                 TEXT,
+  audio_url               TEXT,
+  audio_duration          INTEGER,
+  video_timestamp_seconds INTEGER,
+  created_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at              TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_religion_commentaires_contenu_created
+  ON public.religion_commentaires (contenu_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS public.religion_commentaires_likes (
+  commentaire_id UUID NOT NULL REFERENCES public.religion_commentaires(id) ON DELETE CASCADE,
+  user_id        UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (commentaire_id, user_id)
+);
+
 -- 4. Donner les droits au rôle applicatif `teranga` (si présent et non propriétaire)
 DO $$
 DECLARE

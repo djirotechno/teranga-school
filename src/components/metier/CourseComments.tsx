@@ -65,6 +65,7 @@ interface PendingAudioAttachment {
 
 interface CourseCommentsProps {
   coursId?: string | null;
+  apiBasePath?: string;
   chapterTitle?: string;
   subjectName?: string;
   className?: string;
@@ -225,6 +226,7 @@ function AutoResizeTextarea({
 
 export function CourseComments({
   coursId,
+  apiBasePath,
   chapterTitle = "L'argumentation",
   subjectName = 'Français',
   className = '',
@@ -234,6 +236,7 @@ export function CourseComments({
   videoDurationSeconds,
   onSeekToTimestamp,
 }: CourseCommentsProps) {
+  const resolvedApiBase = apiBasePath ?? (coursId ? `/api/cours/${coursId}/commentaires` : '');
   const { profile } = useCurrentProfile();
   const [inputText, setInputText] = useState('');
   const [isRecording, setIsRecording] = useState(false);
@@ -385,7 +388,7 @@ export function CourseComments({
     setLoadError(null);
     (async () => {
       try {
-        const res = await fetch(`/api/cours/${coursId}/commentaires`, {
+        const res = await fetch(resolvedApiBase, {
           credentials: 'include',
         });
         const data = await res.json().catch(() => ({}));
@@ -409,7 +412,7 @@ export function CourseComments({
     return () => {
       active = false;
     };
-  }, [coursId, isRealCourse, reloadTick]);
+  }, [coursId, resolvedApiBase, isRealCourse, reloadTick]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -465,7 +468,7 @@ export function CourseComments({
 
     setIsSubmitting(true);
     try {
-      const res = await fetch(`/api/cours/${coursId}/commentaires`, {
+      const res = await fetch(resolvedApiBase, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -528,7 +531,7 @@ export function CourseComments({
 
     setIsSubmittingReply(true);
     try {
-      const res = await fetch(`/api/cours/${coursId}/commentaires`, {
+      const res = await fetch(resolvedApiBase, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -577,7 +580,7 @@ export function CourseComments({
 
     setIsSavingEdit(true);
     try {
-      const res = await fetch(`/api/cours/${coursId}/commentaires/${comment.id}`, {
+      const res = await fetch(`${resolvedApiBase}/${comment.id}`, {
         method: 'PATCH',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -629,7 +632,7 @@ export function CourseComments({
     );
 
     try {
-      const res = await fetch(`/api/cours/${coursId}/commentaires/${comment.id}/utile`, {
+      const res = await fetch(`${resolvedApiBase}/${comment.id}/utile`, {
         method: 'POST',
         credentials: 'include',
       });
@@ -665,7 +668,7 @@ export function CourseComments({
     if (!isRealCourse || !coursId || deletingId) return;
     setDeletingId(commentId);
     try {
-      const res = await fetch(`/api/cours/${coursId}/commentaires/${commentId}`, {
+      const res = await fetch(`${resolvedApiBase}/${commentId}`, {
         method: 'DELETE',
         credentials: 'include',
       });

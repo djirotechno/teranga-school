@@ -84,6 +84,7 @@ interface ReligionCourseItem {
   duree_secondes: number;
   statut: PublicationStatus;
   auteur_nom: string;
+  commentaires_count?: number;
   created_at: string;
 }
 
@@ -794,6 +795,16 @@ export default function MesCoursPage() {
 
                         <button
                           type="button"
+                          onClick={() => setPreviewingReligion(item)}
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#FCEEE7] text-stone-700 hover:text-[#C85A2B] text-xs font-semibold transition-colors cursor-pointer"
+                          title="Voir et répondre aux commentaires"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5" />
+                          <span>{item.commentaires_count ?? 0}</span>
+                        </button>
+
+                        <button
+                          type="button"
                           onClick={() => openEditReligionModal(item)}
                           className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF7F2] hover:bg-stone-200/70 text-stone-700 text-xs font-semibold transition-colors cursor-pointer"
                           title="Modifier ce contenu Religion"
@@ -1197,6 +1208,24 @@ export default function MesCoursPage() {
                 <p className="whitespace-pre-line">{previewingReligion.description}</p>
               </div>
             )}
+
+            <div className="pt-2 border-t border-stone-200">
+              <CourseComments
+                coursId={previewingReligion.id}
+                apiBasePath={`/api/religion/contenus/${previewingReligion.id}/commentaires`}
+                chapterTitle={previewingReligion.titre}
+                subjectName={religionCategoryLabel(previewingReligion.categorie)}
+                onCountChange={(count) => {
+                  setReligionList((prev) =>
+                    prev.map((c) =>
+                      c.id === previewingReligion.id
+                        ? { ...c, commentaires_count: count }
+                        : c
+                    )
+                  );
+                }}
+              />
+            </div>
           </div>
         </div>
       )}

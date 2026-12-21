@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { profiles, religionDocuments } from "@/db/schema";
+import { profiles, religionCommentaires, religionDocuments } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
 import { notifyReligionContentPublished } from "@/lib/notifications";
 import {
@@ -95,6 +95,22 @@ export async function GET() {
           .where(eq(religionDocuments.auteurId, profile.id))
           .orderBy(desc(religionDocuments.createdAt));
 
+  const contentIds = rows.map((r) => r.id);
+  const commentCountMap = new Map<string, number>();
+  if (contentIds.length > 0) {
+    const counts = await db
+      .select({
+        contenuId: religionCommentaires.contenuId,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(religionCommentaires)
+      .where(inArray(religionCommentaires.contenuId, contentIds))
+      .groupBy(religionCommentaires.contenuId);
+    for (const c of counts) {
+      commentCountMap.set(c.contenuId, c.count);
+    }
+  }
+
   return NextResponse.json({
     canManageReligion: true,
     contenus: rows.map((r) => ({
@@ -109,6 +125,7 @@ export async function GET() {
       duree_secondes: r.dureeSecondes,
       statut: r.statut,
       auteur_nom: r.auteurNom ?? profile.fullName,
+      commentaires_count: commentCountMap.get(r.id) ?? 0,
       created_at: r.createdAt.toISOString(),
     })),
   });
