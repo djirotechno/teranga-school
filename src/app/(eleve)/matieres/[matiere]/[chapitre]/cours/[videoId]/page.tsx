@@ -15,10 +15,11 @@ import {
   Lock,
   Sparkles,
   ChevronRight,
+  ChevronDown,
   Paperclip,
-  MessageSquare,
   PanelRightOpen,
   PanelRightClose,
+  ListVideo,
 } from 'lucide-react';
 import VideoPlayer, { type VideoPlayerHandle } from '@/components/media/VideoPlayer';
 import PdfViewer from '@/components/media/PdfViewer';
@@ -81,6 +82,9 @@ export default function CoursVideoPage() {
   }, []);
   const [discussionsCount, setDiscussionsCount] = useState(0);
   const [isSidePanelOpen, setIsSidePanelOpen] = useState(false);
+  const [isChapterMenuOpen, setIsChapterMenuOpen] = useState(false);
+  const [isExercicesMenuOpen, setIsExercicesMenuOpen] = useState(false);
+  const [isRessourcesMenuOpen, setIsRessourcesMenuOpen] = useState(false);
   const [currentVideoSeconds, setCurrentVideoSeconds] = useState(0);
   const [isIosApp, setIsIosApp] = useState(false);
   const videoPlayerRef = useRef<VideoPlayerHandle>(null);
@@ -489,266 +493,317 @@ export default function CoursVideoPage() {
         </button>
       </div>
 
-      {/* 1. COURS TAB */}
+      {/* 1. COURS TAB — Menu déroulant */}
       {activeTab === 'cours' && (
         <section className="flex flex-col gap-3.5 animate-in fade-in duration-200">
-          <div className="flex flex-col gap-3.5">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg sm:text-xl font-bold text-stone-900 tracking-tight">
-                Dans ce chapitre
-              </h2>
-              <span className="text-xs text-stone-500">
-                {coursList.length + ressources.length + exercices.length} élément(s) au programme
-              </span>
-            </div>
-
-            <div className="flex flex-col gap-2.5">
-              {coursList.map((lesson) => {
-                const isVideo = lesson.type === 'video';
-                const isCurrent = lesson.id === activeLesson.id;
-                const showLockedBadge = Boolean(
-                  isVideo && !data.has_active_subscription && lesson.is_locked
-                );
-                const showFreeBadge = Boolean(
-                  isVideo &&
-                    !data.has_active_subscription &&
-                    !lesson.is_locked &&
-                    lesson.is_free_preview
-                );
-
-                const subtitle = isVideo
-                  ? `Vidéo · ${formatDuration(lesson.duree_secondes)}${
-                      isCurrent ? ' • En cours de lecture' : lesson.pourcentage > 0 ? ` · ${lesson.pourcentage} %` : ''
-                    }`
-                  : 'Document PDF du cours';
-
-                return (
-                  <ChapitreItem
-                    key={lesson.id}
-                    title={lesson.titre}
-                    type={isVideo ? 'video' : 'pdf'}
-                    subtitle={subtitle}
-                    isLocked={showLockedBadge}
-                    isFreePreview={showFreeBadge}
-                    href={
-                      isVideo
-                        ? `/matieres/${matiere.slug}/${chapitre.slug}/cours/${lesson.id}`
-                        : undefined
-                    }
-                    isActive={isCurrent}
-                    onRead={
-                      !isVideo
-                        ? () =>
-                            handleReadPdf({
-                              title: lesson.titre,
-                              description: lesson.description,
-                              url: lesson.media_url,
-                            })
-                        : undefined
-                    }
-                    onClick={
-                      !isVideo
-                        ? () =>
-                            handleReadPdf({
-                              title: lesson.titre,
-                              description: lesson.description,
-                              url: lesson.media_url,
-                            })
-                        : undefined
-                    }
-                  />
-                );
-              })}
-
-              {uniqueRessourcesInChapter.map((res: ChapitreRessourceApiItem) => (
-                <ChapitreItem
-                  key={`res-${res.id}`}
-                  title={res.titre}
-                  type="pdf"
-                  subtitle={`PDF · ${formatFileSize(res.taille_octets)}`}
-                  onRead={() =>
-                    handleReadPdf({
-                      id: res.id,
-                      title: res.titre,
-                      description: res.description,
-                      url: res.fichier_url,
-                    })
-                  }
-                  onClick={() =>
-                    handleReadPdf({
-                      id: res.id,
-                      title: res.titre,
-                      description: res.description,
-                      url: res.fichier_url,
-                    })
-                  }
-                />
-              ))}
-
-              {exercices.map((ex) => (
-                <ChapitreItem
-                  key={`ex-${ex.id}`}
-                  title={ex.titre}
-                  type="exercise"
-                  subtitle={`Exercice · Difficulté ${difficultyLabel(ex.difficulte)}`}
-                  href="/mon-suivi"
-                />
-              ))}
-            </div>
-          </div>
-
-          {/* Accès rapide aux discussions (sans dupliquer CourseComments) */}
-          {!isSidePanelOpen && (
-            <div className="mt-2 bg-white rounded-2xl p-4 sm:p-5 border border-stone-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="bg-white rounded-2xl border border-stone-200/80 shadow-xs overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setIsChapterMenuOpen((prev) => !prev)}
+              aria-expanded={isChapterMenuOpen}
+              className="w-full px-4 sm:px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-[#FAF7F2] transition-colors cursor-pointer"
+            >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-xl bg-[#FBECE2] text-[#C85A2B] flex items-center justify-center shrink-0">
-                  <MessageSquare className="w-5 h-5" />
+                  <ListVideo className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <p className="font-bold text-sm text-stone-900">
-                    Une question sur cette vidéo ?
-                  </p>
-                  <p className="text-xs text-stone-500">
-                    {discussionsCount > 0
-                      ? `${discussionsCount} commentaire${discussionsCount > 1 ? 's' : ''} et échanges avec l'enseignant`
-                      : 'Pose ta question par écrit, en vocal ou en horodatant un passage précis.'}
+                  <div className="flex items-center flex-wrap gap-2">
+                    <h2 className="text-base sm:text-lg font-bold text-stone-900 tracking-tight">
+                      Dans ce chapitre
+                    </h2>
+                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#FAF7F2] text-stone-600 border border-stone-200/80">
+                      {coursList.length + uniqueRessourcesInChapter.length + exercices.length} élément(s) au programme
+                    </span>
+                  </div>
+                  <p className="text-xs text-stone-500 truncate mt-0.5">
+                    {isChapterMenuOpen
+                      ? 'Clique pour replier la liste des cours, PDF et exercices'
+                      : `En cours : ${activeLesson.titre}`}
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
-                {canUseVideoTimestamps && (
-                  <button
-                    type="button"
-                    onClick={toggleSidePanel}
-                    className="hidden lg:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F3833] hover:bg-[#0B2B27] text-white text-xs font-bold transition-colors cursor-pointer"
-                  >
-                    <PanelRightOpen className="w-3.5 h-3.5" />
-                    <span>Ouvrir à côté</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('discussions')}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-xs font-bold transition-colors cursor-pointer"
-                >
-                  <span>Voir les discussions</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
+
+              <span className="w-9 h-9 rounded-xl bg-stone-100 text-stone-600 flex items-center justify-center shrink-0">
+                <ChevronDown
+                  className={`w-5 h-5 transition-transform duration-200 ${
+                    isChapterMenuOpen ? 'rotate-180 text-[#E75A24]' : ''
+                  }`}
+                />
+              </span>
+            </button>
+
+            {isChapterMenuOpen && (
+              <div className="px-3.5 sm:px-4 pb-4 pt-2 border-t border-stone-100 bg-[#FAF8F4]/70 flex flex-col gap-2.5 animate-in fade-in duration-150">
+                {coursList.map((lesson) => {
+                  const isVideo = lesson.type === 'video';
+                  const isCurrent = lesson.id === activeLesson.id;
+                  const showLockedBadge = Boolean(
+                    isVideo && !data.has_active_subscription && lesson.is_locked
+                  );
+                  const showFreeBadge = Boolean(
+                    isVideo &&
+                      !data.has_active_subscription &&
+                      !lesson.is_locked &&
+                      lesson.is_free_preview
+                  );
+
+                  const subtitle = isVideo
+                    ? `Vidéo · ${formatDuration(lesson.duree_secondes)}${
+                        isCurrent ? ' • En cours de lecture' : lesson.pourcentage > 0 ? ` · ${lesson.pourcentage} %` : ''
+                      }`
+                    : 'Document PDF du cours';
+
+                  return (
+                    <ChapitreItem
+                      key={lesson.id}
+                      title={lesson.titre}
+                      type={isVideo ? 'video' : 'pdf'}
+                      subtitle={subtitle}
+                      isLocked={showLockedBadge}
+                      isFreePreview={showFreeBadge}
+                      href={
+                        isVideo
+                          ? `/matieres/${matiere.slug}/${chapitre.slug}/cours/${lesson.id}`
+                          : undefined
+                      }
+                      isActive={isCurrent}
+                      onRead={
+                        !isVideo
+                          ? () =>
+                              handleReadPdf({
+                                title: lesson.titre,
+                                description: lesson.description,
+                                url: lesson.media_url,
+                              })
+                          : undefined
+                      }
+                      onClick={
+                        !isVideo
+                          ? () =>
+                              handleReadPdf({
+                                title: lesson.titre,
+                                description: lesson.description,
+                                url: lesson.media_url,
+                              })
+                          : undefined
+                      }
+                    />
+                  );
+                })}
+
+                {uniqueRessourcesInChapter.map((res: ChapitreRessourceApiItem) => (
+                  <ChapitreItem
+                    key={`res-${res.id}`}
+                    title={res.titre}
+                    type="pdf"
+                    subtitle={`PDF · ${formatFileSize(res.taille_octets)}`}
+                    onRead={() =>
+                      handleReadPdf({
+                        id: res.id,
+                        title: res.titre,
+                        description: res.description,
+                        url: res.fichier_url,
+                      })
+                    }
+                    onClick={() =>
+                      handleReadPdf({
+                        id: res.id,
+                        title: res.titre,
+                        description: res.description,
+                        url: res.fichier_url,
+                      })
+                    }
+                  />
+                ))}
+
+                {exercices.map((ex) => (
+                  <ChapitreItem
+                    key={`ex-${ex.id}`}
+                    title={ex.titre}
+                    type="exercise"
+                    subtitle={`Exercice · Difficulté ${difficultyLabel(ex.difficulte)}`}
+                    href="/mon-suivi/exercices"
+                  />
+                ))}
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </section>
       )}
 
-      {/* 2. EXERCICES TAB */}
+      {/* 2. EXERCICES TAB — Menu déroulant */}
       {activeTab === 'exercices' && (
-        <div className="flex flex-col gap-4 animate-in fade-in duration-200">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg sm:text-xl font-bold text-stone-900 tracking-tight">
-              Exercices du chapitre
-            </h2>
-            <span className="text-xs text-stone-500">
-              {exercices.length} exercice{exercices.length > 1 ? 's' : ''} disponible{exercices.length > 1 ? 's' : ''}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-white rounded-2xl p-6 border border-stone-200/80 shadow-xs flex flex-col justify-between gap-4">
-              <div>
-                <h3 className="font-bold text-base sm:text-lg text-stone-900">
-                  S&apos;entraîner &amp; répondre en ligne
-                </h3>
-                <p className="text-xs sm:text-sm text-stone-500 font-normal mt-1">
-                  Accède à tes quiz, épreuves du Bac et exercices à faire directement sur la plateforme.
-                </p>
+        <div className="bg-white rounded-2xl border border-stone-200/80 shadow-xs overflow-hidden animate-in fade-in duration-200">
+          <button
+            type="button"
+            onClick={() => setIsExercicesMenuOpen((prev) => !prev)}
+            aria-expanded={isExercicesMenuOpen}
+            className="w-full px-4 sm:px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-[#FAF7F2] transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#0F3833] flex items-center justify-center shrink-0">
+                <BookMarked className="w-5 h-5" />
               </div>
-              <div>
-                <Link
-                  href="/mon-suivi/exercices"
-                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F3833] text-white hover:bg-[#0B2B27] font-medium text-sm transition-all shadow-xs active:scale-95"
-                >
-                  <span>Faire mon exercice</span>
-                  <ChevronRight className="w-4 h-4" />
-                </Link>
-              </div>
-            </div>
-
-            <div className="bg-white rounded-2xl p-6 border border-stone-200/80 shadow-xs flex flex-col justify-between gap-4">
-              <div>
-                <h3 className="font-bold text-base sm:text-lg text-stone-900">
-                  Déposer un exercice
-                </h3>
-                <p className="text-xs sm:text-sm text-stone-500 font-normal mt-1">
-                  Envoie un document ou une photo lisible à ton enseignant.
-                </p>
-              </div>
-              <div>
-                <Link
-                  href="/mon-suivi"
-                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#E75A24] text-white hover:bg-[#D04D1B] font-medium text-sm transition-all shadow-xs active:scale-95"
-                >
-                  <Paperclip className="w-4 h-4" />
-                  <span>Joindre mon travail</span>
-                </Link>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 3. RESSOURCES TAB */}
-      {activeTab === 'ressources' && (
-        <div className="flex flex-col gap-4 animate-in fade-in duration-200">
-          <h2 className="text-lg sm:text-xl font-bold text-stone-900 tracking-tight">
-            Ressources et fiches de synthèse
-          </h2>
-
-          {ressources.length === 0 ? (
-            <div className="bg-white rounded-3xl p-8 text-center border border-stone-200/80 shadow-xs text-stone-500 text-sm">
-              Aucune ressource supplémentaire pour ce chapitre.
-            </div>
-          ) : (
-            <div className="flex flex-col gap-3">
-              {ressources.map((res) => (
-                <div
-                  key={res.id}
-                  className="bg-white rounded-2xl p-5 border border-stone-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                >
-                  <div className="flex items-start gap-3.5">
-                    <div className="w-10 h-10 rounded-xl bg-[#FBECE2] text-[#C85A2B] flex items-center justify-center shrink-0 mt-0.5">
-                      <FileText className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-stone-900 text-base">{res.titre}</h4>
-                      {res.description && (
-                        <p className="text-xs text-stone-500 mt-0.5">{res.description}</p>
-                      )}
-                      <span className="inline-block text-[11px] font-semibold text-stone-400 mt-1">
-                        {res.categorie.toUpperCase()} · {formatFileSize(res.taille_octets)}
-                        {res.nombre_pages ? ` · ${res.nombre_pages} pages` : ''}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
-                    <Link
-                      href={`/bibliotheque/${res.id}`}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium text-stone-700 bg-stone-100 hover:bg-[#FCEEE7] hover:text-[#C85A2B] active:scale-95 transition-all"
-                      title="Lire le document"
-                    >
-                      <BookOpen className="w-4 h-4 text-[#C85A2B]" />
-                      <span>Lire</span>
-                    </Link>
-                  </div>
+              <div className="min-w-0">
+                <div className="flex items-center flex-wrap gap-2">
+                  <h2 className="text-base sm:text-lg font-bold text-stone-900 tracking-tight">
+                    Exercices du chapitre
+                  </h2>
+                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#FAF7F2] text-stone-600 border border-stone-200/80">
+                    {exercices.length} exercice{exercices.length > 1 ? 's' : ''} disponible{exercices.length > 1 ? 's' : ''}
+                  </span>
                 </div>
-              ))}
+                <p className="text-xs text-stone-500 mt-0.5">
+                  {isExercicesMenuOpen
+                    ? 'Clique pour replier les exercices'
+                    : 'Clique pour ouvrir les exercices et déposer ton travail'}
+                </p>
+              </div>
+            </div>
+            <span className="w-9 h-9 rounded-xl bg-stone-100 text-stone-600 flex items-center justify-center shrink-0">
+              <ChevronDown
+                className={`w-5 h-5 transition-transform duration-200 ${
+                  isExercicesMenuOpen ? 'rotate-180 text-[#E75A24]' : ''
+                }`}
+              />
+            </span>
+          </button>
+
+          {isExercicesMenuOpen && (
+            <div className="p-4 sm:p-5 border-t border-stone-100 bg-[#FAF8F4]/70 grid grid-cols-1 md:grid-cols-2 gap-4 animate-in fade-in duration-150">
+              <div className="bg-white rounded-2xl p-6 border border-stone-200/80 shadow-xs flex flex-col justify-between gap-4">
+                <div>
+                  <h3 className="font-bold text-base sm:text-lg text-stone-900">
+                    S&apos;entraîner &amp; répondre en ligne
+                  </h3>
+                  <p className="text-xs sm:text-sm text-stone-500 font-normal mt-1">
+                    Accède à tes quiz, épreuves du Bac et exercices à faire directement sur la plateforme.
+                  </p>
+                </div>
+                <div>
+                  <Link
+                    href="/mon-suivi/exercices"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F3833] text-white hover:bg-[#0B2B27] font-medium text-sm transition-all shadow-xs active:scale-95"
+                  >
+                    <span>Faire mon exercice</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </Link>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl p-6 border border-stone-200/80 shadow-xs flex flex-col justify-between gap-4">
+                <div>
+                  <h3 className="font-bold text-base sm:text-lg text-stone-900">
+                    Déposer un exercice
+                  </h3>
+                  <p className="text-xs sm:text-sm text-stone-500 font-normal mt-1">
+                    Envoie un document ou une photo lisible à ton enseignant.
+                  </p>
+                </div>
+                <div>
+                  <Link
+                    href="/mon-suivi"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#E75A24] text-white hover:bg-[#D04D1B] font-medium text-sm transition-all shadow-xs active:scale-95"
+                  >
+                    <Paperclip className="w-4 h-4" />
+                    <span>Joindre mon travail</span>
+                  </Link>
+                </div>
+              </div>
             </div>
           )}
         </div>
       )}
 
-      {/* 4. DISCUSSIONS TAB (uniquement lorsque le panneau latéral n'est pas ouvert) */}
-      {activeTab === 'discussions' && !isSidePanelOpen && (
+      {/* 3. RESSOURCES TAB — Menu déroulant */}
+      {activeTab === 'ressources' && (
+        <div className="bg-white rounded-2xl border border-stone-200/80 shadow-xs overflow-hidden animate-in fade-in duration-200">
+          <button
+            type="button"
+            onClick={() => setIsRessourcesMenuOpen((prev) => !prev)}
+            aria-expanded={isRessourcesMenuOpen}
+            className="w-full px-4 sm:px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-[#FAF7F2] transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#FBECE2] text-[#C85A2B] flex items-center justify-center shrink-0">
+                <FileText className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center flex-wrap gap-2">
+                  <h2 className="text-base sm:text-lg font-bold text-stone-900 tracking-tight">
+                    Ressources et fiches de synthèse
+                  </h2>
+                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#FAF7F2] text-stone-600 border border-stone-200/80">
+                    {ressources.length} document{ressources.length > 1 ? 's' : ''}
+                  </span>
+                </div>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  {isRessourcesMenuOpen
+                    ? 'Clique pour replier les ressources'
+                    : 'Clique pour dérouler les fiches PDF du chapitre'}
+                </p>
+              </div>
+            </div>
+            <span className="w-9 h-9 rounded-xl bg-stone-100 text-stone-600 flex items-center justify-center shrink-0">
+              <ChevronDown
+                className={`w-5 h-5 transition-transform duration-200 ${
+                  isRessourcesMenuOpen ? 'rotate-180 text-[#E75A24]' : ''
+                }`}
+              />
+            </span>
+          </button>
+
+          {isRessourcesMenuOpen && (
+            <div className="p-4 sm:p-5 border-t border-stone-100 bg-[#FAF8F4]/70 animate-in fade-in duration-150">
+              {ressources.length === 0 ? (
+                <div className="bg-white rounded-2xl p-6 text-center border border-stone-200/80 text-stone-500 text-sm">
+                  Aucune ressource supplémentaire pour ce chapitre.
+                </div>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  {ressources.map((res) => (
+                    <div
+                      key={res.id}
+                      className="bg-white rounded-2xl p-5 border border-stone-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    >
+                      <div className="flex items-start gap-3.5">
+                        <div className="w-10 h-10 rounded-xl bg-[#FBECE2] text-[#C85A2B] flex items-center justify-center shrink-0 mt-0.5">
+                          <FileText className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <h4 className="font-bold text-stone-900 text-base">{res.titre}</h4>
+                          {res.description && (
+                            <p className="text-xs text-stone-500 mt-0.5">{res.description}</p>
+                          )}
+                          <span className="inline-block text-[11px] font-semibold text-stone-400 mt-1">
+                            {res.categorie.toUpperCase()} · {formatFileSize(res.taille_octets)}
+                            {res.nombre_pages ? ` · ${res.nombre_pages} pages` : ''}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+                        <Link
+                          href={`/bibliotheque/${res.id}`}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium text-stone-700 bg-stone-100 hover:bg-[#FCEEE7] hover:text-[#C85A2B] active:scale-95 transition-all"
+                          title="Lire le document"
+                        >
+                          <BookOpen className="w-4 h-4 text-[#C85A2B]" />
+                          <span>Lire</span>
+                        </Link>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 4. PARTIE COMMENTAIRES — Toujours directement visible (hors menu déroulant) quand le panneau latéral est fermé */}
+      {!isSidePanelOpen && (
         <div className="flex flex-col gap-4 animate-in fade-in duration-200">
           <CourseComments
             coursId={activeLesson.id}
