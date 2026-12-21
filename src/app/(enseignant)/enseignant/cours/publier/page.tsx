@@ -14,8 +14,10 @@ import {
   ExternalLink,
   BookOpen,
   CalendarClock,
+  Moon,
 } from 'lucide-react';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
+import { isReligionMatiere } from '@/lib/constants/religion';
 import { uploadMediaFile, type UploadProgressInfo } from '@/lib/upload-client';
 import { PdfViewerModal, type PdfModalFile } from '@/components/media/PdfViewerModal';
 import type {
@@ -68,6 +70,7 @@ export default function PublierCoursPage() {
   const [scheduledDateTime, setScheduledDateTime] = useState('');
   const [ajouterBibliotheque, setAjouterBibliotheque] = useState(true);
   const [categorieDoc, setCategorieDoc] = useState<DocumentCategory>('fiche');
+  const [religionCategorie, setReligionCategorie] = useState<'islam' | 'ethique'>('islam');
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewObjectUrl, setPreviewObjectUrl] = useState<string | null>(null);
@@ -128,11 +131,18 @@ export default function PublierCoursPage() {
     };
   }, [profile]);
 
+  const selectedMatiere = matieres.find((m) => m.id === matiereId) ?? null;
+  const isReligionSelected = selectedMatiere ? isReligionMatiere(selectedMatiere) : false;
   const filteredChapitres = chapitres.filter((c) => c.matiere_id === matiereId);
   const filteredSousChapitres = sousChapitres.filter((sc) => sc.chapitre_id === chapitreId);
 
   const handleMatiereChange = (newMatId: string) => {
     setMatiereId(newMatId);
+    const nextMat = matieres.find((m) => m.id === newMatId);
+    if (nextMat && isReligionMatiere(nextMat)) {
+      setIsScheduled(false);
+      setScheduledDateTime('');
+    }
     const firstChap = chapitres.find((c) => c.matiere_id === newMatId);
     setChapitreId(firstChap?.id ?? '');
     setSousChapitreId('');
@@ -205,6 +215,76 @@ export default function PublierCoursPage() {
     e.preventDefault();
     if (!profile) return;
     setErrorMsg(null);
+
+    if (isReligionSelected) {
+      if (!selectedFile) {
+        setErrorMsg(
+          `Veuillez sélectionner un fichier ${
+            typeContenu === 'video' ? 'vidéo (MP4 ou WEBM)' : 'PDF'
+          } pour l'espace Religion.`
+        );
+        return;
+      }
+
+      setIsSubmitting(true);
+      setUploadProgress(null);
+
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
+      try {
+        const bucket = typeContenu === 'video' ? 'cours-videos' : 'bibliotheque-pdf';
+        const uploaded = await uploadMediaFile({
+          file: selectedFile,
+          bucket,
+          prefix: `religion/${religionCategorie}`,
+          signal: controller.signal,
+          onProgress: (info) => setUploadProgress(info),
+        });
+
+        const manualDurationSeconds =
+          Math.max(0, Math.floor(Number(dureeMinutes) || 0)) * 60 +
+          Math.min(59, Math.max(0, Math.floor(Number(dureeSecondes) || 0)));
+
+        const finalDurationSeconds =
+          typeContenu === 'video'
+            ? detectedVideoSeconds && detectedVideoSeconds > 0
+              ? detectedVideoSeconds
+              : manualDurationSeconds
+            : 0;
+
+        const res = await fetch('/api/enseignant/religion', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            titre: titre.trim(),
+            type: typeContenu,
+            categorie: religionCategorie,
+            description: description.trim(),
+            fichier_url: uploaded.url,
+            taille_octets: uploaded.size,
+            duree_secondes: finalDurationSeconds,
+            statut,
+          }),
+        });
+        const json = await res.json().catch(() => ({}));
+
+        if (!res.ok) {
+          setErrorMsg(`Erreur lors de la publication : ${json.error ?? 'Erreur serveur'}`);
+          return;
+        }
+
+        setSuccess(true);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Erreur réseau pendant l’envoi.';
+        setErrorMsg(msg);
+      } finally {
+        abortControllerRef.current = null;
+        setIsSubmitting(false);
+      }
+      return;
+    }
 
     if (!chapitreId) {
       setErrorMsg('Veuillez sélectionner un chapitre pour ce cours.');
@@ -452,29 +532,59 @@ export default function PublierCoursPage() {
               </select>
             </div>
 
-            <div className="space-y-2">
-              <label className="text-sm font-bold text-stone-900">Chapitre *</label>
-              <select
-                value={chapitreId}
-                onChange={(e) => handleChapitreChange(e.target.value)}
-                disabled={loadingOptions || filteredChapitres.length === 0 || isSubmitting}
-                className="w-full px-4 py-3 rounded-xl border border-stone-200 focus:outline-none focus:border-[#E75A24] text-stone-900 text-sm bg-white disabled:bg-stone-50"
-              >
-                {filteredChapitres.length === 0 ? (
-                  <option value="">Aucun chapitre disponible</option>
-                ) : (
-                  filteredChapitres.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.numero} — {c.titre}
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
+            {isReligionSelected ? (
+              <div className="space-y-2">
+                <label className="text-sm font-bold text-stone-900">Parcours Religion *</label>
+                <select
+                  value={religionCategorie}
+                  onChange={(e) => setReligionCategorie(e.target.value as 'islam' | 'ethique')}
+                  disabled={loadingOptions || isSubmitting}
+                  className="w-full px-4 py-3 rounded-xl border border-stone-200 focus:outline-none focus:border-[#E75A24] text-stone-900 text-sm bg-white disabled:bg-stone-50"
+                >
+                  <option value="islam">Éducation islamique</option>
+                  <option value="ethique">Valeurs &amp; Vivre-ensemble</option>
+                </select>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <label className="text-sm font-bold text-stone-900">Chapitre *</label>
+                <select
+                  value={chapitreId}
+                  onChange={(e) => handleChapitreChange(e.target.value)}
+                  disabled={loadingOptions || filteredChapitres.length === 0 || isSubmitting}
+                  className="w-full px-4 py-3 rounded-xl border border-stone-200 focus:outline-none focus:border-[#E75A24] text-stone-900 text-sm bg-white disabled:bg-stone-50"
+                >
+                  {filteredChapitres.length === 0 ? (
+                    <option value="">Aucun chapitre disponible</option>
+                  ) : (
+                    filteredChapitres.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.numero} — {c.titre}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+            )}
           </div>
 
+          {isReligionSelected && (
+            <div className="flex items-start gap-3 p-3.5 rounded-2xl bg-[#EBF4EE] border border-[#D9EADB] text-[#236B48]">
+              <Moon className="w-4 h-4 shrink-0 mt-0.5" />
+              <div className="text-xs leading-relaxed">
+                <p className="font-bold">Publication dans l&apos;espace Religion</p>
+                <p className="text-[#236B48]/90 mt-0.5">
+                  Ce contenu sera directement publié dans l&apos;espace Religion des élèves
+                  {typeContenu === 'document'
+                    ? ' (accueil Religion et Bibliothèque Religion).'
+                    : ' (section Vidéos & cours Religion).'}
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Sous-chapitre (optionnel) */}
-          {filteredSousChapitres.length > 0 && (
+          {!isReligionSelected && filteredSousChapitres.length > 0 && (
             <div className="space-y-2">
               <label className="text-sm font-bold text-stone-900">
                 Sous-chapitre{' '}
@@ -547,7 +657,7 @@ export default function PublierCoursPage() {
                   </div>
                 </div>
               </div>
-            ) : (
+            ) : !isReligionSelected ? (
               <div className="space-y-2">
                 <label className="text-sm font-bold text-stone-900">Catégorie du document</label>
                 <select
@@ -562,12 +672,14 @@ export default function PublierCoursPage() {
                   <option value="annales">Annales / Sujets Bac</option>
                 </select>
               </div>
+            ) : (
+              <div />
             )}
 
             <div className="space-y-2">
               <label className="text-sm font-bold text-stone-900">Visibilité</label>
               <select
-                value={statut === 'publie' && isScheduled ? 'programme' : statut}
+                value={statut === 'publie' && isScheduled && !isReligionSelected ? 'programme' : statut}
                 disabled={isSubmitting}
                 onChange={(e) => {
                   const v = e.target.value;
@@ -583,13 +695,15 @@ export default function PublierCoursPage() {
                 className="w-full px-4 py-3 rounded-xl border border-stone-200 focus:outline-none focus:border-[#E75A24] text-stone-900 text-sm bg-white disabled:bg-stone-50"
               >
                 <option value="publie">Publier immédiatement</option>
-                <option value="programme">Programmer la publication</option>
+                {!isReligionSelected && (
+                  <option value="programme">Programmer la publication</option>
+                )}
                 <option value="brouillon">Enregistrer en brouillon</option>
               </select>
             </div>
           </div>
 
-          {statut === 'publie' && isScheduled && (
+          {!isReligionSelected && statut === 'publie' && isScheduled && (
             <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200/80 space-y-2">
               <label className="text-xs sm:text-sm font-bold text-amber-950 flex items-center gap-2">
                 <CalendarClock className="w-4 h-4 text-[#E75A24]" />
@@ -612,7 +726,7 @@ export default function PublierCoursPage() {
             </div>
           )}
 
-          {typeContenu === 'document' && (
+          {typeContenu === 'document' && !isReligionSelected && (
             <label className="flex items-center gap-3 p-3.5 rounded-2xl bg-[#FAF7F2] border border-[#EAE3D6] cursor-pointer">
               <input
                 type="checkbox"
@@ -652,6 +766,7 @@ export default function PublierCoursPage() {
           <div className="space-y-3">
             <label className="text-sm font-bold text-stone-900">
               Fichier {typeContenu === 'video' ? 'vidéo (MP4 / WEBM)' : 'PDF'}
+              {isReligionSelected ? ' *' : ''}
             </label>
 
             <div

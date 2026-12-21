@@ -14,6 +14,7 @@ import {
 import { requireApiAuth } from "@/lib/auth-guard";
 import { ensureCoursPublishedAtColumn } from "@/lib/cours-visibility";
 import { notifyCoursePublished } from "@/lib/notifications";
+import { isReligionMatiere } from "@/lib/constants/religion";
 import { ensureSousChapitresSchema } from "@/lib/sous-chapitres-schema";
 
 export const dynamic = "force-dynamic";
@@ -119,6 +120,8 @@ export async function GET() {
 
     if (teacherMats.length > 0) {
       allowedMatieres = teacherMats;
+    } else {
+      allowedMatieres = allowedMatieres.filter((m) => !isReligionMatiere(m));
     }
   }
 

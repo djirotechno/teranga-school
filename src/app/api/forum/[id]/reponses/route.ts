@@ -10,6 +10,7 @@ import {
   getForumLinkForRole,
   type CreateNotificationInput,
 } from "@/lib/notifications";
+import { getReligionTeacherIds } from "@/lib/religion-schema";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +54,7 @@ export async function POST(
       id: forumDiscussions.id,
       authorId: forumDiscussions.authorId,
       matiereId: forumDiscussions.matiereId,
+      espace: forumDiscussions.espace,
       titre: forumDiscussions.titre,
     })
     .from(forumDiscussions)
@@ -106,12 +108,16 @@ export async function POST(
 
     // Notifier l'auteur de la discussion, les enseignants concernés et les autres participants (sans auto-notification)
     try {
+      const discEspace: "scolaire" | "religion" =
+        disc.espace === "religion" ? "religion" : "scolaire";
       const [participantRows, assignedTeacherIds] = await Promise.all([
         db
           .select({ authorId: forumReponses.authorId })
           .from(forumReponses)
           .where(eq(forumReponses.discussionId, discussionId)),
-        getAssignedTeacherIds(disc.matiereId),
+        discEspace === "religion"
+          ? getReligionTeacherIds()
+          : getAssignedTeacherIds(disc.matiereId),
       ]);
 
       const candidateIds = new Set<string>();
@@ -148,9 +154,11 @@ export async function POST(
           notifInputs.push({
             userId: user.id,
             type: "forum_reply",
-            title: `${profile.fullName} a répondu sur le forum`.slice(0, 140),
+            title: `${profile.fullName} a répondu sur le forum${
+              discEspace === "religion" ? " Religion" : ""
+            }`.slice(0, 140),
             body: `Discussion : ${disc.titre}`.slice(0, 180),
-            linkUrl: getForumLinkForRole(user.role, discussionId),
+            linkUrl: getForumLinkForRole(user.role, discussionId, discEspace),
           });
         }
 

@@ -16,7 +16,7 @@ import {
   getForumLinkForRole,
   type CreateNotificationInput,
 } from "@/lib/notifications";
-import { ensureReligionSchema } from "@/lib/religion-schema";
+import { ensureReligionSchema, getReligionTeacherIds } from "@/lib/religion-schema";
 
 export const dynamic = "force-dynamic";
 
@@ -198,10 +198,12 @@ export async function POST(request: Request) {
       })
       .returning();
 
-    // Notifier les enseignants (affectés à la matière en priorité), les élèves (préférence notif_forum) et les admins
+    // Notifier les enseignants (affectés à la matière en priorité ; pour Religion : uniquement les enseignants Religion),
+    // les élèves (préférence notif_forum) et les admins
     try {
+      const isReligionSpace = d.espace === "religion";
       const [matRow, assignedTeachers, activeUsers] = await Promise.all([
-        d.matiere_id
+        !isReligionSpace && d.matiere_id
           ? db
               .select({ nom: matieres.nom })
               .from(matieres)
@@ -209,7 +211,7 @@ export async function POST(request: Request) {
               .limit(1)
               .then((rows) => rows[0] ?? null)
           : Promise.resolve(null),
-        getAssignedTeacherIds(d.matiere_id),
+        isReligionSpace ? getReligionTeacherIds() : getAssignedTeacherIds(d.matiere_id),
         db
           .select({
             id: profiles.id,
@@ -222,21 +224,28 @@ export async function POST(request: Request) {
 
       const assignedSet = new Set(assignedTeachers);
       const hasAssignedTeachers = assignedSet.size > 0;
-      const matiereSuffix =
-        d.espace === "religion" ? " Religion" : matRow?.nom ? ` (${matRow.nom})` : "";
+      const matiereSuffix = isReligionSpace
+        ? " Religion"
+        : matRow?.nom
+        ? ` (${matRow.nom})`
+        : "";
       const title = `Nouvelle question sur le forum${matiereSuffix}`.slice(0, 140);
       const bodyText = `${profile.fullName} : ${d.titre}`.slice(0, 180);
 
       const notifInputs: CreateNotificationInput[] = [];
       for (const user of activeUsers) {
         if (user.role === "enseignant") {
-          if (hasAssignedTeachers && !assignedSet.has(user.id)) continue;
+          if (isReligionSpace) {
+            if (!assignedSet.has(user.id)) continue;
+          } else if (hasAssignedTeachers && !assignedSet.has(user.id)) {
+            continue;
+          }
           notifInputs.push({
             userId: user.id,
             type: "forum_reply",
             title,
             body: bodyText,
-            linkUrl: getForumLinkForRole("enseignant", created.id),
+            linkUrl: getForumLinkForRole("enseignant", created.id, d.espace),
           });
         } else if (user.role === "eleve") {
           if (user.preferences?.notif_forum === false) continue;
@@ -245,10 +254,7 @@ export async function POST(request: Request) {
             type: "forum_reply",
             title,
             body: bodyText,
-            linkUrl:
-              d.espace === "religion"
-                ? "/religion/forum"
-                : getForumLinkForRole("eleve", created.id),
+            linkUrl: getForumLinkForRole("eleve", created.id, d.espace),
           });
         } else if (user.role === "admin") {
           notifInputs.push({
@@ -256,7 +262,7 @@ export async function POST(request: Request) {
             type: "forum_reply",
             title,
             body: bodyText,
-            linkUrl: getForumLinkForRole("admin", created.id),
+            linkUrl: getForumLinkForRole("admin", created.id, d.espace),
           });
         }
       }

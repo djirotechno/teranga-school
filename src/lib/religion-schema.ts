@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { matieres } from "@/db/schema";
+import { enseignantMatieres, matieres } from "@/db/schema";
+import { isReligionMatiere } from "@/lib/constants/religion";
 
 const globalForReligion = globalThis as unknown as {
   terangaReligionReady?: Promise<void>;
@@ -145,4 +146,36 @@ export async function ensureReligionMatiere(): Promise<void> {
       ordre: 7,
     })
     .onConflictDoNothing({ target: matieres.slug });
+}
+
+export async function isTeacherAssignedToReligion(enseignantId: string): Promise<boolean> {
+  const rows = await db
+    .select({
+      slug: matieres.slug,
+      nom: matieres.nom,
+    })
+    .from(enseignantMatieres)
+    .innerJoin(matieres, eq(enseignantMatieres.matiereId, matieres.id))
+    .where(eq(enseignantMatieres.enseignantId, enseignantId));
+
+  return rows.some((row) => isReligionMatiere(row));
+}
+
+export async function getReligionTeacherIds(): Promise<string[]> {
+  const rows = await db
+    .select({
+      enseignantId: enseignantMatieres.enseignantId,
+      slug: matieres.slug,
+      nom: matieres.nom,
+    })
+    .from(enseignantMatieres)
+    .innerJoin(matieres, eq(enseignantMatieres.matiereId, matieres.id));
+
+  const ids = new Set<string>();
+  for (const row of rows) {
+    if (isReligionMatiere(row)) {
+      ids.add(row.enseignantId);
+    }
+  }
+  return Array.from(ids);
 }

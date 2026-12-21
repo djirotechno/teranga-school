@@ -139,9 +139,16 @@ export async function createNotifications(
   }
 }
 
-export function getForumLinkForRole(role: UserRole, discussionId: string): string {
-  if (role === "enseignant") return "/enseignant/forum";
+export function getForumLinkForRole(
+  role: UserRole,
+  discussionId: string,
+  espace: "scolaire" | "religion" = "scolaire"
+): string {
+  if (role === "enseignant") {
+    return espace === "religion" ? "/enseignant/forum?espace=religion" : "/enseignant/forum";
+  }
   if (role === "admin") return "/admin/moderation";
+  if (espace === "religion") return "/religion/forum";
   return `/forum/${discussionId}`;
 }
 
@@ -246,6 +253,65 @@ export async function notifyCoursePublished(params: {
     await createNotifications(inputs);
   } catch (err) {
     console.error("[notifyCoursePublished]", err);
+  }
+}
+
+export async function notifyReligionContentPublished(params: {
+  titre: string;
+  type: "video" | "document";
+  categorie: "islam" | "ethique";
+  authorId: string;
+  authorName: string;
+}): Promise<void> {
+  try {
+    const recipients = await db
+      .select({
+        id: profiles.id,
+        role: profiles.role,
+        preferences: profiles.preferences,
+      })
+      .from(profiles)
+      .where(
+        and(
+          eq(profiles.statut, "actif"),
+          inArray(profiles.role, ["eleve", "admin"]),
+          ne(profiles.id, params.authorId)
+        )
+      );
+
+    const kindLabel = params.type === "video" ? "vidéo" : "document PDF";
+    const catLabel =
+      params.categorie === "ethique" ? "Valeurs & Vivre-ensemble" : "Éducation islamique";
+    const eleveLink = params.type === "document" ? "/religion/bibliotheque" : "/religion";
+
+    const inputs: CreateNotificationInput[] = [];
+    for (const user of recipients) {
+      if (user.role === "eleve") {
+        if (user.preferences?.notif_cours === false) continue;
+        inputs.push({
+          userId: user.id,
+          type: "nouvelle_matiere",
+          title: `Nouveau contenu Religion : ${params.titre}`.slice(0, 140),
+          body: `${catLabel} (${kindLabel}) · Publié par ${params.authorName}`.slice(0, 180),
+          linkUrl: eleveLink,
+        });
+      } else if (user.role === "admin") {
+        inputs.push({
+          userId: user.id,
+          type: "system",
+          title: `Nouveau contenu Religion publié : ${params.titre}`.slice(0, 140),
+          body: `${params.authorName} a publié un contenu (${kindLabel}) dans ${catLabel}.`.slice(
+            0,
+            180
+          ),
+          linkUrl: "/admin/contenus",
+        });
+      }
+    }
+
+    await createNotifications(inputs);
+  } catch (err) {
+    console.error("[notifyReligionContentPublished]", err);
   }
 }
 

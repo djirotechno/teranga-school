@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { profiles, religionDocuments } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import { notifyReligionContentPublished } from "@/lib/notifications";
 import { ensureReligionSchema } from "@/lib/religion-schema";
 import { deleteUploadedFile, parseStoredFileUrl } from "@/lib/storage";
 
@@ -108,6 +109,16 @@ export async function POST(request: Request) {
         statut: d.statut,
       })
       .returning({ id: religionDocuments.id });
+
+    if (d.statut === "publie") {
+      await notifyReligionContentPublished({
+        titre: d.titre,
+        type: d.type,
+        categorie: d.categorie,
+        authorId: profile.id,
+        authorName: profile.fullName,
+      });
+    }
 
     return NextResponse.json({ id: created.id }, { status: 201 });
   } catch (err) {

@@ -15,6 +15,7 @@ import {
   Trash2,
   Award,
   UserCheck,
+  Moon,
 } from 'lucide-react';
 import type { ForumTopic, ForumReply } from '@/types/communication';
 import AudioPlayer from '@/components/media/AudioPlayer';
@@ -34,6 +35,14 @@ export default function EnseignantForumPage() {
   const { profile } = useCurrentProfile();
   const [topics, setTopics] = useState<ForumTopic[]>([]);
   const [matiereNames, setMatiereNames] = useState<string[]>([]);
+  const [canManageReligion, setCanManageReligion] = useState(false);
+  const [activeEspace, setActiveEspace] = useState<'scolaire' | 'religion'>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('espace') === 'religion') return 'religion';
+    }
+    return 'scolaire';
+  });
   const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState<StatusFilter>('all');
   const [matiereFilter, setMatiereFilter] = useState<string>('Tout');
@@ -62,11 +71,30 @@ export default function EnseignantForumPage() {
     setTimeout(() => setToast(null), 3500);
   };
 
+  useEffect(() => {
+    let active = true;
+    fetch('/api/enseignant/religion', { credentials: 'include', cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!active) return;
+        setCanManageReligion(Boolean(json?.canManageReligion));
+      })
+      .catch(() => {
+        if (active) setCanManageReligion(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const loadTopics = useCallback(async () => {
     setIsLoading(true);
     try {
       const [forumRes, matieresRes] = await Promise.all([
-        fetch('/api/forum', { credentials: 'include' }),
+        fetch(`/api/forum?espace=${activeEspace}`, {
+          credentials: 'include',
+          cache: 'no-store',
+        }),
         fetch('/api/matieres', { credentials: 'include' }).catch(() => null),
       ]);
       const json = await forumRes.json().catch(() => ({}));
@@ -144,7 +172,7 @@ export default function EnseignantForumPage() {
               : 'Élève',
           avatarInitials: getInitials(row.author_name),
           time: formatRelativeTime(row.created_at),
-          tag: normalizeMatiereTag(row.matiere_nom),
+          tag: activeEspace === 'religion' ? 'Religion' : normalizeMatiereTag(row.matiere_nom),
           matiereId: row.matiere_id,
           matiereNom: row.matiere_nom,
           chapitreId: row.chapitre_id,
@@ -167,7 +195,7 @@ export default function EnseignantForumPage() {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [activeEspace]);
 
   useEffect(() => {
     loadTopics();
@@ -392,13 +420,55 @@ export default function EnseignantForumPage() {
         </div>
       )}
 
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0F3833] tracking-tight">
-          Questions des élèves &amp; Forum
-        </h1>
-        <p className="text-stone-500 text-sm sm:text-base mt-1">
-          Écoutez les notes vocales, répondez par écrit ou à l&apos;oral (Français / Wolof) et validez les résolutions.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0F3833] tracking-tight">
+            {activeEspace === 'religion'
+              ? 'Forum Religion · Questions des élèves'
+              : 'Questions des élèves & Forum'}
+          </h1>
+          <p className="text-stone-500 text-sm sm:text-base mt-1">
+            {activeEspace === 'religion'
+              ? "Répondez aux questions des élèves dans l'espace Religion (écrit ou note vocale)."
+              : "Écoutez les notes vocales, répondez par écrit ou à l'oral (Français / Wolof) et validez les résolutions."}
+          </p>
+        </div>
+
+        {canManageReligion && (
+          <div className="inline-flex items-center gap-1.5 p-1 rounded-2xl bg-white border border-[#EAE3D6] shadow-2xs self-start">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveEspace('scolaire');
+                setMatiereFilter('Tout');
+                setActiveTopic(null);
+              }}
+              className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                activeEspace === 'scolaire'
+                  ? 'bg-[#0F3833] text-white'
+                  : 'text-stone-600 hover:bg-stone-50'
+              }`}
+            >
+              Forum scolaire
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveEspace('religion');
+                setMatiereFilter('Tout');
+                setActiveTopic(null);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                activeEspace === 'religion'
+                  ? 'bg-[#236B48] text-white'
+                  : 'text-[#236B48] hover:bg-[#EBF4EE]'
+              }`}
+            >
+              <Moon className="w-3.5 h-3.5" />
+              <span>Forum Religion</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Search & Filters */}
@@ -474,24 +544,26 @@ export default function EnseignantForumPage() {
           </div>
 
           {/* Subject Pills */}
-          <div className="flex items-center gap-1.5 overflow-x-auto">
-            {matiereFilters.map(
-              (mat) => (
-                <button
-                  key={mat}
-                  type="button"
-                  onClick={() => setMatiereFilter(mat)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                    matiereFilter === mat
-                      ? 'bg-[#FBE8DE] text-[#C25425]'
-                      : 'bg-[#EAE4D9]/70 text-stone-600 hover:bg-[#EAE4D9]'
-                  }`}
-                >
-                  {mat}
-                </button>
-              )
-            )}
-          </div>
+          {activeEspace === 'scolaire' && (
+            <div className="flex items-center gap-1.5 overflow-x-auto">
+              {matiereFilters.map(
+                (mat) => (
+                  <button
+                    key={mat}
+                    type="button"
+                    onClick={() => setMatiereFilter(mat)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      matiereFilter === mat
+                        ? 'bg-[#FBE8DE] text-[#C25425]'
+                        : 'bg-[#EAE4D9]/70 text-stone-600 hover:bg-[#EAE4D9]'
+                    }`}
+                  >
+                    {mat}
+                  </button>
+                )
+              )}
+            </div>
+          )}
         </div>
       </div>
 
