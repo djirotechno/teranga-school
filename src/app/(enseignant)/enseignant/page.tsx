@@ -16,11 +16,17 @@ import {
   Loader2,
   AlertCircle,
   Trash2,
+  ExternalLink,
 } from 'lucide-react';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
 import { formatRelativeTime, formatAudioSeconds } from '@/lib/utils/formatters';
+import {
+  formatStudentSubmissionComment,
+  parseNoteInput,
+} from '@/lib/utils/exercices';
 import AudioPlayer from '@/components/media/AudioPlayer';
 import AudioRecorder from '@/components/media/AudioRecorder';
+import { PdfViewerModal, isPdfFile, type PdfModalFile } from '@/components/media/PdfViewerModal';
 
 interface PriorityItem {
   id: string;
@@ -33,6 +39,7 @@ interface PriorityItem {
   time: string;
   badge?: string;
   previewText?: string;
+  fichierUrl?: string | null;
   audioUrl?: string | null;
   audioDuration?: string;
 }
@@ -52,6 +59,7 @@ export default function DashboardEnseignantPage() {
     durationSeconds: number;
   } | null>(null);
   const [grade, setGrade] = useState('16');
+  const [pdfPreview, setPdfPreview] = useState<PdfModalFile | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [feedbackSent, setFeedbackSent] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -76,6 +84,7 @@ export default function DashboardEnseignantPage() {
         fichier_rendu_url: string | null;
         soumis_at: string | null;
       }>) {
+        const formattedComment = formatStudentSubmissionComment(s.commentaire_eleve);
         items.push({
           id: `exo-${s.id}`,
           targetId: s.id,
@@ -87,10 +96,11 @@ export default function DashboardEnseignantPage() {
           time: formatRelativeTime(s.soumis_at),
           badge: 'À corriger',
           previewText:
-            s.commentaire_eleve ||
+            formattedComment ||
             (s.fichier_rendu_url
-              ? `Copie déposée : ${s.fichier_rendu_url.split('/').pop()}`
+              ? 'Copie déposée en pièce jointe.'
               : 'Devoir soumis par l’élève.'),
+          fichierUrl: s.fichier_rendu_url,
         });
       }
 
@@ -152,7 +162,7 @@ export default function DashboardEnseignantPage() {
 
   const stats = [
     { label: 'Questions à traiter', value: kpi.questions, href: '/enseignant/forum' },
-    { label: 'Exercices à corriger', value: kpi.exercices, href: '/enseignant/eleves' },
+    { label: 'Exercices à corriger', value: kpi.exercices, href: '/enseignant/exercices' },
     { label: 'Cours publiés', value: kpi.cours, href: '/enseignant/cours' },
   ];
 
@@ -178,7 +188,11 @@ export default function DashboardEnseignantPage() {
     setErrorMsg(null);
     try {
       if (activeModalItem.type === 'exercice') {
-        const numericGrade = Math.min(20, Math.max(0, Number(grade)));
+        const numericGrade = parseNoteInput(grade);
+        if (numericGrade === null) {
+          setErrorMsg('Veuillez saisir une note valide entre 0 et 20.');
+          return;
+        }
         const res = await fetch(`/api/exercices/${activeModalItem.targetId}/soumissions`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
@@ -371,6 +385,37 @@ export default function DashboardEnseignantPage() {
                 <p className="text-stone-800 text-sm sm:text-base leading-relaxed whitespace-pre-line">
                   {activeModalItem.previewText}
                 </p>
+                {activeModalItem.fichierUrl && (
+                  <div className="pt-2 border-t border-stone-200/70">
+                    {isPdfFile(activeModalItem.fichierUrl) ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPdfPreview({
+                            url: activeModalItem.fichierUrl!,
+                            title: `Copie de ${activeModalItem.author} — ${activeModalItem.title}`,
+                            matiere: 'Copie élève',
+                            allowDownload: true,
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 text-xs font-bold text-[#E75A24] hover:underline cursor-pointer"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Lire la copie PDF</span>
+                      </button>
+                    ) : (
+                      <a
+                        href={activeModalItem.fichierUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-xs font-bold text-[#E75A24] hover:underline"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Ouvrir la copie jointe</span>
+                      </a>
+                    )}
+                  </div>
+                )}
                 {activeModalItem.audioUrl && (
                   <div className="pt-2 border-t border-stone-200/70">
                     <AudioPlayer
@@ -485,7 +530,7 @@ export default function DashboardEnseignantPage() {
                       activeModalItem.type === 'forum'
                         ? '/enseignant/forum'
                         : activeModalItem.type === 'exercice'
-                        ? '/enseignant/eleves'
+                        ? '/enseignant/exercices'
                         : '/enseignant/messages'
                     }
                     className="text-xs sm:text-sm font-semibold text-[#0F3833] hover:underline flex items-center gap-1"
@@ -523,6 +568,7 @@ export default function DashboardEnseignantPage() {
           </div>
         </div>
       )}
+      <PdfViewerModal file={pdfPreview} onClose={() => setPdfPreview(null)} />
     </div>
   );
 }

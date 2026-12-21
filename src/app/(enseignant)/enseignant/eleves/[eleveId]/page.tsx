@@ -21,6 +21,10 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { formatRelativeTime } from '@/lib/utils/formatters';
+import {
+  formatStudentSubmissionComment,
+  parseNoteInput,
+} from '@/lib/utils/exercices';
 import { PdfViewerModal, isPdfFile, type PdfModalFile } from '@/components/media/PdfViewerModal';
 
 interface StudentDetailPayload {
@@ -57,6 +61,7 @@ interface StudentDetailPayload {
     commentaire_eleve: string | null;
     soumis_at: string | null;
     corrige_at: string | null;
+    can_grade?: boolean;
   }>;
   progressions: Array<{
     cours_id: string;
@@ -138,8 +143,8 @@ export default function EnseignantEleveDetailPage() {
     e.preventDefault();
     if (!gradingItem || savingGrade) return;
 
-    const numericNote = Number(gradeValue.replace(',', '.'));
-    if (Number.isNaN(numericNote) || numericNote < 0 || numericNote > 20) {
+    const numericNote = parseNoteInput(gradeValue);
+    if (numericNote === null) {
       showToast('Veuillez saisir une note valide entre 0 et 20.', true);
       return;
     }
@@ -372,9 +377,9 @@ export default function EnseignantEleveDetailPage() {
                   <h3 className="font-bold text-stone-900 text-sm sm:text-base">
                     {s.exercice_titre}
                   </h3>
-                  {s.commentaire_eleve && (
+                  {formatStudentSubmissionComment(s.commentaire_eleve) && (
                     <p className="text-xs text-stone-600 line-clamp-2">
-                      « {s.commentaire_eleve} »
+                      « {formatStudentSubmissionComment(s.commentaire_eleve)} »
                     </p>
                   )}
                   <div className="flex items-center gap-3 text-[11px] text-stone-400">
@@ -412,18 +417,24 @@ export default function EnseignantEleveDetailPage() {
                 </div>
 
                 <div className="shrink-0 self-end md:self-auto">
-                  <button
-                    type="button"
-                    onClick={() => openGradeModal(s)}
-                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all inline-flex items-center gap-1.5 ${
-                      s.statut === 'corrige'
-                        ? 'bg-stone-100 hover:bg-stone-200 text-stone-800'
-                        : 'bg-[#E75A24] hover:bg-[#D04D1B] text-white shadow-xs'
-                    }`}
-                  >
-                    <Award className="w-4 h-4" />
-                    <span>{s.statut === 'corrige' ? 'Modifier la note' : 'Corriger / Noter'}</span>
-                  </button>
+                  {s.can_grade !== false ? (
+                    <button
+                      type="button"
+                      onClick={() => openGradeModal(s)}
+                      className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all inline-flex items-center gap-1.5 cursor-pointer ${
+                        s.statut === 'corrige'
+                          ? 'bg-stone-100 hover:bg-stone-200 text-stone-800'
+                          : 'bg-[#E75A24] hover:bg-[#D04D1B] text-white shadow-xs'
+                      }`}
+                    >
+                      <Award className="w-4 h-4" />
+                      <span>{s.statut === 'corrige' ? 'Modifier la note' : 'Corriger / Noter'}</span>
+                    </button>
+                  ) : (
+                    <span className="text-[11px] font-medium text-stone-400">
+                      Autre enseignant
+                    </span>
+                  )}
                 </div>
               </div>
             ))}
@@ -505,10 +516,46 @@ export default function EnseignantEleveDetailPage() {
               </button>
             </div>
 
-            {gradingItem.commentaire_eleve && (
-              <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200 text-xs text-stone-700">
-                <p className="font-bold text-stone-900 mb-1">Réponse de l&apos;élève :</p>
-                <p className="whitespace-pre-line">{gradingItem.commentaire_eleve}</p>
+            {(formatStudentSubmissionComment(gradingItem.commentaire_eleve) ||
+              gradingItem.fichier_rendu_url) && (
+              <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200 text-xs text-stone-700 space-y-2">
+                {formatStudentSubmissionComment(gradingItem.commentaire_eleve) && (
+                  <div>
+                    <p className="font-bold text-stone-900 mb-1">Réponse de l&apos;élève :</p>
+                    <p className="whitespace-pre-line">
+                      {formatStudentSubmissionComment(gradingItem.commentaire_eleve)}
+                    </p>
+                  </div>
+                )}
+                {gradingItem.fichier_rendu_url && (
+                  isPdfFile(gradingItem.fichier_rendu_url) ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPdfPreview({
+                          url: gradingItem.fichier_rendu_url!,
+                          title: `Copie de ${eleve.full_name} — ${gradingItem.exercice_titre}`,
+                          matiere: gradingItem.matiere_nom,
+                          allowDownload: true,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 font-bold text-[#E75A24] hover:underline cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Lire la copie PDF</span>
+                    </button>
+                  ) : (
+                    <a
+                      href={gradingItem.fichier_rendu_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 font-bold text-[#E75A24] hover:underline"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Ouvrir la copie jointe</span>
+                    </a>
+                  )
+                )}
               </div>
             )}
 

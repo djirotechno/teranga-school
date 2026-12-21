@@ -21,6 +21,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { normalizeMatiereTag } from '@/lib/utils/formatters';
+import { formatStudentSubmissionComment } from '@/lib/utils/exercices';
 import { PdfViewerModal, isPdfFile, type PdfModalFile } from '@/components/media/PdfViewerModal';
 
 interface StudentQuizQuestion {
@@ -739,9 +740,9 @@ export default function MonSuiviExercicesPage() {
                 <p className="text-xs font-bold text-stone-700 uppercase tracking-wide">
                   Ma copie envoyée
                 </p>
-                {selectedExo.soumission.commentaire_eleve && (
+                {formatStudentSubmissionComment(selectedExo.soumission.commentaire_eleve) && (
                   <p className="text-sm text-stone-700 whitespace-pre-line">
-                    {selectedExo.soumission.commentaire_eleve}
+                    {formatStudentSubmissionComment(selectedExo.soumission.commentaire_eleve)}
                   </p>
                 )}
                 {selectedExo.soumission.fichier_rendu_url && (

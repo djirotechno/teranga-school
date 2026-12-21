@@ -19,7 +19,7 @@ export async function GET(
   _request: Request,
   context: { params: Promise<{ eleveId: string }> }
 ) {
-  const { errorResponse } = await requireApiAuth(["enseignant", "admin"]);
+  const { profile, errorResponse } = await requireApiAuth(["enseignant", "admin"]);
   if (errorResponse) return errorResponse;
 
   const { eleveId } = await context.params;
@@ -62,6 +62,7 @@ export async function GET(
         corrigeAt: soumissionsExercices.corrigeAt,
         exerciceTitre: exercices.titre,
         exerciceConsignes: exercices.consignes,
+        exerciceEnseignantId: exercices.enseignantId,
         matiereNom: matieres.nom,
       })
       .from(soumissionsExercices)
@@ -139,6 +140,7 @@ export async function GET(
       commentaire_eleve: s.commentaireEleve,
       soumis_at: s.soumisAt?.toISOString() ?? null,
       corrige_at: s.corrigeAt?.toISOString() ?? null,
+      can_grade: profile.role === "admin" || s.exerciceEnseignantId === profile.id,
     })),
     progressions: progs.map((p) => ({
       cours_id: p.coursId,

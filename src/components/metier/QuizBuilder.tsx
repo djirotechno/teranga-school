@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Sparkles, Plus, Trash2, CheckCircle2, Loader2, HelpCircle } from 'lucide-react';
 import type { QuizQuestion } from '@/types/pedagogie';
 
@@ -47,6 +47,11 @@ export function QuizBuilder({
   const [generating, setGenerating] = useState(false);
   const [aiNotice, setAiNotice] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setAiError(null);
+    setAiNotice(null);
+  }, [mode]);
 
   const handleGenerate = async () => {
     const theme = aiTheme.trim() || chapitreLabel.trim();
@@ -180,9 +185,9 @@ export function QuizBuilder({
               onChange={(e) => setAiSerie(e.target.value)}
               className="sm:col-span-2 px-3 py-2.5 rounded-xl bg-white/10 border border-white/15 text-sm text-white focus:outline-none"
             >
-              {['L', 'L1', 'L2', 'S', 'S1', 'S2', 'G'].map((s) => (
+              {['L/S', 'L', 'L1', 'L2', 'S', 'S1', 'S2', 'G'].map((s) => (
                 <option key={s} value={s} className="text-stone-900">
-                  Série {s}
+                  {s === 'L/S' ? 'Toutes séries (L/S)' : `Série ${s}`}
                 </option>
               ))}
             </select>

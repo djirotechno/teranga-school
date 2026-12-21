@@ -4,6 +4,11 @@ import {
   quizDataSchema,
   sanitizeQuizForStudent,
 } from "@/lib/exercices-schema";
+import {
+  formatStudentSubmissionComment,
+  parseNoteInput,
+  sanitizeQuizQuestions,
+} from "@/lib/utils/exercices";
 import type { QuizData } from "@/types/pedagogie";
 
 const SAMPLE_QUIZ: QuizData = {
@@ -71,5 +76,56 @@ describe("Quiz QCM & Épreuves Bac helpers", () => {
       ],
     };
     expect(quizDataSchema.safeParse(invalid).success).toBe(false);
+  });
+
+  it("préserve la bonne réponse lors du nettoyage d'options vides avant correctIndex", () => {
+    const cleaned = sanitizeQuizQuestions([
+      {
+        id: "q-shift",
+        question: "  Capitale du Sénégal ?  ",
+        options: ["   ", " Dakar ", " Thiès ", ""],
+        correctIndex: 1,
+        explanation: "  Indépendance 1960  ",
+      },
+      {
+        id: "q-invalid",
+        question: "OK", // trop courte (< 3)
+        options: ["A", "B"],
+        correctIndex: 0,
+      },
+    ]);
+
+    expect(cleaned).toHaveLength(1);
+    expect(cleaned[0].question).toBe("Capitale du Sénégal ?");
+    expect(cleaned[0].options).toEqual(["Dakar", "Thiès"]);
+    expect(cleaned[0].correctIndex).toBe(0); // "Dakar" reste la bonne réponse !
+    expect(cleaned[0].explanation).toBe("Indépendance 1960");
+  });
+
+  it("formate proprement le JSON de soumission QCM au lieu de l'afficher brut", () => {
+    const raw = JSON.stringify({
+      type: "quiz_submission",
+      answers: { q1: 1, q2: 0 },
+      correctCount: 2,
+      totalQuestions: 3,
+    });
+    expect(formatStudentSubmissionComment(raw)).toBe(
+      "Quiz QCM soumis : 2/3 bonnes réponses."
+    );
+    expect(formatStudentSubmissionComment("Voici ma dissertation.")).toBe(
+      "Voici ma dissertation."
+    );
+    expect(formatStudentSubmissionComment("   ")).toBeNull();
+  });
+
+  it("valide et parse les notes /20 (virgule, vide, hors bornes)", () => {
+    expect(parseNoteInput("14,5")).toBe(14.5);
+    expect(parseNoteInput("0")).toBe(0);
+    expect(parseNoteInput("20")).toBe(20);
+    expect(parseNoteInput("")).toBeNull();
+    expect(parseNoteInput("   ")).toBeNull();
+    expect(parseNoteInput("21")).toBeNull();
+    expect(parseNoteInput("-1")).toBeNull();
+    expect(parseNoteInput("abc")).toBeNull();
   });
 });

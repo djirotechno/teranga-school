@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { count, desc, eq, inArray } from "drizzle-orm";
+import { and, count, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import {
   conversations,
@@ -18,55 +18,73 @@ export async function GET() {
   const { profile, errorResponse } = await requireApiAuth(["enseignant", "admin"]);
   if (errorResponse) return errorResponse;
 
-  const [forumRows, soumRows, coursCountRes, convRows] = await Promise.all([
-    db
-      .select({
-        id: forumDiscussions.id,
-        titre: forumDiscussions.titre,
-        contenu: forumDiscussions.contenu,
-        audioUrl: forumDiscussions.audioUrl,
-        audioDuration: forumDiscussions.audioDuration,
-        createdAt: forumDiscussions.createdAt,
-        authorName: profiles.fullName,
-      })
-      .from(forumDiscussions)
-      .leftJoin(profiles, eq(forumDiscussions.authorId, profiles.id))
-      .where(eq(forumDiscussions.isResolved, false))
-      .orderBy(desc(forumDiscussions.createdAt))
-      .limit(5),
-    db
-      .select({
-        id: soumissionsExercices.id,
-        commentaireEleve: soumissionsExercices.commentaireEleve,
-        fichierRenduUrl: soumissionsExercices.fichierRenduUrl,
-        soumisAt: soumissionsExercices.soumisAt,
-        exerciceTitre: exercices.titre,
-        eleveName: profiles.fullName,
-      })
-      .from(soumissionsExercices)
-      .leftJoin(exercices, eq(soumissionsExercices.exerciceId, exercices.id))
-      .leftJoin(profiles, eq(soumissionsExercices.eleveId, profiles.id))
-      .where(eq(soumissionsExercices.statut, "envoye"))
-      .orderBy(desc(soumissionsExercices.soumisAt))
-      .limit(5),
+  const soumWhere =
     profile.role === "admin"
-      ? db.select({ value: count() }).from(cours)
-      : db
-          .select({ value: count() })
-          .from(cours)
-          .where(eq(cours.enseignantId, profile.id)),
-    db
-      .select({
-        id: conversations.id,
-        lastMessageAt: conversations.lastMessageAt,
-        eleveName: profiles.fullName,
-      })
-      .from(conversations)
-      .leftJoin(profiles, eq(conversations.eleveId, profiles.id))
-      .where(eq(conversations.enseignantId, profile.id))
-      .orderBy(desc(conversations.lastMessageAt))
-      .limit(5),
-  ]);
+      ? eq(soumissionsExercices.statut, "envoye")
+      : and(
+          eq(soumissionsExercices.statut, "envoye"),
+          eq(exercices.enseignantId, profile.id)
+        );
+
+  const [forumRows, forumCountRes, soumRows, soumCountRes, coursCountRes, convRows] =
+    await Promise.all([
+      db
+        .select({
+          id: forumDiscussions.id,
+          titre: forumDiscussions.titre,
+          contenu: forumDiscussions.contenu,
+          audioUrl: forumDiscussions.audioUrl,
+          audioDuration: forumDiscussions.audioDuration,
+          createdAt: forumDiscussions.createdAt,
+          authorName: profiles.fullName,
+        })
+        .from(forumDiscussions)
+        .leftJoin(profiles, eq(forumDiscussions.authorId, profiles.id))
+        .where(eq(forumDiscussions.isResolved, false))
+        .orderBy(desc(forumDiscussions.createdAt))
+        .limit(5),
+      db
+        .select({ value: count() })
+        .from(forumDiscussions)
+        .where(eq(forumDiscussions.isResolved, false)),
+      db
+        .select({
+          id: soumissionsExercices.id,
+          commentaireEleve: soumissionsExercices.commentaireEleve,
+          fichierRenduUrl: soumissionsExercices.fichierRenduUrl,
+          soumisAt: soumissionsExercices.soumisAt,
+          exerciceTitre: exercices.titre,
+          eleveName: profiles.fullName,
+        })
+        .from(soumissionsExercices)
+        .innerJoin(exercices, eq(soumissionsExercices.exerciceId, exercices.id))
+        .leftJoin(profiles, eq(soumissionsExercices.eleveId, profiles.id))
+        .where(soumWhere)
+        .orderBy(desc(soumissionsExercices.soumisAt))
+        .limit(5),
+      db
+        .select({ value: count() })
+        .from(soumissionsExercices)
+        .innerJoin(exercices, eq(soumissionsExercices.exerciceId, exercices.id))
+        .where(soumWhere),
+      profile.role === "admin"
+        ? db.select({ value: count() }).from(cours)
+        : db
+            .select({ value: count() })
+            .from(cours)
+            .where(eq(cours.enseignantId, profile.id)),
+      db
+        .select({
+          id: conversations.id,
+          lastMessageAt: conversations.lastMessageAt,
+          eleveName: profiles.fullName,
+        })
+        .from(conversations)
+        .leftJoin(profiles, eq(conversations.eleveId, profiles.id))
+        .where(eq(conversations.enseignantId, profile.id))
+        .orderBy(desc(conversations.lastMessageAt))
+        .limit(5),
+    ]);
 
   const convIds = convRows.map((c) => c.id);
   const convMsgs =
@@ -96,8 +114,8 @@ export async function GET() {
 
   return NextResponse.json({
     kpi: {
-      questions: forumRows.length,
-      exercices: soumRows.length,
+      questions: Number(forumCountRes[0]?.value ?? forumRows.length),
+      exercices: Number(soumCountRes[0]?.value ?? soumRows.length),
       cours: Number(coursCountRes[0]?.value ?? 0),
     },
     soumissions: soumRows.map((s) => ({

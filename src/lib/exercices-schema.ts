@@ -183,3 +183,9 @@ export function gradeQuizAnswers(
 
   return { note, correctCount, totalQuestions, feedbackText };
 }
+
+export {
+  sanitizeQuizQuestions,
+  formatStudentSubmissionComment,
+  parseNoteInput,
+} from "@/lib/utils/exercices";

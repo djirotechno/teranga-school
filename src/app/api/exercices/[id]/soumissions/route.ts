@@ -231,6 +231,8 @@ export async function PATCH(
       id: soumissionsExercices.id,
       eleveId: soumissionsExercices.eleveId,
       exerciceTitre: exercices.titre,
+      exerciceEnseignantId: exercices.enseignantId,
+      exerciceMatiereId: exercices.matiereId,
     })
     .from(soumissionsExercices)
     .leftJoin(exercices, eq(soumissionsExercices.exerciceId, exercices.id))
@@ -239,6 +241,20 @@ export async function PATCH(
 
   if (!existing) {
     return NextResponse.json({ error: "Soumission introuvable." }, { status: 404 });
+  }
+
+  if (profile.role !== "admin") {
+    let isAuthorized = existing.exerciceEnseignantId === profile.id;
+    if (!isAuthorized && !existing.exerciceEnseignantId && existing.exerciceMatiereId) {
+      const assignedIds = await getAssignedTeacherIds(existing.exerciceMatiereId);
+      isAuthorized = assignedIds.length === 0 || assignedIds.includes(profile.id);
+    }
+    if (!isAuthorized) {
+      return NextResponse.json(
+        { error: "Vous ne pouvez corriger que les copies de vos propres exercices." },
+        { status: 403 }
+      );
+    }
   }
 
   try {

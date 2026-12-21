@@ -15,10 +15,8 @@ import {
   sousChapitres,
 } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
-import {
-  ensureCoursPublishedAtColumn,
-  isCoursVisibleToStudent,
-} from "@/lib/cours-visibility";
+import { ensureCoursPublishedAtColumn, isCoursVisibleToStudent } from "@/lib/cours-visibility";
+import { ensureExercicesExtensions } from "@/lib/exercices-schema";
 import { ensureSousChapitresSchema } from "@/lib/sous-chapitres-schema";
 import {
   evaluateVideoLockState,
@@ -76,7 +74,11 @@ export async function GET(
     return NextResponse.json({ error: "Chapitre introuvable." }, { status: 404 });
   }
 
-  await Promise.all([ensureCoursPublishedAtColumn(), ensureSousChapitresSchema()]);
+  await Promise.all([
+    ensureCoursPublishedAtColumn(),
+    ensureSousChapitresSchema(),
+    ensureExercicesExtensions(),
+  ]);
 
   const [sousChapRows, coursRows, exerciceRows, docRows] = await Promise.all([
     db

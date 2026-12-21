@@ -23,6 +23,11 @@ import {
 } from 'lucide-react';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
 import { getMatiereTagClasses, normalizeMatiereTag } from '@/lib/utils/formatters';
+import {
+  formatStudentSubmissionComment,
+  parseNoteInput,
+  sanitizeQuizQuestions,
+} from '@/lib/utils/exercices';
 import QuizBuilder from '@/components/metier/QuizBuilder';
 import { PdfViewerModal, isPdfFile, type PdfModalFile } from '@/components/media/PdfViewerModal';
 import type { QuizData, QuizQuestion } from '@/types/pedagogie';
@@ -347,29 +352,36 @@ export default function EnseignantExercicesPage() {
   const handleSaveExercice = async (e: React.FormEvent) => {
     e.preventDefault();
     if (savingExo) return;
+
+    const trimmedTitre = titre.trim();
+    const trimmedConsignes = consignes.trim();
+
+    if (trimmedTitre.length < 3) {
+      showToast('Le titre doit contenir au moins 3 caractères.', true);
+      return;
+    }
+    if (trimmedConsignes.length < 5) {
+      showToast('Les consignes doivent contenir au moins 5 caractères.', true);
+      return;
+    }
     if (!matiereId) {
       showToast('Veuillez sélectionner une matière.', true);
       return;
     }
 
+    const cleanedQuestions =
+      typeExo === 'qcm' ? sanitizeQuizQuestions(quizQuestions) : [];
+
+    if (typeExo === 'qcm' && cleanedQuestions.length === 0) {
+      showToast(
+        'Ajoutez au moins une question valide (intitulé de 3+ caractères et 2 choix minimum) pour un Quiz / QCM.',
+        true
+      );
+      return;
+    }
+
     setSavingExo(true);
     try {
-      const cleanedQuestions =
-        typeExo === 'qcm'
-          ? quizQuestions
-              .map((q) => ({
-                ...q,
-                question: q.question.trim(),
-                options: q.options.map((o) => o.trim()).filter(Boolean),
-                explanation: q.explanation?.trim() || undefined,
-              }))
-              .filter((q) => q.question.length >= 3 && q.options.length >= 2)
-              .map((q) => ({
-                ...q,
-                correctIndex: Math.min(q.correctIndex, q.options.length - 1),
-              }))
-          : [];
-
       const computedQuizData: QuizData | null =
         typeExo === 'qcm' && cleanedQuestions.length > 0
           ? {
@@ -387,13 +399,13 @@ export default function EnseignantExercicesPage() {
 
       const payload = {
         ...(editingExo ? { id: editingExo.id } : {}),
-        titre: titre.trim(),
-        consignes: consignes.trim(),
+        titre: trimmedTitre,
+        consignes: trimmedConsignes,
         matiere_id: matiereId,
         chapitre_id: chapitreId || null,
         type: typeExo,
         difficulte,
-        date_limite: dateLimite ? new Date(`${dateLimite}T23:59:00`).toISOString() : null,
+        date_limite: dateLimite ? `${dateLimite}T23:59:00.000Z` : null,
         fichier_joint_url: fichierJointUrl,
         quiz_data: computedQuizData,
         statut,
@@ -414,11 +426,13 @@ export default function EnseignantExercicesPage() {
 
       setIsEditorOpen(false);
       await loadData();
-      showToast(
-        editingExo
-          ? 'Exercice mis à jour avec succès !'
-          : 'Nouvel exercice publié avec succès !'
-      );
+      const createdMessage =
+        statut === 'publie'
+          ? 'Nouvel exercice publié avec succès !'
+          : statut === 'brouillon'
+          ? 'Exercice enregistré en brouillon.'
+          : 'Exercice enregistré dans les archives.';
+      showToast(editingExo ? 'Exercice mis à jour avec succès !' : createdMessage);
     } finally {
       setSavingExo(false);
     }
@@ -461,8 +475,8 @@ export default function EnseignantExercicesPage() {
     e.preventDefault();
     if (!gradingSub || savingGrade) return;
 
-    const numericNote = Number(gradeNote);
-    if (Number.isNaN(numericNote) || numericNote < 0 || numericNote > 20) {
+    const numericNote = parseNoteInput(gradeNote);
+    if (numericNote === null) {
       showToast('La note doit être comprise entre 0 et 20.', true);
       return;
     }
@@ -750,6 +764,18 @@ export default function EnseignantExercicesPage() {
                       <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${st.cls}`}>
                         {st.label}
                       </span>
+                      {exo.type === 'qcm' && (exo.quiz_data?.questions?.length ?? 0) > 0 && (
+                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F0EDFA] text-[#6644B8]">
+                          {exo.quiz_data!.questions.length} question
+                          {exo.quiz_data!.questions.length > 1 ? 's' : ''}
+                        </span>
+                      )}
+                      {exo.type === 'epreuve_bac' && exo.quiz_data?.bacSession && (
+                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#0F3833]/10 text-[#0F3833]">
+                          {exo.quiz_data.bacSession}
+                          {exo.quiz_data.bacSerie ? ` · ${exo.quiz_data.bacSerie}` : ''}
+                        </span>
+                      )}
                     </div>
 
                     <h3 className="text-base font-bold text-stone-900">{exo.titre}</h3>
@@ -873,9 +899,9 @@ export default function EnseignantExercicesPage() {
                     {sub.exercice_titre}
                   </h3>
 
-                  {sub.commentaire_eleve && (
+                  {formatStudentSubmissionComment(sub.commentaire_eleve) && (
                     <p className="text-xs sm:text-sm text-stone-600 bg-[#FAF7F2] p-3 rounded-xl border border-stone-200/60">
-                      « {sub.commentaire_eleve} »
+                      « {formatStudentSubmissionComment(sub.commentaire_eleve)} »
                     </p>
                   )}
 
@@ -1063,11 +1089,15 @@ export default function EnseignantExercicesPage() {
                     }}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm text-stone-900 bg-white focus:outline-none focus:border-[#E75A24]"
                   >
-                    {matieres.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.nom}
-                      </option>
-                    ))}
+                    {matieres.length === 0 ? (
+                      <option value="">Aucune matière disponible</option>
+                    ) : (
+                      matieres.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.nom}
+                        </option>
+                      ))
+                    )}
                   </select>
                 </div>
 
@@ -1316,11 +1346,12 @@ export default function EnseignantExercicesPage() {
               </button>
             </div>
 
-            {(gradingSub.commentaire_eleve || gradingSub.fichier_rendu_url) && (
+            {(formatStudentSubmissionComment(gradingSub.commentaire_eleve) ||
+              gradingSub.fichier_rendu_url) && (
               <div className="p-3.5 rounded-2xl bg-[#FAF7F2] border border-stone-200/80 space-y-2 text-xs sm:text-sm">
-                {gradingSub.commentaire_eleve && (
+                {formatStudentSubmissionComment(gradingSub.commentaire_eleve) && (
                   <p className="text-stone-700 whitespace-pre-wrap">
-                    {gradingSub.commentaire_eleve}
+                    {formatStudentSubmissionComment(gradingSub.commentaire_eleve)}
                   </p>
                 )}
                 {gradingSub.fichier_rendu_url && (

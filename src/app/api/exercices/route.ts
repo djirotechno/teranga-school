@@ -79,6 +79,20 @@ function parseOptionalDate(raw?: string | null): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+async function isTeacherAllowedForMatiere(
+  teacherId: string,
+  matiereId: string
+): Promise<boolean> {
+  const assigned = await db
+    .select({ matiereId: enseignantMatieres.matiereId })
+    .from(enseignantMatieres)
+    .where(eq(enseignantMatieres.enseignantId, teacherId));
+
+  // Si aucune matière spécifique n'est assignée, l'enseignant garde l'accès au catalogue
+  if (assigned.length === 0) return true;
+  return assigned.some((row) => row.matiereId === matiereId);
+}
+
 export async function GET(request: Request) {
   await ensureExercicesExtensions();
   const { searchParams } = new URL(request.url);
@@ -332,6 +346,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Matière introuvable." }, { status: 404 });
     }
 
+    if (profile.role !== "admin") {
+      const allowed = await isTeacherAllowedForMatiere(profile.id, d.matiere_id);
+      if (!allowed) {
+        return NextResponse.json(
+          { error: "Vous n'êtes pas affecté à cette matière." },
+          { status: 403 }
+        );
+      }
+    }
+
     if (d.chapitre_id) {
       const [chapRow] = await db
         .select({ id: chapitres.id })
@@ -427,6 +451,52 @@ export async function PATCH(request: Request) {
       );
     }
 
+    const effectiveMatiereId = d.matiere_id ?? existing.matiereId;
+    const effectiveChapitreId =
+      d.chapitre_id !== undefined ? d.chapitre_id : existing.chapitreId;
+
+    if (d.matiere_id !== undefined) {
+      const [matRow] = await db
+        .select({ id: matieres.id })
+        .from(matieres)
+        .where(eq(matieres.id, d.matiere_id))
+        .limit(1);
+
+      if (!matRow) {
+        return NextResponse.json({ error: "Matière introuvable." }, { status: 404 });
+      }
+
+      if (profile.role !== "admin") {
+        const allowed = await isTeacherAllowedForMatiere(profile.id, d.matiere_id);
+        if (!allowed) {
+          return NextResponse.json(
+            { error: "Vous n'êtes pas affecté à cette matière." },
+            { status: 403 }
+          );
+        }
+      }
+    }
+
+    if (effectiveChapitreId && (d.chapitre_id !== undefined || d.matiere_id !== undefined)) {
+      const [chapRow] = await db
+        .select({ id: chapitres.id })
+        .from(chapitres)
+        .where(
+          and(
+            eq(chapitres.id, effectiveChapitreId),
+            eq(chapitres.matiereId, effectiveMatiereId)
+          )
+        )
+        .limit(1);
+
+      if (!chapRow) {
+        return NextResponse.json(
+          { error: "Le chapitre sélectionné ne correspond pas à cette matière." },
+          { status: 400 }
+        );
+      }
+    }
+
     const updates: Partial<typeof exercices.$inferInsert> = {};
     if (d.titre !== undefined) updates.titre = d.titre;
     if (d.consignes !== undefined) updates.consignes = d.consignes;
@@ -438,6 +508,10 @@ export async function PATCH(request: Request) {
     if (d.quiz_data !== undefined) updates.quizData = d.quiz_data;
     if (d.date_limite !== undefined) updates.dateLimite = parseOptionalDate(d.date_limite);
     if (d.statut !== undefined) updates.statut = d.statut;
+
+    if (Object.keys(updates).length === 0) {
+      return NextResponse.json({ ok: true });
+    }
 
     await db.update(exercices).set(updates).where(eq(exercices.id, d.id));
 

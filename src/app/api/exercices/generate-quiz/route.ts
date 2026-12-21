@@ -153,8 +153,12 @@ Réponds STRICTEMENT en JSON valide avec cette structure :
     const geminiJson = (await geminiRes.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
     };
-    const rawText = geminiJson.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-    const parsedAi = JSON.parse(rawText) as {
+    const rawText = (geminiJson.candidates?.[0]?.content?.parts?.[0]?.text ?? "")
+      .trim()
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/i, "");
+
+    let parsedAi: {
       titre?: string;
       consignes?: string;
       questions?: Array<{
@@ -164,6 +168,18 @@ Réponds STRICTEMENT en JSON valide avec cette structure :
         explanation?: string;
       }>;
     };
+
+    try {
+      parsedAi = JSON.parse(rawText);
+    } catch {
+      const fallback = buildTemplateFallback(params);
+      return NextResponse.json({
+        ...fallback,
+        ai_used: false,
+        notice:
+          "Réponse IA incomplète : un modèle modifiable a été généré à la place.",
+      });
+    }
 
     const sanitizedQuestions: QuizQuestion[] = Array.isArray(parsedAi.questions)
       ? parsedAi.questions
