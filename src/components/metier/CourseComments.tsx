@@ -700,7 +700,7 @@ export function CourseComments({
   const canSubmitReply = Boolean((replyText.trim() || pendingReplyAudio) && !isSubmittingReply);
 
   return (
-    <div className={`flex flex-col ${compact ? 'gap-4' : 'gap-5'} ${className}`}>
+    <div className={`flex flex-col select-text ${compact ? 'gap-4' : 'gap-5'} ${className}`}>
       {/* Toast Confirmation */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 bg-[#0F3833] text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 border border-white/10 animate-in fade-in slide-in-from-bottom-2 duration-200">

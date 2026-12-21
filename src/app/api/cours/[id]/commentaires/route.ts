@@ -235,6 +235,16 @@ export async function POST(
           if (user.role === "eleve" && user.preferences?.notif_cours === false) {
             continue;
           }
+          const baseLink = getCourseLinkForRole(
+            user.role,
+            existingCourse.id,
+            existingCourse.matiereSlug,
+            existingCourse.chapitreSlug
+          );
+          const commentLink =
+            user.role === "eleve" && baseLink.includes("/cours/")
+              ? `${baseLink}?tab=discussions`
+              : baseLink;
           notifInputs.push({
             userId: user.id,
             type: "forum_reply",
@@ -244,12 +254,7 @@ export async function POST(
                 : `${profile.fullName} a commenté un cours`
             ).slice(0, 140),
             body: `Cours : ${existingCourse.titre}`.slice(0, 180),
-            linkUrl: getCourseLinkForRole(
-              user.role,
-              existingCourse.id,
-              existingCourse.matiereSlug,
-              existingCourse.chapitreSlug
-            ),
+            linkUrl: commentLink,
           });
         }
 

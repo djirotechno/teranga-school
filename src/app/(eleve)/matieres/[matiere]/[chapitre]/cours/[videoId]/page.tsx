@@ -71,6 +71,14 @@ export default function CoursVideoPage() {
   const [notFound, setNotFound] = useState(false);
 
   const [activeTab, setActiveTab] = useState<'cours' | 'exercices' | 'ressources' | 'discussions'>('cours');
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const tab = new URLSearchParams(window.location.search).get('tab');
+    if (tab === 'discussions') {
+      setActiveTab('discussions');
+    }
+  }, []);
   const [discussionsCount, setDiscussionsCount] = useState(0);
   const [isSidePanelOpen, setIsSidePanelOpen] = useState(false);
   const [currentVideoSeconds, setCurrentVideoSeconds] = useState(0);
@@ -277,7 +285,7 @@ export default function CoursVideoPage() {
             <button
               type="button"
               onClick={toggleSidePanel}
-              className={`hidden xl:inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shadow-2xs ${
+              className={`hidden lg:inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shadow-2xs ${
                 isSidePanelOpen
                   ? 'bg-[#0F3833] text-white border-[#0F3833]'
                   : 'bg-white text-stone-700 border-stone-200/80 hover:bg-[#FAF7F2] hover:border-[#F4DACB] hover:text-[#C85A2B]'
@@ -312,11 +320,11 @@ export default function CoursVideoPage() {
         </div>
       </div>
 
-      {/* Main Content Layout (single column or side-by-side with live comments panel on xl) */}
+      {/* Main Content Layout (single column or side-by-side with live comments panel on lg+) */}
       <div
         className={
           isSidePanelOpen
-            ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_410px] gap-6 items-start'
+            ? 'grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_410px] gap-6 items-start'
             : 'flex flex-col gap-6'
         }
       >
@@ -612,7 +620,7 @@ export default function CoursVideoPage() {
                   <button
                     type="button"
                     onClick={toggleSidePanel}
-                    className="hidden xl:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F3833] hover:bg-[#0B2B27] text-white text-xs font-bold transition-colors cursor-pointer"
+                    className="hidden lg:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F3833] hover:bg-[#0B2B27] text-white text-xs font-bold transition-colors cursor-pointer"
                   >
                     <PanelRightOpen className="w-3.5 h-3.5" />
                     <span>Ouvrir à côté</span>
@@ -755,9 +763,9 @@ export default function CoursVideoPage() {
       )}
         </div>
 
-        {/* Side-by-side Live Comments Panel (xl screens) */}
+        {/* Side-by-side Live Comments Panel (lg+ screens) */}
         {isSidePanelOpen && (
-          <aside className="xl:sticky xl:top-20 xl:max-h-[calc(100vh-6.5rem)] xl:overflow-y-auto xl:pr-1 animate-in fade-in slide-in-from-right-2 duration-200">
+          <aside className="lg:sticky lg:top-20 lg:max-h-[calc(100vh-6.5rem)] lg:overflow-y-auto lg:pr-1 animate-in fade-in slide-in-from-right-2 duration-200">
             <CourseComments
               compact
               coursId={activeLesson.id}
