@@ -16,8 +16,10 @@ import {
   RefreshCw,
   Copy,
   User,
+  Moon,
 } from 'lucide-react';
 import { getInitials } from '@/hooks/useCurrentProfile';
+import { isReligionMatiere } from '@/lib/constants/religion';
 import { normalizeSenegalPhone } from '@/lib/utils/phone';
 import type {
   AdminUserRow,
@@ -42,6 +44,7 @@ const STATUS_LABELS: Record<AccountStatus, string> = {
 interface MatiereOption {
   id: string;
   nom: string;
+  slug?: string;
 }
 
 function generateSecurePassword(length = 12): string {
@@ -135,14 +138,15 @@ export default function AdminUtilisateursPage() {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/matieres', { credentials: 'include' })
+    fetch('/api/admin/matieres', { credentials: 'include', cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
         if (!active || !json?.matieres) return;
         setMatieresList(
-          (json.matieres as { id: string; nom: string }[]).map((m) => ({
+          (json.matieres as { id: string; nom: string; slug?: string }[]).map((m) => ({
             id: m.id,
             nom: m.nom,
+            slug: m.slug,
           }))
         );
       })
@@ -744,6 +748,7 @@ export default function AdminUtilisateursPage() {
                   <div className="flex flex-wrap gap-2">
                     {matieresList.map((matiere) => {
                       const isSelected = selectedMatiereIds.includes(matiere.id);
+                      const isReligion = isReligionMatiere(matiere);
                       return (
                         <button
                           key={matiere.id}
@@ -752,10 +757,16 @@ export default function AdminUtilisateursPage() {
                           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
                             isSelected
                               ? 'bg-[#0F3833] text-white border-[#0F3833]'
+                              : isReligion
+                              ? 'bg-[#EBF4EE] text-[#236B48] border-[#D9EADB] hover:border-[#236B48]/40'
                               : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-stone-300'
                           }`}
                         >
-                          {isSelected && <Check className="w-3.5 h-3.5" />}
+                          {isSelected ? (
+                            <Check className="w-3.5 h-3.5" />
+                          ) : isReligion ? (
+                            <Moon className="w-3.5 h-3.5" />
+                          ) : null}
                           <span>{matiere.nom}</span>
                         </button>
                       );

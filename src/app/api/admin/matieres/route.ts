@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { chapitres, matiereNotifications, matieres, profiles, sousChapitres } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
 import { createNotifications } from "@/lib/notifications";
+import { ensureReligionMatiere } from "@/lib/religion-schema";
 import { ensureSousChapitresSchema } from "@/lib/sous-chapitres-schema";
 
 export const dynamic = "force-dynamic";
@@ -55,7 +56,7 @@ export async function GET() {
   const { errorResponse } = await requireApiAuth(["admin"]);
   if (errorResponse) return errorResponse;
 
-  await ensureSousChapitresSchema();
+  await Promise.all([ensureSousChapitresSchema(), ensureReligionMatiere()]);
 
   const [matRows, chapRows, sousChapRows] = await Promise.all([
     db.select().from(matieres).orderBy(asc(matieres.ordre), asc(matieres.nom)),

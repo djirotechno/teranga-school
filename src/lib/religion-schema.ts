@@ -1,5 +1,6 @@
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
+import { matieres } from "@/db/schema";
 
 const globalForReligion = globalThis as unknown as {
   terangaReligionReady?: Promise<void>;
@@ -118,4 +119,30 @@ export async function ensureReligionSchema(): Promise<void> {
     });
   }
   await globalForReligion.terangaReligionReady;
+}
+
+export async function ensureReligionMatiere(): Promise<void> {
+  const existing = await db
+    .select({ id: matieres.id })
+    .from(matieres)
+    .where(eq(matieres.slug, "religion"))
+    .limit(1);
+
+  if (existing.length > 0) return;
+
+  await db
+    .insert(matieres)
+    .values({
+      nom: "Religion",
+      slug: "religion",
+      description:
+        "Éducation islamique, textes fondamentaux, éthique et valeurs du vivre-ensemble.",
+      niveauCible: "Tous niveaux",
+      couleurBg: "#EBF4EE",
+      couleurText: "#236B48",
+      couleurBorder: "#D9EADB",
+      statut: "disponible",
+      ordre: 7,
+    })
+    .onConflictDoNothing({ target: matieres.slug });
 }
