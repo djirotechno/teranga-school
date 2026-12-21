@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
@@ -16,13 +16,17 @@ import {
   Sparkles,
   ChevronRight,
   Paperclip,
+  MessageSquare,
+  PanelRightOpen,
+  PanelRightClose,
 } from 'lucide-react';
-import VideoPlayer from '@/components/media/VideoPlayer';
+import VideoPlayer, { type VideoPlayerHandle } from '@/components/media/VideoPlayer';
 import PdfViewer from '@/components/media/PdfViewer';
 import ChapitreItem from '@/components/metier/ChapitreItem';
 import CourseComments from '@/components/metier/CourseComments';
 import { useCourseProgress } from '@/hooks/useCourseProgress';
 import { isIosNativeWrapper } from '@/lib/ios-app';
+import { formatVideoTimestamp } from '@/lib/utils/formatters';
 import type {
   ChapitreCoursApiItem,
   ChapitreDetailApiResponse,
@@ -68,7 +72,10 @@ export default function CoursVideoPage() {
 
   const [activeTab, setActiveTab] = useState<'cours' | 'exercices' | 'ressources' | 'discussions'>('cours');
   const [discussionsCount, setDiscussionsCount] = useState(0);
+  const [isSidePanelOpen, setIsSidePanelOpen] = useState(false);
+  const [currentVideoSeconds, setCurrentVideoSeconds] = useState(0);
   const [isIosApp, setIsIosApp] = useState(false);
+  const videoPlayerRef = useRef<VideoPlayerHandle>(null);
 
   useEffect(() => {
     setIsIosApp(isIosNativeWrapper());
@@ -137,12 +144,28 @@ export default function CoursVideoPage() {
     durationSeconds: activeLesson?.duree_secondes ?? 0,
   });
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setDownloadNotification(msg);
     setTimeout(() => {
       setDownloadNotification((prev) => (prev === msg ? null : prev));
     }, 3500);
-  };
+  }, []);
+
+  useEffect(() => {
+    setCurrentVideoSeconds(activeLesson?.derniere_position_secondes ?? 0);
+  }, [activeLesson?.id, activeLesson?.derniere_position_secondes]);
+
+  const handleSeekToTimestamp = useCallback(
+    (seconds: number) => {
+      videoPlayerRef.current?.seekTo(seconds, true);
+      videoPlayerRef.current?.scrollIntoView();
+      const label = formatVideoTimestamp(seconds);
+      if (label) {
+        showToast(`Lecture reprise à ${label}`);
+      }
+    },
+    [showToast]
+  );
 
   const handleReadPdf = (item: {
     id?: string;
@@ -211,8 +234,26 @@ export default function CoursVideoPage() {
     (r) => !coursMediaUrls.has(r.fichier_url)
   );
 
+  const canUseVideoTimestamps = Boolean(
+    activeLesson && activeLesson.type === 'video' && !activeLesson.is_locked
+  );
+
+  const toggleSidePanel = () => {
+    setIsSidePanelOpen((prev) => {
+      const next = !prev;
+      if (next && activeTab === 'discussions') {
+        setActiveTab('cours');
+      }
+      return next;
+    });
+  };
+
   return (
-    <div className="flex flex-col gap-6 max-w-5xl mx-auto pb-14 select-none sm:select-auto">
+    <div
+      className={`flex flex-col gap-6 mx-auto pb-14 select-none sm:select-auto transition-all duration-200 ${
+        isSidePanelOpen ? 'max-w-7xl' : 'max-w-5xl'
+      }`}
+    >
       {/* Toast Notification */}
       {downloadNotification && (
         <div className="fixed bottom-6 right-6 z-50 bg-[#0F3833] text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 border border-white/10 animate-in fade-in slide-in-from-bottom-2 duration-200">
@@ -222,7 +263,7 @@ export default function CoursVideoPage() {
       )}
 
       {/* Navigation header with back link */}
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between flex-wrap gap-3">
         <Link
           href={`/matieres/${matiere.slug}/${chapitre.slug}`}
           className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-stone-200/80 text-xs sm:text-sm font-semibold text-stone-600 hover:text-stone-900 hover:bg-stone-50 transition-all shadow-xs"
@@ -232,6 +273,32 @@ export default function CoursVideoPage() {
         </Link>
 
         <div className="flex items-center gap-2">
+          {canUseVideoTimestamps && (
+            <button
+              type="button"
+              onClick={toggleSidePanel}
+              className={`hidden xl:inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shadow-2xs ${
+                isSidePanelOpen
+                  ? 'bg-[#0F3833] text-white border-[#0F3833]'
+                  : 'bg-white text-stone-700 border-stone-200/80 hover:bg-[#FAF7F2] hover:border-[#F4DACB] hover:text-[#C85A2B]'
+              }`}
+              title={
+                isSidePanelOpen
+                  ? 'Fermer le panneau commentaires côte à côte'
+                  : 'Afficher les commentaires à côté de la vidéo'
+              }
+            >
+              {isSidePanelOpen ? (
+                <PanelRightClose className="w-4 h-4" />
+              ) : (
+                <PanelRightOpen className="w-4 h-4" />
+              )}
+              <span>
+                Commentaires{discussionsCount > 0 ? ` (${discussionsCount})` : ''}
+              </span>
+            </button>
+          )}
+
           <Link
             href={`/matieres/${matiere.slug}`}
             className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold hover:scale-105 transition-transform"
@@ -244,6 +311,16 @@ export default function CoursVideoPage() {
           </Link>
         </div>
       </div>
+
+      {/* Main Content Layout (single column or side-by-side with live comments panel on xl) */}
+      <div
+        className={
+          isSidePanelOpen
+            ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_410px] gap-6 items-start'
+            : 'flex flex-col gap-6'
+        }
+      >
+        <div className="flex flex-col gap-6 min-w-0">
 
       {/* Primary Media Player Area (Vidéo ou Document PDF) */}
       <div className="w-full">
@@ -303,12 +380,14 @@ export default function CoursVideoPage() {
           </div>
         ) : (
           <VideoPlayer
+            ref={videoPlayerRef}
             title={activeLesson.titre}
             duration={formatDuration(activeLesson.duree_secondes)}
             durationSeconds={activeLesson.duree_secondes}
             mediaUrl={activeLesson.media_url}
             initialProgressPercent={activeLesson.pourcentage}
             initialPositionSeconds={activeLesson.derniere_position_secondes}
+            onTimeChange={setCurrentVideoSeconds}
             onProgressUpdate={(pct, pos) => reportProgress(pct, pos)}
             onEnded={() => {
               void markCompleted();
@@ -388,9 +467,12 @@ export default function CoursVideoPage() {
 
         <button
           type="button"
-          onClick={() => setActiveTab('discussions')}
-          className={`px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition-all ${
-            activeTab === 'discussions'
+          onClick={() => {
+            setIsSidePanelOpen(false);
+            setActiveTab('discussions');
+          }}
+          className={`px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+            activeTab === 'discussions' && !isSidePanelOpen
               ? 'bg-[#FBECE2] text-[#E75A24] shadow-xs'
               : 'bg-stone-200/60 text-stone-600 hover:text-stone-900 hover:bg-stone-200'
           }`}
@@ -507,15 +589,46 @@ export default function CoursVideoPage() {
             </div>
           </div>
 
-          {/* Commentaires du cours */}
-          <div className="mt-6 pt-6 border-t border-stone-200/80">
-            <CourseComments
-              coursId={activeLesson.id}
-              chapterTitle={chapitre.titre}
-              subjectName={matiere.nom}
-              onCountChange={setDiscussionsCount}
-            />
-          </div>
+          {/* Accès rapide aux discussions (sans dupliquer CourseComments) */}
+          {!isSidePanelOpen && (
+            <div className="mt-2 bg-white rounded-2xl p-4 sm:p-5 border border-stone-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#FBECE2] text-[#C85A2B] flex items-center justify-center shrink-0">
+                  <MessageSquare className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-bold text-sm text-stone-900">
+                    Une question sur cette vidéo ?
+                  </p>
+                  <p className="text-xs text-stone-500">
+                    {discussionsCount > 0
+                      ? `${discussionsCount} commentaire${discussionsCount > 1 ? 's' : ''} et échanges avec l'enseignant`
+                      : 'Pose ta question par écrit, en vocal ou en horodatant un passage précis.'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+                {canUseVideoTimestamps && (
+                  <button
+                    type="button"
+                    onClick={toggleSidePanel}
+                    className="hidden xl:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F3833] hover:bg-[#0B2B27] text-white text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    <PanelRightOpen className="w-3.5 h-3.5" />
+                    <span>Ouvrir à côté</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('discussions')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-xs font-bold transition-colors cursor-pointer"
+                >
+                  <span>Voir les discussions</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
         </section>
       )}
 
@@ -626,17 +739,38 @@ export default function CoursVideoPage() {
         </div>
       )}
 
-      {/* 4. DISCUSSIONS TAB */}
-      {activeTab === 'discussions' && (
+      {/* 4. DISCUSSIONS TAB (uniquement lorsque le panneau latéral n'est pas ouvert) */}
+      {activeTab === 'discussions' && !isSidePanelOpen && (
         <div className="flex flex-col gap-4 animate-in fade-in duration-200">
           <CourseComments
             coursId={activeLesson.id}
             chapterTitle={chapitre.titre}
             subjectName={matiere.nom}
             onCountChange={setDiscussionsCount}
+            currentVideoSeconds={canUseVideoTimestamps ? currentVideoSeconds : null}
+            videoDurationSeconds={activeLesson.duree_secondes}
+            onSeekToTimestamp={canUseVideoTimestamps ? handleSeekToTimestamp : undefined}
           />
         </div>
       )}
+        </div>
+
+        {/* Side-by-side Live Comments Panel (xl screens) */}
+        {isSidePanelOpen && (
+          <aside className="xl:sticky xl:top-20 xl:max-h-[calc(100vh-6.5rem)] xl:overflow-y-auto xl:pr-1 animate-in fade-in slide-in-from-right-2 duration-200">
+            <CourseComments
+              compact
+              coursId={activeLesson.id}
+              chapterTitle={chapitre.titre}
+              subjectName={matiere.nom}
+              onCountChange={setDiscussionsCount}
+              currentVideoSeconds={canUseVideoTimestamps ? currentVideoSeconds : null}
+              videoDurationSeconds={activeLesson.duree_secondes}
+              onSeekToTimestamp={canUseVideoTimestamps ? handleSeekToTimestamp : undefined}
+            />
+          </aside>
+        )}
+      </div>
 
       {/* Reader Modal */}
       {readingPdf && (

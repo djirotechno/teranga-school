@@ -35,6 +35,33 @@ export function formatAudioSeconds(seconds?: number | null): string | undefined 
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
+export function formatVideoTimestamp(seconds?: number | null): string | undefined {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) {
+    return undefined;
+  }
+  const total = Math.floor(seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) {
+    return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+  }
+  return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+}
+
+export function parseVideoTimestamp(input: string): number | null {
+  const trimmed = input.trim();
+  const match = trimmed.match(/^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})$/);
+  if (!match) return null;
+  const hours = match[1] !== undefined ? Number.parseInt(match[1], 10) : 0;
+  const minutes = Number.parseInt(match[2], 10);
+  const seconds = Number.parseInt(match[3], 10);
+  if (seconds >= 60) return null;
+  if (match[1] !== undefined && minutes >= 60) return null;
+  const total = hours * 3600 + minutes * 60 + seconds;
+  return total >= 0 && total <= 86400 ? total : null;
+}
+
 export function normalizeMatiereTag(nom?: string | null): string {
   const raw = (nom || '').trim();
   if (!raw) return 'Général';

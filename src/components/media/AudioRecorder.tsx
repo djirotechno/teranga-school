@@ -8,6 +8,7 @@ interface AudioRecorderProps {
   onSendAudio: (duration: string, audioUrl?: string, durationSeconds?: number) => void;
   onCancel: () => void;
   prefix?: string;
+  confirmLabel?: string;
   className?: string;
 }
 
@@ -15,6 +16,7 @@ export function AudioRecorder({
   onSendAudio,
   onCancel,
   prefix = 'vocaux',
+  confirmLabel = 'Envoyer le vocal',
   className = '',
 }: AudioRecorderProps) {
   const {
@@ -123,7 +125,7 @@ export function AudioRecorder({
           ) : (
             <Send className="w-3.5 h-3.5" />
           )}
-          <span>Envoyer le vocal</span>
+          <span>{confirmLabel}</span>
         </button>
 
         <button

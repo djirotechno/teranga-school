@@ -273,13 +273,18 @@ export interface ChapitreDetailApiResponse {
 export interface CoursCommentaireApiItem {
   id: string;
   cours_id: string;
+  parent_id?: string | null;
   author_id: string;
   author_name: string;
   author_role: 'eleve' | 'enseignant' | 'admin';
   contenu: string | null;
   audio_url: string | null;
   audio_duration: number | null;
+  video_timestamp_seconds?: number | null;
+  helpful_count?: number;
+  is_helpful?: boolean;
   created_at: string;
+  updated_at?: string | null;
 }
 
 export interface BibliothequeDetailApiDoc extends BibliothequeApiDoc {

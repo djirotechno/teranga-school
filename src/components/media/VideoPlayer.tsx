@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, forwardRef, useImperativeHandle } from 'react';
 import {
   Play,
   Pause,
@@ -17,6 +17,13 @@ import {
 } from 'lucide-react';
 import DynamicWatermark from './DynamicWatermark';
 
+export interface VideoPlayerHandle {
+  seekTo: (seconds: number, autoPlay?: boolean) => void;
+  getCurrentTime: () => number;
+  pause: () => void;
+  scrollIntoView: () => void;
+}
+
 interface VideoPlayerProps {
   title: string;
   duration?: string;
@@ -26,6 +33,7 @@ interface VideoPlayerProps {
   initialProgressPercent?: number;
   initialPositionSeconds?: number;
   onProgressUpdate?: (percent: number, positionSeconds?: number) => void;
+  onTimeChange?: (currentSeconds: number) => void;
   onEnded?: () => void;
   className?: string;
 }
@@ -42,7 +50,7 @@ function formatClock(totalSeconds: number): string {
   return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
 }
 
-export function VideoPlayer({
+export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(function VideoPlayer({
   title,
   duration = '18:24',
   durationSeconds = 0,
@@ -50,9 +58,10 @@ export function VideoPlayer({
   initialProgressPercent = 0,
   initialPositionSeconds = 0,
   onProgressUpdate,
+  onTimeChange,
   onEnded,
   className = '',
-}: VideoPlayerProps) {
+}, ref) {
   const hasRealVideo = Boolean(
     mediaUrl && (mediaUrl.startsWith('/') || mediaUrl.startsWith('http://') || mediaUrl.startsWith('https://'))
   );
@@ -72,6 +81,8 @@ export function VideoPlayer({
   const videoRef = useRef<HTMLVideoElement>(null);
   const lastAutoRefreshAtRef = useRef<number>(0);
   const resumeTimeRef = useRef<number | null>(null);
+  const onTimeChangeRef = useRef(onTimeChange);
+  onTimeChangeRef.current = onTimeChange;
 
   useEffect(() => {
     setProgress(initialProgressPercent);
@@ -82,7 +93,75 @@ export function VideoPlayer({
     setLoadError(null);
     lastAutoRefreshAtRef.current = 0;
     resumeTimeRef.current = null;
+    onTimeChangeRef.current?.(initialPositionSeconds);
   }, [mediaUrl, initialProgressPercent, initialPositionSeconds, durationSeconds]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      seekTo: (seconds: number, autoPlay = true) => {
+        setIsScreenShieldActive(false);
+        const safeSeconds = Math.max(0, Math.floor(seconds));
+
+        if (hasRealVideo && videoRef.current) {
+          const vid = videoRef.current;
+          if (Number.isFinite(vid.duration) && vid.duration > 0) {
+            const target = Math.min(vid.duration, safeSeconds);
+            vid.currentTime = target;
+            const rounded = Math.round(target);
+            const pct = Math.min(100, Math.round((target / vid.duration) * 100));
+            setProgress(pct);
+            setCurrentSeconds(rounded);
+            onTimeChange?.(rounded);
+            onProgressUpdate?.(pct, rounded);
+            if (autoPlay) {
+              vid.play().catch(() => {});
+              setIsPlaying(true);
+            }
+          } else {
+            resumeTimeRef.current = safeSeconds;
+            setCurrentSeconds(safeSeconds);
+            onTimeChange?.(safeSeconds);
+            if (totalSeconds > 0) {
+              const pct = Math.min(100, Math.round((safeSeconds / totalSeconds) * 100));
+              setProgress(pct);
+            }
+            if (autoPlay) {
+              vid.play().catch(() => {});
+            }
+          }
+          return;
+        }
+
+        const effectiveDuration = totalSeconds > 0 ? totalSeconds : 1104;
+        const target = Math.min(effectiveDuration, safeSeconds);
+        const pct = Math.min(100, Math.round((target / effectiveDuration) * 100));
+        setProgress(pct);
+        setCurrentSeconds(target);
+        onTimeChange?.(target);
+        onProgressUpdate?.(pct, target);
+        if (autoPlay) {
+          setIsPlaying(true);
+        }
+      },
+      getCurrentTime: () => {
+        if (hasRealVideo && videoRef.current && Number.isFinite(videoRef.current.currentTime)) {
+          return Math.floor(videoRef.current.currentTime);
+        }
+        return Math.floor(currentSeconds);
+      },
+      pause: () => {
+        if (hasRealVideo && videoRef.current && !videoRef.current.paused) {
+          videoRef.current.pause();
+        }
+        setIsPlaying(false);
+      },
+      scrollIntoView: () => {
+        playerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      },
+    }),
+    [hasRealVideo, totalSeconds, currentSeconds, onProgressUpdate, onTimeChange]
+  );
 
   useEffect(() => {
     const onFullscreenChange = () => {
@@ -152,15 +231,16 @@ export function VideoPlayer({
             return 100;
           }
           const next = Math.min(100, prev + 0.5);
-          const pos = totalSeconds > 0 ? Math.round((next / 100) * totalSeconds) : 0;
+          const pos = totalSeconds > 0 ? Math.round((next / 100) * totalSeconds) : Math.round((next / 100) * 1104);
           setCurrentSeconds(pos);
+          onTimeChange?.(pos);
           onProgressUpdate?.(Math.round(next), pos);
           return next;
         });
       }, 1000);
     }
     return () => clearInterval(interval);
-  }, [hasRealVideo, isPlaying, onEnded, onProgressUpdate, totalSeconds]);
+  }, [hasRealVideo, isPlaying, onEnded, onProgressUpdate, onTimeChange, totalSeconds]);
 
   const togglePlay = () => {
     if (hasRealVideo && videoRef.current) {
@@ -185,11 +265,14 @@ export function VideoPlayer({
     if (hasRealVideo && videoRef.current && Number.isFinite(videoRef.current.duration)) {
       const targetSec = posRatio * videoRef.current.duration;
       videoRef.current.currentTime = targetSec;
-      setCurrentSeconds(Math.round(targetSec));
-      onProgressUpdate?.(newPercent, Math.round(targetSec));
+      const rounded = Math.round(targetSec);
+      setCurrentSeconds(rounded);
+      onTimeChange?.(rounded);
+      onProgressUpdate?.(newPercent, rounded);
     } else {
-      const targetSec = totalSeconds > 0 ? Math.round(posRatio * totalSeconds) : 0;
+      const targetSec = totalSeconds > 0 ? Math.round(posRatio * totalSeconds) : Math.round(posRatio * 1104);
       setCurrentSeconds(targetSec);
+      onTimeChange?.(targetSec);
       onProgressUpdate?.(newPercent, targetSec);
     }
   };
@@ -202,15 +285,18 @@ export function VideoPlayer({
       );
       videoRef.current.currentTime = target;
       const pct = videoRef.current.duration > 0 ? Math.round((target / videoRef.current.duration) * 100) : 0;
+      const rounded = Math.round(target);
       setProgress(pct);
-      setCurrentSeconds(Math.round(target));
-      onProgressUpdate?.(pct, Math.round(target));
+      setCurrentSeconds(rounded);
+      onTimeChange?.(rounded);
+      onProgressUpdate?.(pct, rounded);
       return;
     }
     setProgress((p) => {
       const next = Math.max(0, Math.min(100, p + (deltaSec > 0 ? 5 : -5)));
-      const pos = totalSeconds > 0 ? Math.round((next / 100) * totalSeconds) : 0;
+      const pos = totalSeconds > 0 ? Math.round((next / 100) * totalSeconds) : Math.round((next / 100) * 1104);
       setCurrentSeconds(pos);
+      onTimeChange?.(pos);
       onProgressUpdate?.(Math.round(next), pos);
       return next;
     });
@@ -270,9 +356,12 @@ export function VideoPlayer({
             if (Number.isFinite(vid.duration) && vid.duration > 0) {
               setTotalSeconds(Math.round(vid.duration));
               const pendingResume = resumeTimeRef.current;
-              if (pendingResume !== null && pendingResume > 0 && pendingResume < vid.duration - 1) {
+              if (pendingResume !== null && pendingResume >= 0 && pendingResume < vid.duration) {
                 resumeTimeRef.current = null;
                 vid.currentTime = pendingResume;
+                const rounded = Math.round(pendingResume);
+                setCurrentSeconds(rounded);
+                onTimeChange?.(rounded);
                 vid.play().catch(() => {});
               } else if (initialPositionSeconds > 0 && initialPositionSeconds < vid.duration - 2) {
                 vid.currentTime = initialPositionSeconds;
@@ -283,9 +372,11 @@ export function VideoPlayer({
             const vid = e.currentTarget;
             if (!Number.isFinite(vid.duration) || vid.duration <= 0) return;
             const pct = Math.min(100, Math.round((vid.currentTime / vid.duration) * 100));
+            const rounded = Math.round(vid.currentTime);
             setProgress(pct);
-            setCurrentSeconds(Math.round(vid.currentTime));
-            onProgressUpdate?.(pct, Math.round(vid.currentTime));
+            setCurrentSeconds(rounded);
+            onTimeChange?.(rounded);
+            onProgressUpdate?.(pct, rounded);
           }}
           onPlay={() => {
             setIsPlaying(true);
@@ -531,6 +622,6 @@ export function VideoPlayer({
       </div>
     </div>
   );
-}
+});
 
 export default VideoPlayer;

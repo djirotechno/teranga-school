@@ -12,6 +12,7 @@ import {
   timestamp,
   primaryKey,
   uniqueIndex,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 // ----------------------------------------------------------------------------
@@ -384,15 +385,33 @@ export const coursCommentaires = pgTable("cours_commentaires", {
   coursId: uuid("cours_id")
     .notNull()
     .references(() => cours.id, { onDelete: "cascade" }),
+  parentId: uuid("parent_id").references((): AnyPgColumn => coursCommentaires.id, {
+    onDelete: "cascade",
+  }),
   authorId: uuid("author_id")
     .notNull()
     .references(() => profiles.id, { onDelete: "cascade" }),
   contenu: text("contenu"),
   audioUrl: text("audio_url"),
   audioDuration: integer("audio_duration"),
+  videoTimestampSeconds: integer("video_timestamp_seconds"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const coursCommentairesLikes = pgTable(
+  "cours_commentaires_likes",
+  {
+    commentaireId: uuid("commentaire_id")
+      .notNull()
+      .references(() => coursCommentaires.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.commentaireId, table.userId] })]
+);
 
 export const forumDiscussions = pgTable("forum_discussions", {
   id: uuid("id").defaultRandom().primaryKey(),
