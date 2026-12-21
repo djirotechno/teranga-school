@@ -166,7 +166,7 @@ export async function GET(
         : Promise.resolve([]),
       coursIds.length > 0
         ? db
-            .select({ id: coursCommentaires.id })
+            .select({ id: coursCommentaires.id, coursId: coursCommentaires.coursId })
             .from(coursCommentaires)
             .where(inArray(coursCommentaires.coursId, coursIds))
         : Promise.resolve([]),
@@ -176,6 +176,10 @@ export async function GET(
 
   const progByCours = new Map(progRows.map((p) => [p.coursId, p]));
   const soumByExercice = new Map(soumissionRows.map((s) => [s.exerciceId, s]));
+  const commentCountByCours = new Map<string, number>();
+  for (const row of commentRows) {
+    commentCountByCours.set(row.coursId, (commentCountByCours.get(row.coursId) ?? 0) + 1);
+  }
 
   return NextResponse.json({
     matiere: {
@@ -227,6 +231,7 @@ export async function GET(
         thumbnail_url: co.thumbnailUrl,
         duree_secondes: co.dureeSecondes,
         vues_count: co.vuesCount,
+        commentaires_count: commentCountByCours.get(co.id) ?? 0,
         ordre: co.ordre,
         enseignant_nom: co.enseignantNom ?? null,
         pourcentage: prog?.pourcentage ?? 0,

@@ -114,7 +114,6 @@ export default function CoursVideoPage() {
         const json: ChapitreDetailApiResponse = await res.json();
         if (active) {
           setData(json);
-          setDiscussionsCount(json.discussionsCount);
         }
       } catch {
         if (active) setNotFound(true);
@@ -153,7 +152,8 @@ export default function CoursVideoPage() {
 
   useEffect(() => {
     setCurrentVideoSeconds(activeLesson?.derniere_position_secondes ?? 0);
-  }, [activeLesson?.id, activeLesson?.derniere_position_secondes]);
+    setDiscussionsCount(activeLesson?.commentaires_count ?? 0);
+  }, [activeLesson?.id, activeLesson?.derniere_position_secondes, activeLesson?.commentaires_count]);
 
   const handleSeekToTimestamp = useCallback(
     (seconds: number) => {

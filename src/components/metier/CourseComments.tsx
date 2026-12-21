@@ -257,6 +257,8 @@ export function CourseComments({
 
   const [togglingHelpfulId, setTogglingHelpfulId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -374,24 +376,31 @@ export function CourseComments({
   useEffect(() => {
     if (!isRealCourse || !coursId) {
       setComments([]);
+      setLoadError(null);
       return;
     }
 
     let active = true;
     setIsLoading(true);
+    setLoadError(null);
     (async () => {
       try {
         const res = await fetch(`/api/cours/${coursId}/commentaires`, {
           credentials: 'include',
         });
-        if (!res.ok) return;
-        const data = await res.json();
-        const rows: CoursCommentaireApiItem[] = data.commentaires ?? [];
+        const data = await res.json().catch(() => ({}));
         if (!active) return;
+        if (!res.ok) {
+          setLoadError(data.error || 'Impossible de charger les commentaires.');
+          return;
+        }
+        const rows: CoursCommentaireApiItem[] = data.commentaires ?? [];
         setComments(rows.map(mapApiComment));
         onCountChangeRef.current?.(rows.length);
       } catch {
-        // ignore network error
+        if (active) {
+          setLoadError('Erreur réseau lors du chargement des commentaires.');
+        }
       } finally {
         if (active) setIsLoading(false);
       }
@@ -400,7 +409,7 @@ export function CourseComments({
     return () => {
       active = false;
     };
-  }, [coursId, isRealCourse]);
+  }, [coursId, isRealCourse, reloadTick]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -977,6 +986,18 @@ export function CourseComments({
         <div className="bg-white rounded-3xl p-8 border border-stone-200/80 text-center text-stone-500 text-sm flex items-center justify-center gap-2">
           <Loader2 className="w-4 h-4 animate-spin text-[#E75A24]" />
           <span>Chargement des commentaires...</span>
+        </div>
+      ) : loadError ? (
+        <div className="bg-white rounded-3xl p-8 border border-amber-200 text-center flex flex-col items-center gap-3 text-stone-600">
+          <p className="text-sm font-semibold text-stone-800">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => setReloadTick((n) => n + 1)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-xs font-bold transition-colors cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Réessayer</span>
+          </button>
         </div>
       ) : filteredRoots.length === 0 ? (
         <div className="bg-white rounded-3xl p-8 border border-stone-200/80 text-center flex flex-col items-center gap-2 text-stone-500">

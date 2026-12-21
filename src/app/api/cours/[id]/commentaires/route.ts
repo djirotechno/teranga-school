@@ -38,69 +38,77 @@ export async function GET(
     return NextResponse.json({ error: "Identifiant de cours invalide." }, { status: 400 });
   }
 
-  const rows = await db
-    .select({
-      id: coursCommentaires.id,
-      coursId: coursCommentaires.coursId,
-      parentId: coursCommentaires.parentId,
-      authorId: coursCommentaires.authorId,
-      authorName: profiles.fullName,
-      authorRole: profiles.role,
-      contenu: coursCommentaires.contenu,
-      audioUrl: coursCommentaires.audioUrl,
-      audioDuration: coursCommentaires.audioDuration,
-      videoTimestampSeconds: coursCommentaires.videoTimestampSeconds,
-      createdAt: coursCommentaires.createdAt,
-      updatedAt: coursCommentaires.updatedAt,
-    })
-    .from(coursCommentaires)
-    .innerJoin(profiles, eq(coursCommentaires.authorId, profiles.id))
-    .where(eq(coursCommentaires.coursId, id))
-    .orderBy(desc(coursCommentaires.createdAt));
-
-  const helpfulCounts = new Map<string, number>();
-  const helpfulByMe = new Set<string>();
-
-  if (rows.length > 0) {
-    const likeRows = await db
+  try {
+    const rows = await db
       .select({
-        commentaireId: coursCommentairesLikes.commentaireId,
-        userId: coursCommentairesLikes.userId,
+        id: coursCommentaires.id,
+        coursId: coursCommentaires.coursId,
+        parentId: coursCommentaires.parentId,
+        authorId: coursCommentaires.authorId,
+        authorName: profiles.fullName,
+        authorRole: profiles.role,
+        contenu: coursCommentaires.contenu,
+        audioUrl: coursCommentaires.audioUrl,
+        audioDuration: coursCommentaires.audioDuration,
+        videoTimestampSeconds: coursCommentaires.videoTimestampSeconds,
+        createdAt: coursCommentaires.createdAt,
+        updatedAt: coursCommentaires.updatedAt,
       })
-      .from(coursCommentairesLikes)
-      .where(
-        inArray(
-          coursCommentairesLikes.commentaireId,
-          rows.map((r) => r.id)
-        )
-      );
+      .from(coursCommentaires)
+      .innerJoin(profiles, eq(coursCommentaires.authorId, profiles.id))
+      .where(eq(coursCommentaires.coursId, id))
+      .orderBy(desc(coursCommentaires.createdAt));
 
-    for (const l of likeRows) {
-      helpfulCounts.set(l.commentaireId, (helpfulCounts.get(l.commentaireId) ?? 0) + 1);
-      if (l.userId === profile.id) {
-        helpfulByMe.add(l.commentaireId);
+    const helpfulCounts = new Map<string, number>();
+    const helpfulByMe = new Set<string>();
+
+    if (rows.length > 0) {
+      const likeRows = await db
+        .select({
+          commentaireId: coursCommentairesLikes.commentaireId,
+          userId: coursCommentairesLikes.userId,
+        })
+        .from(coursCommentairesLikes)
+        .where(
+          inArray(
+            coursCommentairesLikes.commentaireId,
+            rows.map((r) => r.id)
+          )
+        );
+
+      for (const l of likeRows) {
+        helpfulCounts.set(l.commentaireId, (helpfulCounts.get(l.commentaireId) ?? 0) + 1);
+        if (l.userId === profile.id) {
+          helpfulByMe.add(l.commentaireId);
+        }
       }
     }
-  }
 
-  return NextResponse.json({
-    commentaires: rows.map((r) => ({
-      id: r.id,
-      cours_id: r.coursId,
-      parent_id: r.parentId ?? null,
-      author_id: r.authorId,
-      author_name: r.authorName,
-      author_role: r.authorRole,
-      contenu: r.contenu,
-      audio_url: r.audioUrl,
-      audio_duration: r.audioDuration,
-      video_timestamp_seconds: r.videoTimestampSeconds ?? null,
-      helpful_count: helpfulCounts.get(r.id) ?? 0,
-      is_helpful: helpfulByMe.has(r.id),
-      created_at: r.createdAt.toISOString(),
-      updated_at: r.updatedAt.toISOString(),
-    })),
-  });
+    return NextResponse.json({
+      commentaires: rows.map((r) => ({
+        id: r.id,
+        cours_id: r.coursId,
+        parent_id: r.parentId ?? null,
+        author_id: r.authorId,
+        author_name: r.authorName,
+        author_role: r.authorRole,
+        contenu: r.contenu,
+        audio_url: r.audioUrl,
+        audio_duration: r.audioDuration,
+        video_timestamp_seconds: r.videoTimestampSeconds ?? null,
+        helpful_count: helpfulCounts.get(r.id) ?? 0,
+        is_helpful: helpfulByMe.has(r.id),
+        created_at: r.createdAt.toISOString(),
+        updated_at: r.updatedAt.toISOString(),
+      })),
+    });
+  } catch (err) {
+    console.error("[GET /api/cours/[id]/commentaires]", err);
+    return NextResponse.json(
+      { error: "Impossible de charger les commentaires de ce cours." },
+      { status: 500 }
+    );
+  }
 }
 
 export async function POST(

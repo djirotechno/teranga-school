@@ -203,6 +203,7 @@ export interface ChapitreCoursApiItem {
   thumbnail_url: string | null;
   duree_secondes: number;
   vues_count: number;
+  commentaires_count?: number;
   ordre: number;
   enseignant_nom: string | null;
   pourcentage: number;

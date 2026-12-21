@@ -88,6 +88,14 @@ jobs:
             echo "Image cible : $IMAGE_TAG"
             APP_IMAGE="$IMAGE_TAG" docker compose --env-file .env.production -f docker-compose.prod.yml pull app
 
+            echo "==> 4b/5 Application des migrations SQL idempotentes (commentaires vidéo)"
+            for f in db/init/004_cours_commentaires_timestamp.sql db/init/005_cours_commentaires_threads.sql db/init/006_cours_commentaires_likes.sql; do
+              if [ -f "$f" ]; then
+                echo "   -> $f"
+                docker compose --env-file .env.production -f docker-compose.prod.yml exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-teranga}" -d "${POSTGRES_DB:-teranga_scool}"' < "$f"
+              fi
+            done
+
             echo "==> 5/5 Redémarrage du service app & nettoyage"
             APP_IMAGE="$IMAGE_TAG" docker compose --env-file .env.production -f docker-compose.prod.yml up -d --no-deps app
             docker image prune -f
