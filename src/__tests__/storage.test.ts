@@ -1,6 +1,11 @@
-import { describe, expect, it } from "vitest";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
 import {
+  DEFAULT_VIDEO_PRESIGN_TTL_SECONDS,
   getMimeTypeForFilename,
+  getUploadsBaseDir,
+  getVideoPresignTtlSeconds,
+  isBlockedDirectMediaAccess,
   isValidBucket,
   parseStoredFileUrl,
   sanitizeSubPath,
@@ -115,6 +120,105 @@ describe("storage security & validation helpers", () => {
       expect(parseStoredFileUrl("https://evil.example.com/avatars/a.png")).toBeNull();
       expect(parseStoredFileUrl("/api/uploads/unknown-bucket/file.pdf")).toBeNull();
       expect(parseStoredFileUrl(null)).toBeNull();
+    });
+  });
+
+  describe("hardening anti-téléchargement par URL", () => {
+    const originalUploadDir = process.env.UPLOAD_DIR;
+    const originalPresignTtl = process.env.S3_VIDEO_PRESIGN_TTL_SECONDS;
+
+    afterEach(() => {
+      if (originalUploadDir === undefined) {
+        delete process.env.UPLOAD_DIR;
+      } else {
+        process.env.UPLOAD_DIR = originalUploadDir;
+      }
+      if (originalPresignTtl === undefined) {
+        delete process.env.S3_VIDEO_PRESIGN_TTL_SECONDS;
+      } else {
+        process.env.S3_VIDEO_PRESIGN_TTL_SECONDS = originalPresignTtl;
+      }
+    });
+
+    it("stocke le fallback disque local hors de public/ par défaut", () => {
+      delete process.env.UPLOAD_DIR;
+      const dir = getUploadsBaseDir();
+      expect(dir).toBe(path.join(process.cwd(), ".uploads"));
+      expect(dir.includes(`${path.sep}public${path.sep}`)).toBe(false);
+    });
+
+    it("borne la durée des URLs présignées vidéo entre 60s et 900s (défaut 180s)", () => {
+      delete process.env.S3_VIDEO_PRESIGN_TTL_SECONDS;
+      expect(getVideoPresignTtlSeconds()).toBe(DEFAULT_VIDEO_PRESIGN_TTL_SECONDS);
+      expect(getVideoPresignTtlSeconds()).toBe(180);
+
+      process.env.S3_VIDEO_PRESIGN_TTL_SECONDS = "30";
+      expect(getVideoPresignTtlSeconds()).toBe(60);
+
+      process.env.S3_VIDEO_PRESIGN_TTL_SECONDS = "3600";
+      expect(getVideoPresignTtlSeconds()).toBe(900);
+
+      process.env.S3_VIDEO_PRESIGN_TTL_SECONDS = "240";
+      expect(getVideoPresignTtlSeconds()).toBe(240);
+    });
+
+    it("bloque l'ouverture directe dans un onglet ou cross-site sur cours-videos", () => {
+      expect(
+        isBlockedDirectMediaAccess(
+          "cours-videos",
+          new Headers({
+            "sec-fetch-site": "none",
+            "sec-fetch-mode": "navigate",
+            "sec-fetch-dest": "document",
+          })
+        )
+      ).toBe(true);
+
+      expect(
+        isBlockedDirectMediaAccess(
+          "cours-videos",
+          new Headers({
+            "sec-fetch-site": "cross-site",
+            "sec-fetch-mode": "no-cors",
+            "sec-fetch-dest": "video",
+          })
+        )
+      ).toBe(true);
+    });
+
+    it("autorise la lecture légitime dans <video> et PdfViewer sur cours-videos", () => {
+      expect(
+        isBlockedDirectMediaAccess(
+          "cours-videos",
+          new Headers({
+            "sec-fetch-site": "same-origin",
+            "sec-fetch-mode": "no-cors",
+            "sec-fetch-dest": "video",
+          })
+        )
+      ).toBe(false);
+
+      expect(
+        isBlockedDirectMediaAccess(
+          "cours-videos",
+          new Headers({
+            "sec-fetch-site": "same-origin",
+            "sec-fetch-mode": "cors",
+            "sec-fetch-dest": "empty",
+          })
+        )
+      ).toBe(false);
+    });
+
+    it("n'impacte pas les téléchargements légitimes de la bibliothèque, devoirs et pièces jointes", () => {
+      const navHeaders = new Headers({
+        "sec-fetch-site": "same-origin",
+        "sec-fetch-mode": "navigate",
+        "sec-fetch-dest": "document",
+      });
+      expect(isBlockedDirectMediaAccess("bibliotheque-pdf", navHeaders)).toBe(false);
+      expect(isBlockedDirectMediaAccess("devoirs-eleves", navHeaders)).toBe(false);
+      expect(isBlockedDirectMediaAccess("pieces-jointes", navHeaders)).toBe(false);
     });
   });
 });

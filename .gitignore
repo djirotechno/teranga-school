@@ -48,6 +48,10 @@ ehthumbs.db
 coverage/
 .nyc_output/
 
+# Local file upload fallback directory (outside public/)
+/.uploads/
+/public/uploads/
+
 # Temporary design screenshots at project root
 /*.png
 /*.jpg

@@ -70,6 +70,8 @@ export function VideoPlayer({
   const [isScreenShieldActive, setIsScreenShieldActive] = useState(false);
   const playerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const lastAutoRefreshAtRef = useRef<number>(0);
+  const resumeTimeRef = useRef<number | null>(null);
 
   useEffect(() => {
     setProgress(initialProgressPercent);
@@ -78,6 +80,8 @@ export function VideoPlayer({
     setIsPlaying(false);
     setIsBuffering(false);
     setLoadError(null);
+    lastAutoRefreshAtRef.current = 0;
+    resumeTimeRef.current = null;
   }, [mediaUrl, initialProgressPercent, initialPositionSeconds, durationSeconds]);
 
   useEffect(() => {
@@ -265,7 +269,12 @@ export function VideoPlayer({
             const vid = e.currentTarget;
             if (Number.isFinite(vid.duration) && vid.duration > 0) {
               setTotalSeconds(Math.round(vid.duration));
-              if (initialPositionSeconds > 0 && initialPositionSeconds < vid.duration - 2) {
+              const pendingResume = resumeTimeRef.current;
+              if (pendingResume !== null && pendingResume > 0 && pendingResume < vid.duration - 1) {
+                resumeTimeRef.current = null;
+                vid.currentTime = pendingResume;
+                vid.play().catch(() => {});
+              } else if (initialPositionSeconds > 0 && initialPositionSeconds < vid.duration - 2) {
                 vid.currentTime = initialPositionSeconds;
               }
             }
@@ -294,6 +303,23 @@ export function VideoPlayer({
           onWaiting={() => setIsBuffering(true)}
           onCanPlay={() => setIsBuffering(false)}
           onError={() => {
+            const vid = videoRef.current;
+            const resumeAt = vid && vid.currentTime > 0 ? vid.currentTime : currentSeconds;
+            const now = Date.now();
+            // Renouvellement silencieux si l'URL présignée S3 (3 min) a expiré pendant une pause
+            if (
+              vid &&
+              mediaUrl?.startsWith('/api/uploads/') &&
+              resumeAt > 0 &&
+              now - lastAutoRefreshAtRef.current > 15_000
+            ) {
+              lastAutoRefreshAtRef.current = now;
+              resumeTimeRef.current = resumeAt;
+              setIsBuffering(true);
+              setLoadError(null);
+              vid.load();
+              return;
+            }
             setIsPlaying(false);
             setIsBuffering(false);
             setLoadError('Impossible de charger la vidéo. Vérifiez votre connexion ou réessayez.');

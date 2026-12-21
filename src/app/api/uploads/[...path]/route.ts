@@ -13,6 +13,8 @@ import {
   createPresignedDownloadUrl,
   getMimeTypeForFilename,
   getUploadsBaseDir,
+  getVideoPresignTtlSeconds,
+  isBlockedDirectMediaAccess,
   isS3Enabled,
   isValidBucket,
   readUploadedFile,
@@ -36,6 +38,17 @@ export async function GET(
   const [bucket, ...fileSegments] = rawSegments;
   if (!isValidBucket(bucket)) {
     return NextResponse.json({ error: "Espace de stockage inconnu." }, { status: 400 });
+  }
+
+  // Bloque l'ouverture directe dans un onglet (barre d'adresse) ou cross-site des cours protégés
+  if (isBlockedDirectMediaAccess(bucket, request.headers)) {
+    return NextResponse.json(
+      {
+        error:
+          "Accès direct par URL interdit. Consultez ce cours depuis l'application Téranga S'cool.",
+      },
+      { status: 403 }
+    );
   }
 
   // Contrôle d'accès strict sur les copies d'élèves : seul l'élève propriétaire, un enseignant ou un admin peut y accéder
@@ -98,7 +111,7 @@ export async function GET(
     }
   }
 
-  // Pour les vidéos lourdes sur RustFS/S3 : redirection 302 vers une URL présignée (15 min)
+  // Pour les vidéos lourdes sur RustFS/S3 : redirection 302 vers une URL présignée courte (3 min par défaut)
   // Les notes vocales (légères) sont servies en same-origin ci-dessous avec HTTP Range (206)
   // pour garantir une lecture fiable sans problème CORS/redirect sur tous les navigateurs.
   if (bucket === "cours-videos" && isS3Enabled()) {
@@ -106,7 +119,7 @@ export async function GET(
     const signedUrl = await createPresignedDownloadUrl({
       bucket,
       key: safeKey,
-      expiresInSeconds: 900,
+      expiresInSeconds: getVideoPresignTtlSeconds(),
     });
     return NextResponse.redirect(signedUrl, {
       status: 302,

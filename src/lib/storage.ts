@@ -227,10 +227,46 @@ export async function createPresignedDownloadUrl(params: {
   });
 }
 
+export const DEFAULT_VIDEO_PRESIGN_TTL_SECONDS = 180;
+
+export function getVideoPresignTtlSeconds(): number {
+  const raw = Number.parseInt(process.env.S3_VIDEO_PRESIGN_TTL_SECONDS ?? "", 10);
+  if (!Number.isFinite(raw)) return DEFAULT_VIDEO_PRESIGN_TTL_SECONDS;
+  return Math.max(60, Math.min(900, raw));
+}
+
+/**
+ * Empêche l'ouverture directe dans un onglet (barre d'adresse) ou cross-site
+ * des médias de cours protégés (`cours-videos` : vidéos et cours PDF en lecture seule).
+ * Les lecteurs internes envoient `Sec-Fetch-Dest: video` (<video>) ou `empty` (fetch PdfViewer).
+ */
+export function isBlockedDirectMediaAccess(
+  bucket: StorageBucket,
+  headers: Pick<Headers, "get">
+): boolean {
+  if (bucket !== "cours-videos") {
+    return false;
+  }
+
+  const fetchSite = headers.get("sec-fetch-site")?.toLowerCase().trim() ?? "";
+  const fetchMode = headers.get("sec-fetch-mode")?.toLowerCase().trim() ?? "";
+  const fetchDest = headers.get("sec-fetch-dest")?.toLowerCase().trim() ?? "";
+
+  if (fetchSite === "cross-site") {
+    return true;
+  }
+
+  if (fetchMode === "navigate" || fetchDest === "document") {
+    return true;
+  }
+
+  return false;
+}
+
 export function getUploadsBaseDir(): string {
   return process.env.UPLOAD_DIR
     ? path.resolve(process.env.UPLOAD_DIR)
-    : path.join(process.cwd(), "public", "uploads");
+    : path.join(process.cwd(), ".uploads");
 }
 
 export function isValidBucket(value: string): value is StorageBucket {
