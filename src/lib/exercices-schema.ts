@@ -37,7 +37,7 @@ function isPermissionDeniedError(err: unknown): boolean {
 export async function ensureExercicesExtensions(): Promise<void> {
   if (!globalForExercicesExt.terangaExercicesExtReady) {
     globalForExercicesExt.terangaExercicesExtReady = (async () => {
-      const [enumCheck, colCheck] = await Promise.all([
+      const [enumCheck, colsCheck] = await Promise.all([
         db.execute(sql`
           SELECT 1
           FROM pg_enum e
@@ -49,14 +49,17 @@ export async function ensureExercicesExtensions(): Promise<void> {
           LIMIT 1;
         `),
         db.execute(sql`
-          SELECT 1
+          SELECT column_name
           FROM information_schema.columns
           WHERE table_schema = 'public'
             AND table_name = 'exercices'
-            AND column_name = 'quiz_data'
-          LIMIT 1;
+            AND column_name IN ('quiz_data', 'correction_texte', 'correction_fichier_url');
         `),
       ]);
+
+      const existingCols = new Set(
+        (colsCheck.rows as Array<{ column_name?: string }>).map((r) => r.column_name)
+      );
 
       if (enumCheck.rows.length === 0) {
         try {
@@ -71,11 +74,27 @@ export async function ensureExercicesExtensions(): Promise<void> {
         }
       }
 
-      if (colCheck.rows.length === 0) {
+      if (
+        !existingCols.has("quiz_data") ||
+        !existingCols.has("correction_texte") ||
+        !existingCols.has("correction_fichier_url")
+      ) {
         try {
-          await db.execute(sql`
-            ALTER TABLE public.exercices ADD COLUMN IF NOT EXISTS quiz_data JSONB;
-          `);
+          if (!existingCols.has("quiz_data")) {
+            await db.execute(sql`
+              ALTER TABLE public.exercices ADD COLUMN IF NOT EXISTS quiz_data JSONB;
+            `);
+          }
+          if (!existingCols.has("correction_texte")) {
+            await db.execute(sql`
+              ALTER TABLE public.exercices ADD COLUMN IF NOT EXISTS correction_texte TEXT;
+            `);
+          }
+          if (!existingCols.has("correction_fichier_url")) {
+            await db.execute(sql`
+              ALTER TABLE public.exercices ADD COLUMN IF NOT EXISTS correction_fichier_url TEXT;
+            `);
+          }
         } catch (err) {
           if (!isPermissionDeniedError(err)) throw err;
           console.warn(
@@ -182,6 +201,37 @@ export function gradeQuizAnswers(
   const feedbackText = `Correction automatique du Quiz : ${correctCount}/${totalQuestions} bonnes réponses (${pct} %). ${appreciation}`;
 
   return { note, correctCount, totalQuestions, feedbackText };
+}
+
+/**
+ * Règle stricte de visibilité de la correction officielle d'un exercice :
+ * - Enseignant / Admin : toujours visible.
+ * - Élève : strictement masquée (`null`) tant que sa copie n'a pas été corrigée (`statut === 'corrige'`).
+ */
+export function resolveExerciseCorrectionForUser(params: {
+  role: "eleve" | "enseignant" | "admin";
+  soumissionStatut?: "a_faire" | "envoye" | "corrige" | null;
+  correctionTexte?: string | null;
+  correctionFichierUrl?: string | null;
+}): {
+  has_correction: boolean;
+  correction_texte: string | null;
+  correction_fichier_url: string | null;
+} {
+  const cleanTexte = params.correctionTexte?.trim() || null;
+  const cleanUrl = params.correctionFichierUrl?.trim() || null;
+  const hasCorrection = Boolean(cleanTexte || cleanUrl);
+
+  const canReveal =
+    params.role === "enseignant" ||
+    params.role === "admin" ||
+    params.soumissionStatut === "corrige";
+
+  return {
+    has_correction: hasCorrection,
+    correction_texte: canReveal ? cleanTexte : null,
+    correction_fichier_url: canReveal ? cleanUrl : null,
+  };
 }
 
 export {

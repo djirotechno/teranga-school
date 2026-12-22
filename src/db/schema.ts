@@ -333,6 +333,8 @@ export const exercices = pgTable("exercices", {
   type: exerciceTypeEnum("type").notNull().default("entrainement"),
   difficulte: exerciceDifficultyEnum("difficulte").notNull().default("moyen"),
   fichierJointUrl: text("fichier_joint_url"),
+  correctionTexte: text("correction_texte"),
+  correctionFichierUrl: text("correction_fichier_url"),
   quizData: jsonb("quiz_data").$type<{
     questions: Array<{
       id: string;

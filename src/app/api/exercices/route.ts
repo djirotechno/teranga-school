@@ -16,6 +16,7 @@ import { requireApiAuth } from "@/lib/auth-guard";
 import {
   ensureExercicesExtensions,
   quizDataSchema,
+  resolveExerciseCorrectionForUser,
   sanitizeQuizForStudent,
 } from "@/lib/exercices-schema";
 import { notifyExercisePublished } from "@/lib/notifications";
@@ -52,6 +53,8 @@ const createExerciceSchema = z.object({
     .default("devoir"),
   difficulte: z.enum(["facile", "moyen", "difficile"]).default("moyen"),
   fichier_joint_url: uploadUrlSchema.nullable().optional(),
+  correction_texte: z.string().trim().max(12000).nullable().optional(),
+  correction_fichier_url: uploadUrlSchema.nullable().optional(),
   quiz_data: quizDataSchema.nullable().optional(),
   date_limite: z.string().trim().nullable().optional(),
   statut: z.enum(["brouillon", "publie", "archive"]).default("publie"),
@@ -68,6 +71,8 @@ const updateExerciceSchema = z.object({
     .optional(),
   difficulte: z.enum(["facile", "moyen", "difficile"]).optional(),
   fichier_joint_url: uploadUrlSchema.nullable().optional(),
+  correction_texte: z.string().trim().max(12000).nullable().optional(),
+  correction_fichier_url: uploadUrlSchema.nullable().optional(),
   quiz_data: quizDataSchema.nullable().optional(),
   date_limite: z.string().trim().nullable().optional(),
   statut: z.enum(["brouillon", "publie", "archive"]).optional(),
@@ -111,6 +116,8 @@ export async function GET(request: Request) {
         type: exercices.type,
         difficulte: exercices.difficulte,
         fichierJointUrl: exercices.fichierJointUrl,
+        correctionTexte: exercices.correctionTexte,
+        correctionFichierUrl: exercices.correctionFichierUrl,
         quizData: exercices.quizData,
         dateLimite: exercices.dateLimite,
         statut: exercices.statut,
@@ -202,6 +209,9 @@ export async function GET(request: Request) {
         type: e.type,
         difficulte: e.difficulte,
         fichier_joint_url: e.fichierJointUrl,
+        correction_texte: e.correctionTexte ?? null,
+        correction_fichier_url: e.correctionFichierUrl ?? null,
+        has_correction: Boolean(e.correctionTexte?.trim() || e.correctionFichierUrl?.trim()),
         quiz_data: e.quizData ?? null,
         date_limite: e.dateLimite?.toISOString() ?? null,
         statut: e.statut,
@@ -253,6 +263,8 @@ export async function GET(request: Request) {
         type: exercices.type,
         difficulte: exercices.difficulte,
         fichierJointUrl: exercices.fichierJointUrl,
+        correctionTexte: exercices.correctionTexte,
+        correctionFichierUrl: exercices.correctionFichierUrl,
         quizData: exercices.quizData,
         dateLimite: exercices.dateLimite,
         matiereNom: matieres.nom,
@@ -284,6 +296,12 @@ export async function GET(request: Request) {
 
   const exercicesPayload = exos.map((e) => {
     const s = soumByExo.get(e.id);
+    const correction = resolveExerciseCorrectionForUser({
+      role: profile.role,
+      soumissionStatut: s?.statut ?? null,
+      correctionTexte: e.correctionTexte,
+      correctionFichierUrl: e.correctionFichierUrl,
+    });
     return {
       id: e.id,
       titre: e.titre,
@@ -291,6 +309,7 @@ export async function GET(request: Request) {
       type: e.type,
       difficulte: e.difficulte,
       fichier_joint_url: e.fichierJointUrl,
+      ...correction,
       quiz_data: sanitizeQuizForStudent(e.quizData, s?.statut === "corrige"),
       date_limite: e.dateLimite?.toISOString() ?? null,
       matiere_nom: e.matiereNom ?? "Matière",
@@ -384,6 +403,8 @@ export async function POST(request: Request) {
         type: d.type,
         difficulte: d.difficulte,
         fichierJointUrl: d.fichier_joint_url ?? null,
+        correctionTexte: d.correction_texte?.trim() || null,
+        correctionFichierUrl: d.correction_fichier_url ?? null,
         quizData: d.quiz_data ?? null,
         dateLimite: parseOptionalDate(d.date_limite),
         statut: d.statut,
@@ -505,6 +526,12 @@ export async function PATCH(request: Request) {
     if (d.type !== undefined) updates.type = d.type;
     if (d.difficulte !== undefined) updates.difficulte = d.difficulte;
     if (d.fichier_joint_url !== undefined) updates.fichierJointUrl = d.fichier_joint_url;
+    if (d.correction_texte !== undefined) {
+      updates.correctionTexte = d.correction_texte?.trim() || null;
+    }
+    if (d.correction_fichier_url !== undefined) {
+      updates.correctionFichierUrl = d.correction_fichier_url;
+    }
     if (d.quiz_data !== undefined) updates.quizData = d.quiz_data;
     if (d.date_limite !== undefined) updates.dateLimite = parseOptionalDate(d.date_limite);
     if (d.statut !== undefined) updates.statut = d.statut;

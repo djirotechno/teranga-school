@@ -219,6 +219,9 @@ export interface ChapitreExerciceApiItem {
   type: ExerciceType;
   difficulte: ExerciceDifficulty;
   fichier_joint_url: string | null;
+  has_correction?: boolean;
+  correction_texte?: string | null;
+  correction_fichier_url?: string | null;
   date_limite: string | null;
   soumission: {
     id: string;

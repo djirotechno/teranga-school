@@ -2,11 +2,11 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/db";
-import { conversations } from "@/db/schema";
+import { conversations, exercices, soumissionsExercices } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
 import { canAccessVideoByMediaPath } from "@/lib/subscription-access";
 import {
@@ -90,6 +90,51 @@ export async function GET(
   }
 
   const filename = safeSegments[safeSegments.length - 1];
+
+  // Contrôle strict sur les corrigés PDF d'exercices :
+  // un élève ne peut ouvrir le fichier de correction qu'une fois sa copie corrigée par l'enseignant.
+  if (
+    bucket === "bibliotheque-pdf" &&
+    safeSegments[0] === "exercices-corriges" &&
+    profile.role === "eleve"
+  ) {
+    const expectedUrl = `/api/uploads/bibliotheque-pdf/${safeSegments.join("/")}`;
+    const [exoRow] = await db
+      .select({ id: exercices.id })
+      .from(exercices)
+      .where(eq(exercices.correctionFichierUrl, expectedUrl))
+      .limit(1);
+
+    if (!exoRow) {
+      return NextResponse.json(
+        { error: "Accès interdit à ce fichier de correction." },
+        { status: 403 }
+      );
+    }
+
+    const [gradedSubmission] = await db
+      .select({ id: soumissionsExercices.id })
+      .from(soumissionsExercices)
+      .where(
+        and(
+          eq(soumissionsExercices.exerciceId, exoRow.id),
+          eq(soumissionsExercices.eleveId, profile.id),
+          eq(soumissionsExercices.statut, "corrige")
+        )
+      )
+      .limit(1);
+
+    if (!gradedSubmission) {
+      return NextResponse.json(
+        {
+          error:
+            "La correction officielle sera accessible dès que votre enseignant aura corrigé votre copie.",
+          code: "CORRECTION_LOCKED",
+        },
+        { status: 403 }
+      );
+    }
+  }
 
   // Contrôle d'abonnement sur les vidéos de cours (1 vidéo gratuite par matière pour les élèves non abonnés)
   if (bucket === "cours-videos" && profile.role === "eleve") {

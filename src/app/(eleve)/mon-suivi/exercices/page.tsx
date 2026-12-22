@@ -19,6 +19,8 @@ import {
   GraduationCap,
   HelpCircle,
   Sparkles,
+  Lock,
+  BookOpenCheck,
 } from 'lucide-react';
 import { normalizeMatiereTag } from '@/lib/utils/formatters';
 import { formatStudentSubmissionComment } from '@/lib/utils/exercices';
@@ -46,6 +48,9 @@ interface ApiExerciceRow {
   type?: 'qcm' | 'dissertation' | 'entrainement' | 'devoir' | 'epreuve_bac';
   difficulte?: 'facile' | 'moyen' | 'difficile';
   fichier_joint_url?: string | null;
+  has_correction?: boolean;
+  correction_texte?: string | null;
+  correction_fichier_url?: string | null;
   quiz_data?: StudentQuizData | null;
   date_limite: string | null;
   matiere_nom: string;
@@ -477,6 +482,21 @@ export default function MonSuiviExercicesPage() {
                           À faire
                         </span>
                       )}
+                      {exo.has_correction && !isCorrected && (
+                        <span
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-600 border border-stone-200/80"
+                          title="Le corrigé officiel sera débloqué après correction de ta copie"
+                        >
+                          <Lock className="w-3 h-3" />
+                          <span>Corrigé après correction</span>
+                        </span>
+                      )}
+                      {isCorrected && (exo.correction_texte || exo.correction_fichier_url) && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#0F3833]/10 text-[#0F3833] border border-[#0F3833]/20">
+                          <BookOpenCheck className="w-3 h-3" />
+                          <span>Corrigé débloqué</span>
+                        </span>
+                      )}
                     </div>
 
                     <h3 className="font-bold text-stone-900 text-base mt-1.5">
@@ -777,11 +797,29 @@ export default function MonSuiviExercicesPage() {
               </div>
             )}
 
+            {selectedExo.soumission?.statut !== 'corrige' && selectedExo.has_correction && (
+              <div className="p-4 rounded-2xl bg-[#FAF8F4] border border-stone-200 flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-stone-200/70 text-stone-600 flex items-center justify-center shrink-0 mt-0.5">
+                  <Lock className="w-4 h-4" />
+                </div>
+                <div className="space-y-0.5">
+                  <p className="text-xs font-bold text-stone-800 uppercase tracking-wide">
+                    Corrigé officiel verrouillé
+                  </p>
+                  <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
+                    {selectedExo.soumission?.statut === 'envoye'
+                      ? 'Ta copie a bien été envoyée. Le corrigé officiel de l’enseignant sera débloqué automatiquement dès que ton professeur l’aura corrigée.'
+                      : 'Fais l’exercice et dépose ta réponse avec ton raisonnement. Le corrigé officiel sera débloqué automatiquement une fois ta copie corrigée par l’enseignant.'}
+                  </p>
+                </div>
+              </div>
+            )}
+
             {selectedExo.soumission?.statut === 'corrige' && (
               <div className="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-emerald-900 uppercase tracking-wide">
-                    Correction de l&apos;enseignant
+                    Note &amp; retour de ton enseignant
                   </span>
                   {selectedExo.soumission.note !== null && (
                     <span className="text-sm font-extrabold text-emerald-700 bg-white px-3 py-0.5 rounded-full border border-emerald-200">
@@ -794,6 +832,40 @@ export default function MonSuiviExercicesPage() {
                 </p>
               </div>
             )}
+
+            {selectedExo.soumission?.statut === 'corrige' &&
+              (selectedExo.correction_texte || selectedExo.correction_fichier_url) && (
+                <div className="p-4 sm:p-5 rounded-2xl bg-[#0F3833]/[0.04] border border-[#0F3833]/20 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <BookOpenCheck className="w-4 h-4 text-[#0F3833] shrink-0" />
+                    <span className="text-xs font-extrabold text-[#0F3833] uppercase tracking-wide">
+                      Corrigé officiel de l&apos;exercice
+                    </span>
+                  </div>
+                  {selectedExo.correction_texte && (
+                    <p className="text-sm text-stone-800 leading-relaxed whitespace-pre-line">
+                      {selectedExo.correction_texte}
+                    </p>
+                  )}
+                  {selectedExo.correction_fichier_url && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPdfPreview({
+                          url: selectedExo.correction_fichier_url!,
+                          title: `Corrigé officiel — ${selectedExo.titre}`,
+                          matiere: selectedExo.matiere_nom,
+                          allowDownload: false,
+                        })
+                      }
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0F3833] hover:bg-[#184540] text-white text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer"
+                    >
+                      <FileText className="w-4 h-4" />
+                      <span>Consulter le corrigé PDF</span>
+                    </button>
+                  )}
+                </div>
+              )}
 
             {selectedExo.soumission?.statut === 'corrige' &&
               selectedExo.quiz_data?.questions &&
@@ -836,12 +908,23 @@ export default function MonSuiviExercicesPage() {
                   type="button"
                   onClick={() => {
                     const target = selectedExo;
+                    const isQuiz = Boolean(
+                      target.quiz_data?.questions && target.quiz_data.questions.length > 0
+                    );
                     setSelectedExo(null);
-                    openSubmitModal(target);
+                    if (isQuiz) {
+                      openQuizModal(target);
+                    } else {
+                      openSubmitModal(target);
+                    }
                   }}
-                  className="px-4 py-2 rounded-xl text-sm font-bold bg-[#E75A24] hover:bg-[#D04D1B] text-white"
+                  className="px-4 py-2 rounded-xl text-sm font-bold bg-[#E75A24] hover:bg-[#D04D1B] text-white cursor-pointer"
                 >
-                  Déposer ma copie
+                  {selectedExo.quiz_data?.questions && selectedExo.quiz_data.questions.length > 0
+                    ? 'Faire le Quiz'
+                    : selectedExo.soumission?.statut === 'envoye'
+                    ? 'Modifier ma copie'
+                    : 'Déposer ma copie'}
                 </button>
               )}
             </div>
@@ -854,7 +937,7 @@ export default function MonSuiviExercicesPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-xs">
           <form
             onSubmit={handleSubmitWork}
-            className="bg-white rounded-3xl max-w-lg w-full p-6 border border-stone-200 shadow-2xl space-y-4"
+            className="bg-white rounded-3xl max-w-lg w-full max-h-[92vh] overflow-y-auto p-6 border border-stone-200 shadow-2xl space-y-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -897,16 +980,26 @@ export default function MonSuiviExercicesPage() {
 
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-stone-700">
-                Réponse rédigée ou commentaire pour l&apos;enseignant
+                Ta réponse et ton raisonnement
               </label>
               <textarea
-                rows={4}
+                rows={5}
                 value={commentText}
                 onChange={(e) => setCommentText(e.target.value)}
-                placeholder="Rédige ta réponse ou ajoute une note pour ton professeur..."
+                placeholder="Explique ta démarche, les étapes de ton raisonnement et ta réponse finale (ou ajoute une précision sur ta copie jointe)..."
                 className="w-full px-3.5 py-2.5 rounded-2xl bg-stone-50 border border-stone-200 text-sm text-stone-900 focus:outline-none focus:border-[#E75A24]"
               />
             </div>
+
+            {submittingExo.has_correction && (
+              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-[#FAF8F4] border border-stone-200 text-xs text-stone-600">
+                <Lock className="w-3.5 h-3.5 text-stone-500 shrink-0 mt-0.5" />
+                <span>
+                  Une fois ta copie corrigée par ton enseignant, le corrigé officiel de cet
+                  exercice sera automatiquement débloqué.
+                </span>
+              </div>
+            )}
 
             <div className="flex items-center justify-end gap-2 pt-2">
               <button

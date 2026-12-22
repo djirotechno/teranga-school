@@ -17,6 +17,12 @@ ALTER TYPE public.exercice_type ADD VALUE IF NOT EXISTS 'epreuve_bac';
 ALTER TABLE public.exercices
   ADD COLUMN IF NOT EXISTS quiz_data JSONB;
 
+ALTER TABLE public.exercices
+  ADD COLUMN IF NOT EXISTS correction_texte TEXT;
+
+ALTER TABLE public.exercices
+  ADD COLUMN IF NOT EXISTS correction_fichier_url TEXT;
+
 -- 3. Accès découverte (1 vidéo gratuite par matière pour élèves non abonnés)
 CREATE TABLE IF NOT EXISTS public.free_video_unlocks (
   id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),

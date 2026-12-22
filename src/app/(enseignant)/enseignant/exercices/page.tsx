@@ -20,6 +20,9 @@ import {
   BookOpen,
   Sparkles,
   GraduationCap,
+  Lock,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
 import { getMatiereTagClasses, normalizeMatiereTag } from '@/lib/utils/formatters';
@@ -44,6 +47,9 @@ interface TeacherExerciceRow {
   type: ExerciceType;
   difficulte: ExerciceDifficulty;
   fichier_joint_url: string | null;
+  has_correction?: boolean;
+  correction_texte?: string | null;
+  correction_fichier_url?: string | null;
   quiz_data?: QuizData | null;
   date_limite: string | null;
   statut: PublicationStatus;
@@ -125,6 +131,7 @@ function toDateInputValue(iso?: string | null): string {
 export default function EnseignantExercicesPage() {
   const { profile } = useCurrentProfile();
   const pdfInputRef = useRef<HTMLInputElement>(null);
+  const correctionPdfInputRef = useRef<HTMLInputElement>(null);
 
   const [activeTab, setActiveTab] = useState<TabKey>('mes_exercices');
   const [exercicesList, setExercicesList] = useState<TeacherExerciceRow[]>([]);
@@ -148,11 +155,14 @@ export default function EnseignantExercicesPage() {
   const [dateLimite, setDateLimite] = useState('');
   const [statut, setStatut] = useState<PublicationStatus>('publie');
   const [fichierJointUrl, setFichierJointUrl] = useState<string | null>(null);
+  const [correctionTexte, setCorrectionTexte] = useState('');
+  const [correctionFichierUrl, setCorrectionFichierUrl] = useState<string | null>(null);
   const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[]>([]);
   const [quizSource, setQuizSource] = useState<'manual' | 'ai'>('manual');
   const [bacSession, setBacSession] = useState('');
   const [bacSerie, setBacSerie] = useState('');
   const [uploadingPdf, setUploadingPdf] = useState(false);
+  const [uploadingCorrectionPdf, setUploadingCorrectionPdf] = useState(false);
   const [savingExo, setSavingExo] = useState(false);
 
   // Delete state
@@ -160,6 +170,7 @@ export default function EnseignantExercicesPage() {
 
   // Grading modal state
   const [gradingSub, setGradingSub] = useState<TeacherSoumissionRow | null>(null);
+  const [showGradingCorrectionRef, setShowGradingCorrectionRef] = useState(false);
   const [gradeNote, setGradeNote] = useState('14');
   const [gradeFeedback, setGradeFeedback] = useState('');
   const [savingGrade, setSavingGrade] = useState(false);
@@ -288,6 +299,8 @@ export default function EnseignantExercicesPage() {
     setDateLimite('');
     setStatut('publie');
     setFichierJointUrl(null);
+    setCorrectionTexte('');
+    setCorrectionFichierUrl(null);
     setQuizQuestions([]);
     setQuizSource('manual');
     setBacSession(initialType === 'epreuve_bac' ? 'Bac 2025' : '');
@@ -306,6 +319,8 @@ export default function EnseignantExercicesPage() {
     setDateLimite(toDateInputValue(exo.date_limite));
     setStatut(exo.statut);
     setFichierJointUrl(exo.fichier_joint_url);
+    setCorrectionTexte(exo.correction_texte ?? '');
+    setCorrectionFichierUrl(exo.correction_fichier_url ?? null);
     setQuizQuestions(exo.quiz_data?.questions ?? []);
     setQuizSource(exo.quiz_data?.source ?? 'manual');
     setBacSession(exo.quiz_data?.bacSession ?? '');
@@ -346,6 +361,42 @@ export default function EnseignantExercicesPage() {
     } finally {
       setUploadingPdf(false);
       if (pdfInputRef.current) pdfInputRef.current.value = '';
+    }
+  };
+
+  const handleUploadCorrectionPdf = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.pdf')) {
+      showToast('Veuillez sélectionner un fichier PDF pour le corrigé.', true);
+      return;
+    }
+
+    setUploadingCorrectionPdf(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('bucket', 'bibliotheque-pdf');
+      fd.append('prefix', 'exercices-corriges');
+
+      const res = await fetch('/api/uploads', {
+        method: 'POST',
+        credentials: 'include',
+        body: fd,
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.url) {
+        showToast(json.error ?? "Échec de l'envoi du corrigé PDF.", true);
+        return;
+      }
+
+      setCorrectionFichierUrl(String(json.url));
+      showToast('Corrigé PDF joint avec succès (caché aux élèves avant correction).');
+    } catch {
+      showToast("Erreur réseau lors de l'envoi du corrigé PDF.", true);
+    } finally {
+      setUploadingCorrectionPdf(false);
+      if (correctionPdfInputRef.current) correctionPdfInputRef.current.value = '';
     }
   };
 
@@ -407,6 +458,8 @@ export default function EnseignantExercicesPage() {
         difficulte,
         date_limite: dateLimite ? `${dateLimite}T23:59:00.000Z` : null,
         fichier_joint_url: fichierJointUrl,
+        correction_texte: correctionTexte.trim() || null,
+        correction_fichier_url: correctionFichierUrl,
         quiz_data: computedQuizData,
         statut,
       };
@@ -467,9 +520,15 @@ export default function EnseignantExercicesPage() {
 
   const openGradingModal = (sub: TeacherSoumissionRow) => {
     setGradingSub(sub);
+    setShowGradingCorrectionRef(false);
     setGradeNote(sub.note !== null ? String(sub.note) : '14');
     setGradeFeedback(sub.feedback_texte ?? '');
   };
+
+  const gradingExercice = useMemo(() => {
+    if (!gradingSub) return null;
+    return exercicesList.find((e) => e.id === gradingSub.exercice_id) ?? null;
+  }, [exercicesList, gradingSub]);
 
   const handleSaveGrade = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -776,6 +835,15 @@ export default function EnseignantExercicesPage() {
                           {exo.quiz_data.bacSerie ? ` · ${exo.quiz_data.bacSerie}` : ''}
                         </span>
                       )}
+                      {(exo.has_correction || exo.correction_texte || exo.correction_fichier_url) && (
+                        <span
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200"
+                          title="Caché aux élèves jusqu'à la correction de leur copie"
+                        >
+                          <Lock className="w-3 h-3" />
+                          <span>Corrigé prêt</span>
+                        </span>
+                      )}
                     </div>
 
                     <h3 className="text-base font-bold text-stone-900">{exo.titre}</h3>
@@ -819,6 +887,23 @@ export default function EnseignantExercicesPage() {
                             <span>Sujet joint</span>
                           </a>
                         )
+                      )}
+                      {exo.correction_fichier_url && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPdfPreview({
+                              url: exo.correction_fichier_url!,
+                              title: `Corrigé officiel — ${exo.titre}`,
+                              matiere: exo.matiere_nom,
+                              allowDownload: true,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 font-bold text-emerald-800 hover:text-[#E75A24] cursor-pointer"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          <span>Lire le corrigé PDF</span>
+                        </button>
                       )}
                       <span className="font-semibold text-amber-700">
                         {exo.soumissions_en_attente} à corriger
@@ -1296,6 +1381,98 @@ export default function EnseignantExercicesPage() {
                 </div>
               </div>
 
+              {/* Section Correction officielle de l'exercice */}
+              <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-200/80 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs sm:text-sm font-extrabold text-[#0F3833] flex items-center gap-1.5">
+                      <Lock className="w-4 h-4 text-emerald-700" />
+                      <span>Correction officielle de l&apos;exercice (optionnel)</span>
+                    </h3>
+                    <p className="text-[11px] text-stone-600 mt-0.5">
+                      Publiée dès maintenant mais <strong>cachée aux élèves</strong> tant que vous
+                      n&apos;avez pas corrigé et noté leur copie.
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-bold text-stone-700">
+                      Corrigé type / raisonnement détaillé
+                    </label>
+                    <span className="text-[10px] text-stone-400">
+                      {correctionTexte.length} / 12 000
+                    </span>
+                  </div>
+                  <textarea
+                    rows={4}
+                    maxLength={12000}
+                    value={correctionTexte}
+                    onChange={(e) => setCorrectionTexte(e.target.value)}
+                    placeholder="Rédigez le corrigé détaillé, les étapes du raisonnement attendu ou le barème..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-white text-sm text-stone-900 focus:outline-none focus:border-[#0F3833] resize-y"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">
+                    Corrigé PDF joint (optionnel)
+                  </label>
+                  <input
+                    ref={correctionPdfInputRef}
+                    type="file"
+                    accept="application/pdf"
+                    onChange={handleUploadCorrectionPdf}
+                    className="hidden"
+                  />
+                  {correctionFichierUrl ? (
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-emerald-200 text-xs">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPdfPreview({
+                            url: correctionFichierUrl,
+                            title: `Corrigé — ${titre.trim() || 'Exercice'}`,
+                            matiere: 'Aperçu corrigé officiel',
+                            allowDownload: true,
+                          })
+                        }
+                        className="font-semibold text-emerald-800 hover:underline truncate cursor-pointer"
+                      >
+                        Lire le corrigé PDF joint
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCorrectionFichierUrl(null)}
+                        className="text-stone-400 hover:text-red-600 cursor-pointer"
+                        title="Retirer le corrigé PDF"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={uploadingCorrectionPdf}
+                      onClick={() => correctionPdfInputRef.current?.click()}
+                      className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border border-dashed border-emerald-300 bg-white hover:border-[#0F3833] text-xs font-semibold text-emerald-900 cursor-pointer disabled:opacity-50"
+                    >
+                      {uploadingCorrectionPdf ? (
+                        <Loader2 className="w-4 h-4 animate-spin text-emerald-700" />
+                      ) : (
+                        <Upload className="w-4 h-4 text-emerald-700" />
+                      )}
+                      <span>
+                        {uploadingCorrectionPdf
+                          ? 'Envoi du corrigé PDF...'
+                          : 'Joindre un corrigé PDF'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-stone-100">
                 <button
                   type="button"
@@ -1306,7 +1483,7 @@ export default function EnseignantExercicesPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={savingExo || uploadingPdf}
+                  disabled={savingExo || uploadingPdf || uploadingCorrectionPdf}
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-sm font-bold shadow-xs disabled:opacity-60 cursor-pointer"
                 >
                   {savingExo && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -1325,7 +1502,7 @@ export default function EnseignantExercicesPage() {
           onClick={() => !savingGrade && setGradingSub(null)}
         >
           <div
-            className="bg-white rounded-3xl w-full max-w-lg p-6 sm:p-7 border border-stone-200 shadow-2xl space-y-5"
+            className="bg-white rounded-3xl w-full max-w-lg max-h-[92vh] overflow-y-auto p-6 sm:p-7 border border-stone-200 shadow-2xl space-y-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3 border-b border-stone-100 pb-3">
@@ -1386,7 +1563,63 @@ export default function EnseignantExercicesPage() {
               </div>
             )}
 
+            {gradingExercice &&
+              (gradingExercice.correction_texte || gradingExercice.correction_fichier_url) && (
+                <div className="rounded-2xl bg-emerald-50/60 border border-emerald-200/80 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowGradingCorrectionRef((prev) => !prev)}
+                    className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-bold text-emerald-900 hover:bg-emerald-100/50 transition-colors cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>Référence : Corrigé officiel publié</span>
+                    </span>
+                    {showGradingCorrectionRef ? (
+                      <ChevronUp className="w-4 h-4 text-emerald-700" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-emerald-700" />
+                    )}
+                  </button>
+                  {showGradingCorrectionRef && (
+                    <div className="px-3.5 pb-3 pt-1 space-y-2 border-t border-emerald-200/60 text-xs text-stone-700">
+                      {gradingExercice.correction_texte && (
+                        <p className="whitespace-pre-wrap leading-relaxed max-h-48 overflow-y-auto">
+                          {gradingExercice.correction_texte}
+                        </p>
+                      )}
+                      {gradingExercice.correction_fichier_url && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPdfPreview({
+                              url: gradingExercice.correction_fichier_url!,
+                              title: `Corrigé officiel — ${gradingExercice.titre}`,
+                              matiere: gradingExercice.matiere_nom,
+                              allowDownload: true,
+                            })
+                          }
+                          className="inline-flex items-center gap-1.5 font-bold text-emerald-800 hover:text-[#E75A24] cursor-pointer"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          <span>Ouvrir le corrigé PDF</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
             <form onSubmit={handleSaveGrade} className="space-y-4">
+              {gradingExercice &&
+                (gradingExercice.has_correction ||
+                  gradingExercice.correction_texte ||
+                  gradingExercice.correction_fichier_url) && (
+                  <p className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200/70 px-3 py-2 rounded-xl">
+                    Dès l&apos;enregistrement de cette correction, l&apos;élève débloquera
+                    automatiquement le corrigé officiel de l&apos;exercice.
+                  </p>
+                )}
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">
                   Note sur 20 *

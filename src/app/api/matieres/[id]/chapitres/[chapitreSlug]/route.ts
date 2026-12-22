@@ -16,7 +16,10 @@ import {
 } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
 import { ensureCoursPublishedAtColumn, isCoursVisibleToStudent } from "@/lib/cours-visibility";
-import { ensureExercicesExtensions } from "@/lib/exercices-schema";
+import {
+  ensureExercicesExtensions,
+  resolveExerciseCorrectionForUser,
+} from "@/lib/exercices-schema";
 import { ensureSousChapitresSchema } from "@/lib/sous-chapitres-schema";
 import {
   evaluateVideoLockState,
@@ -244,6 +247,12 @@ export async function GET(
     }),
     exercices: exerciceRows.map((ex) => {
       const s = soumByExercice.get(ex.id);
+      const correction = resolveExerciseCorrectionForUser({
+        role: profile.role,
+        soumissionStatut: s?.statut ?? null,
+        correctionTexte: ex.correctionTexte,
+        correctionFichierUrl: ex.correctionFichierUrl,
+      });
       return {
         id: ex.id,
         titre: ex.titre,
@@ -251,6 +260,7 @@ export async function GET(
         type: ex.type,
         difficulte: ex.difficulte,
         fichier_joint_url: ex.fichierJointUrl,
+        ...correction,
         date_limite: ex.dateLimite ? ex.dateLimite.toISOString() : null,
         soumission: s
           ? {
