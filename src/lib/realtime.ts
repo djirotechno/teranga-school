@@ -21,12 +21,23 @@ export type NotificationEventPayload = {
   createdAt: string;
 };
 
+export type CommentEventPayload = {
+  type: "comment_change";
+  channel: string;
+  action: "created" | "updated" | "deleted";
+  commentId: string;
+  actorId: string;
+  createdAt: string;
+};
+
 type MessageListener = (payload: MessageEventPayload) => void;
 type NotificationListener = (payload: NotificationEventPayload) => void;
+type CommentListener = (payload: CommentEventPayload) => void;
 
 const globalForRealtime = globalThis as unknown as {
   terangaMessageListeners?: Map<string, Set<MessageListener>>;
   terangaNotificationListeners?: Map<string, Set<NotificationListener>>;
+  terangaCommentListeners?: Map<string, Set<CommentListener>>;
 };
 
 const listenersMap: Map<string, Set<MessageListener>> =
@@ -39,6 +50,12 @@ const notifListenersMap: Map<string, Set<NotificationListener>> =
   globalForRealtime.terangaNotificationListeners ?? new Map();
 if (!globalForRealtime.terangaNotificationListeners) {
   globalForRealtime.terangaNotificationListeners = notifListenersMap;
+}
+
+const commentListenersMap: Map<string, Set<CommentListener>> =
+  globalForRealtime.terangaCommentListeners ?? new Map();
+if (!globalForRealtime.terangaCommentListeners) {
+  globalForRealtime.terangaCommentListeners = commentListenersMap;
 }
 
 export function subscribeUserMessages(userId: string, listener: MessageListener): () => void {
@@ -107,6 +124,47 @@ export function publishUserNotification(
   const userSet = notifListenersMap.get(recipientUserId);
   if (!userSet) return;
   for (const listener of userSet) {
+    try {
+      listener(event);
+    } catch {
+      // Ignore broken stream listeners
+    }
+  }
+}
+
+export function subscribeCommentsChannel(
+  channel: string,
+  listener: CommentListener
+): () => void {
+  let channelSet = commentListenersMap.get(channel);
+  if (!channelSet) {
+    channelSet = new Set();
+    commentListenersMap.set(channel, channelSet);
+  }
+  channelSet.add(listener);
+
+  return () => {
+    const current = commentListenersMap.get(channel);
+    if (!current) return;
+    current.delete(listener);
+    if (current.size === 0) {
+      commentListenersMap.delete(channel);
+    }
+  };
+}
+
+export function publishCommentChange(
+  channel: string,
+  payload: Omit<CommentEventPayload, "type" | "channel">
+): void {
+  const event: CommentEventPayload = {
+    type: "comment_change",
+    channel,
+    ...payload,
+  };
+  const channelSet = commentListenersMap.get(channel);
+  if (!channelSet) return;
+  for (const listener of channelSet) {
     try {
       listener(event);
     } catch {

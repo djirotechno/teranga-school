@@ -13,6 +13,7 @@ import {
   createNotifications,
   type CreateNotificationInput,
 } from "@/lib/notifications";
+import { publishCommentChange } from "@/lib/realtime";
 import {
   ensureReligionSchema,
   getReligionTeacherIds,
@@ -257,6 +258,13 @@ export async function POST(
     } catch (notifErr) {
       console.error("[POST /api/religion/contenus/[id]/commentaires] notifications:", notifErr);
     }
+
+    publishCommentChange(`religion:${id}`, {
+      action: "created",
+      commentId: created.id,
+      actorId: profile.id,
+      createdAt: created.createdAt.toISOString(),
+    });
 
     return NextResponse.json(
       {

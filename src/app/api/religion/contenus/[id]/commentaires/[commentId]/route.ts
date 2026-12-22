@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { religionCommentaires } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import { publishCommentChange } from "@/lib/realtime";
 import {
   ensureReligionSchema,
   isTeacherAssignedToReligion,
@@ -81,6 +82,13 @@ export async function PATCH(
       .where(eq(religionCommentaires.id, commentId))
       .returning();
 
+    publishCommentChange(`religion:${id}`, {
+      action: "updated",
+      commentId: updated.id,
+      actorId: profile.id,
+      createdAt: updated.updatedAt.toISOString(),
+    });
+
     return NextResponse.json({
       commentaire: {
         id: updated.id,
@@ -154,6 +162,13 @@ export async function DELETE(
         await deleteUploadedFile(ref.bucket, ref.key).catch(() => {});
       }
     }
+
+    publishCommentChange(`religion:${id}`, {
+      action: "deleted",
+      commentId,
+      actorId: profile.id,
+      createdAt: new Date().toISOString(),
+    });
 
     return NextResponse.json({ ok: true });
   } catch (err) {

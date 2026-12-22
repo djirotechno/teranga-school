@@ -414,6 +414,43 @@ export function CourseComments({
     };
   }, [coursId, resolvedApiBase, isRealCourse, reloadTick]);
 
+  // Flux SSE temps réel : met à jour la liste instantanément chez tous les utilisateurs sur la vidéo
+  useEffect(() => {
+    if (!isRealCourse || !coursId || !resolvedApiBase) return;
+    const scope = resolvedApiBase.startsWith('/api/religion/') ? 'religion' : 'cours';
+    let active = true;
+
+    const eventSource = new EventSource(
+      `/api/commentaires/stream?scope=${scope}&id=${encodeURIComponent(coursId)}`,
+      { withCredentials: true }
+    );
+
+    const handleCommentChange = async () => {
+      try {
+        const res = await fetch(resolvedApiBase, {
+          credentials: 'include',
+          cache: 'no-store',
+        });
+        if (!res.ok || !active) return;
+        const data = await res.json().catch(() => ({}));
+        if (!active) return;
+        const rows: CoursCommentaireApiItem[] = data.commentaires ?? [];
+        setComments(rows.map(mapApiComment));
+        onCountChangeRef.current?.(rows.length);
+      } catch {
+        // Silencieux en cas d'erreur réseau ponctuelle
+      }
+    };
+
+    eventSource.addEventListener('comment_change', handleCommentChange);
+
+    return () => {
+      active = false;
+      eventSource.removeEventListener('comment_change', handleCommentChange);
+      eventSource.close();
+    };
+  }, [coursId, resolvedApiBase, isRealCourse]);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => {

@@ -17,8 +17,11 @@
         max_size 100MB
     }
 
-    # SSE temps réel (messagerie) : désactive le buffering
-    handle /api/messages/stream* {
+    # SSE temps réel (messagerie & commentaires) : désactive le buffering
+    @sse {
+        path /api/messages/stream* /api/commentaires/stream*
+    }
+    handle @sse {
         reverse_proxy app:3000 {
             flush_interval -1
         }

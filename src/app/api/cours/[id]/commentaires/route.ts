@@ -10,6 +10,7 @@ import {
   getCourseLinkForRole,
   type CreateNotificationInput,
 } from "@/lib/notifications";
+import { publishCommentChange } from "@/lib/realtime";
 
 export const dynamic = "force-dynamic";
 
@@ -263,6 +264,13 @@ export async function POST(
     } catch (notifErr) {
       console.error("[POST /api/cours/[id]/commentaires] notifications:", notifErr);
     }
+
+    publishCommentChange(`cours:${id}`, {
+      action: "created",
+      commentId: created.id,
+      actorId: profile.id,
+      createdAt: created.createdAt.toISOString(),
+    });
 
     return NextResponse.json(
       {

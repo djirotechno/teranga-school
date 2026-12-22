@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { coursCommentaires } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import { publishCommentChange } from "@/lib/realtime";
 import { deleteUploadedFile, parseStoredFileUrl } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
@@ -94,6 +95,13 @@ export async function PATCH(
       .where(eq(coursCommentaires.id, commentaireId))
       .returning();
 
+    publishCommentChange(`cours:${coursId}`, {
+      action: "updated",
+      commentId: updated.id,
+      actorId: profile.id,
+      createdAt: updated.updatedAt.toISOString(),
+    });
+
     return NextResponse.json({
       commentaire: {
         id: updated.id,
@@ -183,6 +191,13 @@ export async function DELETE(
         await deleteUploadedFile(parsed.bucket, parsed.key).catch(() => {});
       }
     }
+
+    publishCommentChange(`cours:${coursId}`, {
+      action: "deleted",
+      commentId: commentaireId,
+      actorId: profile.id,
+      createdAt: new Date().toISOString(),
+    });
 
     return NextResponse.json({ ok: true });
   } catch (err) {
