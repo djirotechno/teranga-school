@@ -83,6 +83,7 @@ export function evaluateVideoLockState(params: {
  *   - `FREE_TRIAL_UNTIL="2027-01-31T23:59:59Z"` (optionnel) pour terminer l'essai automatiquement à une date précise.
  */
 export const DEFAULT_FREE_TRIAL_ALL_VIDEOS = true;
+export const DEFAULT_FREE_TRIAL_UNTIL = "2027-01-01T23:59:59Z";
 
 export function isFreeTrialPeriodActive(
   now: Date = new Date(),
@@ -102,7 +103,10 @@ export function isFreeTrialPeriodActive(
     return false;
   }
 
-  const rawUntil = env.FREE_TRIAL_UNTIL?.trim();
+  const rawUntil =
+    env.FREE_TRIAL_UNTIL !== undefined
+      ? env.FREE_TRIAL_UNTIL.trim()
+      : DEFAULT_FREE_TRIAL_UNTIL;
   if (rawUntil) {
     const until = new Date(rawUntil);
     if (!Number.isNaN(until.getTime())) {
