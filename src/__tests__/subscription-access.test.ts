@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { evaluateVideoLockState } from "@/lib/subscription-access";
+import {
+  evaluateVideoLockState,
+  isFreeTrialPeriodActive,
+} from "@/lib/subscription-access";
 
 describe("subscription access (1 vidéo gratuite par matière)", () => {
   it("autorise la 1re vidéo gratuite à un élève non abonné", () => {
@@ -67,5 +70,28 @@ describe("subscription access (1 vidéo gratuite par matière)", () => {
         allowedFreeVideoId: "video-1",
       })
     ).toEqual({ isLocked: false, isFreePreview: false });
+  });
+});
+
+describe("isFreeTrialPeriodActive (période d'essai globale)", () => {
+  it("est actif par défaut quand aucune variable n'est définie", () => {
+    expect(isFreeTrialPeriodActive(new Date("2026-12-24T12:00:00Z"), {})).toBe(true);
+  });
+
+  it("se désactive immédiatement quand FREE_TRIAL_ALL_VIDEOS='false'", () => {
+    expect(
+      isFreeTrialPeriodActive(new Date("2026-12-24T12:00:00Z"), {
+        FREE_TRIAL_ALL_VIDEOS: "false",
+      })
+    ).toBe(false);
+  });
+
+  it("respecte la date limite FREE_TRIAL_UNTIL avant et après échéance", () => {
+    const env = {
+      FREE_TRIAL_ALL_VIDEOS: "true",
+      FREE_TRIAL_UNTIL: "2027-01-15T23:59:59Z",
+    };
+    expect(isFreeTrialPeriodActive(new Date("2027-01-10T10:00:00Z"), env)).toBe(true);
+    expect(isFreeTrialPeriodActive(new Date("2027-01-16T00:00:01Z"), env)).toBe(false);
   });
 });

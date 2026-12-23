@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { abonnements, profiles, user } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import { isFreeTrialPeriodActive } from "@/lib/subscription-access";
 
 export const dynamic = "force-dynamic";
 
@@ -103,6 +104,7 @@ export async function GET() {
           updated_at: selectedAbo.updatedAt.toISOString(),
         }
       : null,
+    free_trial_active: isFreeTrialPeriodActive(),
   });
 }
 

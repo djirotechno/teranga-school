@@ -62,7 +62,7 @@ export default function AccueilElevePage() {
           (!abo.date_fin || new Date(abo.date_fin).getTime() > Date.now());
 
         if (active) {
-          setHasActiveSubscription(Boolean(isActive));
+          setHasActiveSubscription(Boolean(isActive || json.free_trial_active));
         }
       } catch {
         // Silencieux en cas d'erreur réseau

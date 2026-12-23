@@ -76,13 +76,52 @@ export function evaluateVideoLockState(params: {
 }
 
 /**
- * Vérifie si l'utilisateur dispose d'un abonnement actif valide (ou est enseignant/admin).
+ * Interrupteur de période d'essai globale (toutes les vidéos accessibles gratuitement).
+ * - Par défaut activé (`true`) pour le lancement de la période d'essai.
+ * - Surchargeable sans redéploiement via `.env.production` :
+ *   - `FREE_TRIAL_ALL_VIDEOS="false"` pour réactiver immédiatement le verrou (1 vidéo gratuite / matière).
+ *   - `FREE_TRIAL_UNTIL="2027-01-31T23:59:59Z"` (optionnel) pour terminer l'essai automatiquement à une date précise.
+ */
+export const DEFAULT_FREE_TRIAL_ALL_VIDEOS = true;
+
+export function isFreeTrialPeriodActive(
+  now: Date = new Date(),
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  const rawFlag = env.FREE_TRIAL_ALL_VIDEOS?.trim().toLowerCase();
+  if (rawFlag === "false" || rawFlag === "0" || rawFlag === "no") {
+    return false;
+  }
+
+  const enabled =
+    rawFlag === "true" || rawFlag === "1" || rawFlag === "yes"
+      ? true
+      : DEFAULT_FREE_TRIAL_ALL_VIDEOS;
+
+  if (!enabled) {
+    return false;
+  }
+
+  const rawUntil = env.FREE_TRIAL_UNTIL?.trim();
+  if (rawUntil) {
+    const until = new Date(rawUntil);
+    if (!Number.isNaN(until.getTime())) {
+      return now.getTime() <= until.getTime();
+    }
+  }
+
+  return true;
+}
+
+/**
+ * Vérifie si l'utilisateur dispose d'un abonnement actif valide (ou est enseignant/admin,
+ * ou si la période d'essai globale est active).
  */
 export async function hasActiveSubscription(
   userId: string,
   role: UserRole
 ): Promise<boolean> {
-  if (role === "admin" || role === "enseignant") {
+  if (role === "admin" || role === "enseignant" || isFreeTrialPeriodActive()) {
     return true;
   }
 
