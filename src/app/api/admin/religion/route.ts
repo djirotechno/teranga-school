@@ -16,6 +16,7 @@ const createReligionContentSchema = z.object({
   categorie: z.enum(["islam", "ethique"]).default("islam"),
   description: z.string().trim().max(3000).optional().default(""),
   fichier_url: z.string().trim().min(1, "Veuillez importer un fichier vidéo ou PDF.").max(500),
+  thumbnail_url: z.string().trim().max(500).nullable().optional(),
   taille_octets: z.number().int().min(0).optional().default(0),
   nombre_pages: z.number().int().min(1).max(2000).nullable().optional(),
   duree_secondes: z.number().int().min(0).max(86400).optional().default(0),
@@ -27,6 +28,7 @@ const updateReligionContentSchema = z.object({
   titre: z.string().trim().min(3).max(200).optional(),
   categorie: z.enum(["islam", "ethique"]).optional(),
   description: z.string().trim().max(3000).optional(),
+  thumbnail_url: z.string().trim().max(500).nullable().optional(),
   statut: z.enum(["brouillon", "publie", "archive"]).optional(),
 });
 
@@ -48,6 +50,7 @@ export async function GET() {
       categorie: religionDocuments.categorie,
       description: religionDocuments.description,
       fichierUrl: religionDocuments.fichierUrl,
+      thumbnailUrl: religionDocuments.thumbnailUrl,
       tailleOctets: religionDocuments.tailleOctets,
       nombrePages: religionDocuments.nombrePages,
       dureeSecondes: religionDocuments.dureeSecondes,
@@ -67,6 +70,7 @@ export async function GET() {
       categorie: r.categorie === "ethique" ? "ethique" : "islam",
       description: r.description,
       fichier_url: r.fichierUrl,
+      thumbnail_url: r.thumbnailUrl ?? null,
       taille_octets: r.tailleOctets,
       nombre_pages: r.nombrePages,
       duree_secondes: r.dureeSecondes,
@@ -102,6 +106,7 @@ export async function POST(request: Request) {
         categorie: d.categorie,
         description: d.description,
         fichierUrl: d.fichier_url,
+        thumbnailUrl: d.type === "video" ? d.thumbnail_url ?? null : null,
         tailleOctets: d.taille_octets,
         nombrePages: d.type === "document" ? d.nombre_pages ?? null : null,
         dureeSecondes: d.type === "video" ? d.duree_secondes : 0,
@@ -153,6 +158,7 @@ export async function PATCH(request: Request) {
     if (d.titre !== undefined) patch.titre = d.titre;
     if (d.categorie !== undefined) patch.categorie = d.categorie;
     if (d.description !== undefined) patch.description = d.description;
+    if (d.thumbnail_url !== undefined) patch.thumbnailUrl = d.thumbnail_url;
     if (d.statut !== undefined) patch.statut = d.statut;
 
     const [updated] = await db
@@ -194,7 +200,11 @@ export async function DELETE(request: Request) {
     const [deleted] = await db
       .delete(religionDocuments)
       .where(eq(religionDocuments.id, parsed.data.id))
-      .returning({ id: religionDocuments.id, fichierUrl: religionDocuments.fichierUrl });
+      .returning({
+        id: religionDocuments.id,
+        fichierUrl: religionDocuments.fichierUrl,
+        thumbnailUrl: religionDocuments.thumbnailUrl,
+      });
 
     if (!deleted) {
       return NextResponse.json({ error: "Contenu introuvable." }, { status: 404 });
@@ -203,6 +213,12 @@ export async function DELETE(request: Request) {
     const fileRef = parseStoredFileUrl(deleted.fichierUrl);
     if (fileRef) {
       await deleteUploadedFile(fileRef.bucket, fileRef.key).catch(() => {});
+    }
+    if (deleted.thumbnailUrl) {
+      const thumbRef = parseStoredFileUrl(deleted.thumbnailUrl);
+      if (thumbRef) {
+        await deleteUploadedFile(thumbRef.bucket, thumbRef.key).catch(() => {});
+      }
     }
 
     return NextResponse.json({ ok: true });

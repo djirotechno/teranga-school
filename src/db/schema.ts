@@ -547,6 +547,7 @@ export const religionDocuments = pgTable("religion_documents", {
   categorie: text("categorie").notNull().default("islam"),
   description: text("description").notNull().default(""),
   fichierUrl: text("fichier_url").notNull(),
+  thumbnailUrl: text("thumbnail_url"),
   tailleOctets: integer("taille_octets").notNull().default(0),
   nombrePages: integer("nombre_pages"),
   dureeSecondes: integer("duree_secondes").notNull().default(0),

@@ -27,6 +27,7 @@ const createReligionContentSchema = z.object({
     .trim()
     .min(1, "Veuillez importer un fichier vidéo ou PDF.")
     .max(500),
+  thumbnail_url: z.string().trim().max(500).nullable().optional(),
   taille_octets: z.number().int().min(0).optional().default(0),
   nombre_pages: z.number().int().min(1).max(2000).nullable().optional(),
   duree_secondes: z.number().int().min(0).max(86400).optional().default(0),
@@ -41,6 +42,7 @@ const updateReligionContentSchema = z.object({
   statut: z.enum(["brouillon", "publie", "archive"]).optional(),
   duree_secondes: z.number().int().min(0).max(86400).optional(),
   fichier_url: z.string().trim().min(1).max(500).optional(),
+  thumbnail_url: z.string().trim().max(500).nullable().optional(),
   taille_octets: z.number().int().min(0).optional(),
 });
 
@@ -78,6 +80,7 @@ export async function GET() {
       categorie: religionDocuments.categorie,
       description: religionDocuments.description,
       fichierUrl: religionDocuments.fichierUrl,
+      thumbnailUrl: religionDocuments.thumbnailUrl,
       tailleOctets: religionDocuments.tailleOctets,
       nombrePages: religionDocuments.nombrePages,
       dureeSecondes: religionDocuments.dureeSecondes,
@@ -120,6 +123,7 @@ export async function GET() {
       categorie: r.categorie === "ethique" ? "ethique" : "islam",
       description: r.description,
       fichier_url: r.fichierUrl,
+      thumbnail_url: r.thumbnailUrl ?? null,
       taille_octets: r.tailleOctets,
       nombre_pages: r.nombrePages,
       duree_secondes: r.dureeSecondes,
@@ -164,6 +168,7 @@ export async function POST(request: Request) {
         categorie: d.categorie,
         description: d.description,
         fichierUrl: d.fichier_url,
+        thumbnailUrl: d.type === "video" ? d.thumbnail_url ?? null : null,
         tailleOctets: d.taille_octets,
         nombrePages: d.type === "document" ? d.nombre_pages ?? null : null,
         dureeSecondes: d.type === "video" ? d.duree_secondes : 0,
@@ -222,6 +227,7 @@ export async function PATCH(request: Request) {
         id: religionDocuments.id,
         auteurId: religionDocuments.auteurId,
         fichierUrl: religionDocuments.fichierUrl,
+        thumbnailUrl: religionDocuments.thumbnailUrl,
       })
       .from(religionDocuments)
       .where(eq(religionDocuments.id, d.id))
@@ -247,6 +253,7 @@ export async function PATCH(request: Request) {
     if (d.statut !== undefined) patch.statut = d.statut;
     if (d.duree_secondes !== undefined) patch.dureeSecondes = d.duree_secondes;
     if (d.fichier_url !== undefined) patch.fichierUrl = d.fichier_url;
+    if (d.thumbnail_url !== undefined) patch.thumbnailUrl = d.thumbnail_url;
     if (d.taille_octets !== undefined) patch.tailleOctets = d.taille_octets;
 
     await db
@@ -258,6 +265,16 @@ export async function PATCH(request: Request) {
       const oldRef = parseStoredFileUrl(existing.fichierUrl);
       if (oldRef) {
         await deleteUploadedFile(oldRef.bucket, oldRef.key).catch(() => {});
+      }
+    }
+    if (
+      d.thumbnail_url !== undefined &&
+      existing.thumbnailUrl &&
+      d.thumbnail_url !== existing.thumbnailUrl
+    ) {
+      const oldThumbRef = parseStoredFileUrl(existing.thumbnailUrl);
+      if (oldThumbRef) {
+        await deleteUploadedFile(oldThumbRef.bucket, oldThumbRef.key).catch(() => {});
       }
     }
 
@@ -300,6 +317,7 @@ export async function DELETE(request: Request) {
         id: religionDocuments.id,
         auteurId: religionDocuments.auteurId,
         fichierUrl: religionDocuments.fichierUrl,
+        thumbnailUrl: religionDocuments.thumbnailUrl,
       })
       .from(religionDocuments)
       .where(eq(religionDocuments.id, parsed.data.id))
@@ -321,6 +339,12 @@ export async function DELETE(request: Request) {
     const fileRef = parseStoredFileUrl(existing.fichierUrl);
     if (fileRef) {
       await deleteUploadedFile(fileRef.bucket, fileRef.key).catch(() => {});
+    }
+    if (existing.thumbnailUrl) {
+      const thumbRef = parseStoredFileUrl(existing.thumbnailUrl);
+      if (thumbRef) {
+        await deleteUploadedFile(thumbRef.bucket, thumbRef.key).catch(() => {});
+      }
     }
 
     return NextResponse.json({ ok: true });

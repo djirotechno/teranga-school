@@ -93,6 +93,9 @@ ALTER TABLE public.religion_documents
 ALTER TABLE public.religion_documents
   ADD COLUMN IF NOT EXISTS duree_secondes INTEGER NOT NULL DEFAULT 0;
 
+ALTER TABLE public.religion_documents
+  ADD COLUMN IF NOT EXISTS thumbnail_url TEXT;
+
 CREATE INDEX IF NOT EXISTS idx_religion_documents_statut_created
   ON public.religion_documents (statut, created_at DESC);
 

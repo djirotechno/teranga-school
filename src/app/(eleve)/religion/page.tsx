@@ -31,6 +31,7 @@ interface ReligionContentItem {
   categorie: 'islam' | 'ethique';
   description: string;
   fichier_url: string;
+  thumbnail_url?: string | null;
   taille_octets: number;
   nombre_pages: number | null;
   duree_secondes: number;
@@ -258,6 +259,7 @@ export default function ReligionPage() {
                   duration={formatDuration(playingVideo.duree_secondes)}
                   durationSeconds={playingVideo.duree_secondes}
                   mediaUrl={playingVideo.fichier_url}
+                  thumbnailUrl={playingVideo.thumbnail_url ?? undefined}
                   onTimeChange={setCurrentVideoSeconds}
                 />
               </div>
@@ -455,16 +457,33 @@ export default function ReligionPage() {
                           : 'border-stone-200/70 shadow-[0_2px_10px_rgba(0,0,0,0.03)] hover:shadow-md hover:-translate-y-0.5'
                       }`}
                     >
-                      {/* Vignette 16:9 */}
+                      {/* Vignette 16:9 : miniature personnalisée ou aperçu réel de la vidéo */}
                       <div className="relative aspect-video w-full bg-gradient-to-br from-[#0F3833] via-[#144740] to-[#081F1C] flex items-center justify-center overflow-hidden">
-                        <div className="absolute inset-0 opacity-20 bg-[radial-gradient(circle_at_top_right,#E75A24,transparent_55%)]" />
-                        <span className="absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-black/45 backdrop-blur-xs text-white/95 border border-white/15">
+                        {vid.thumbnail_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={vid.thumbnail_url}
+                            alt={vid.titre}
+                            loading="lazy"
+                            className="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          />
+                        ) : (
+                          <video
+                            src={`${vid.fichier_url}#t=1`}
+                            preload="metadata"
+                            muted
+                            playsInline
+                            className="absolute inset-0 w-full h-full object-cover pointer-events-none transition-transform duration-300 group-hover:scale-105"
+                          />
+                        )}
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-black/30" />
+                        <span className="absolute top-3 left-3 z-10 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-black/50 backdrop-blur-xs text-white/95 border border-white/15">
                           <Moon className="w-3 h-3 text-[#9DCAC2]" />
                           {categoryLabel(vid.categorie)}
                         </span>
 
                         {isActive && (
-                          <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#E75A24] text-white shadow-sm">
+                          <span className="absolute top-3 right-3 z-10 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#E75A24] text-white shadow-sm">
                             En lecture
                           </span>
                         )}
@@ -473,7 +492,7 @@ export default function ReligionPage() {
                           <Play className="w-6 h-6 fill-current ml-0.5" />
                         </div>
 
-                        <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between">
+                        <div className="absolute bottom-2.5 left-3 right-3 z-10 flex items-center justify-between">
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/70 text-white/90 text-[11px] font-medium">
                             <MessageSquare className="w-3 h-3" />
                             {commentCount}

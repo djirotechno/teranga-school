@@ -15,10 +15,12 @@ import {
   BookOpen,
   CalendarClock,
   Moon,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
 import { isReligionMatiere } from '@/lib/constants/religion';
 import { uploadMediaFile, type UploadProgressInfo } from '@/lib/upload-client';
+import { captureVideoThumbnail } from '@/lib/utils/video-thumbnail';
 import { PdfViewerModal, type PdfModalFile } from '@/components/media/PdfViewerModal';
 import type {
   ChapitreOption,
@@ -49,6 +51,7 @@ function formatDurationClock(totalSeconds: number): string {
 export default function PublierCoursPage() {
   const { profile } = useCurrentProfile();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const thumbnailInputRef = useRef<HTMLInputElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
 
   const [matieres, setMatieres] = useState<MatiereOption[]>([]);
@@ -74,6 +77,8 @@ export default function PublierCoursPage() {
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewObjectUrl, setPreviewObjectUrl] = useState<string | null>(null);
+  const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
+  const [thumbnailPreviewUrl, setThumbnailPreviewUrl] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -94,6 +99,19 @@ export default function PublierCoursPage() {
       URL.revokeObjectURL(url);
     };
   }, [selectedFile]);
+
+  // Nettoyer l'URL blob d'aperçu de la miniature
+  useEffect(() => {
+    if (!thumbnailFile) {
+      setThumbnailPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(thumbnailFile);
+    setThumbnailPreviewUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [thumbnailFile]);
 
   // Charger les matières autorisées pour l'enseignant (ou toutes si admin) et leurs chapitres
   useEffect(() => {
@@ -157,9 +175,29 @@ export default function PublierCoursPage() {
     if (nextType === typeContenu) return;
     setTypeContenu(nextType);
     setSelectedFile(null);
+    setThumbnailFile(null);
     setDetectedVideoSeconds(null);
     setErrorMsg(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
+    if (thumbnailInputRef.current) thumbnailInputRef.current.value = '';
+  };
+
+  const handleThumbnailChange = (file: File | null) => {
+    if (!file) {
+      setThumbnailFile(null);
+      return;
+    }
+    const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+    if (!['jpg', 'jpeg', 'png', 'webp'].includes(ext)) {
+      setErrorMsg('Format de miniature non pris en charge (JPG, PNG ou WEBP uniquement).');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setErrorMsg('La miniature dépasse la taille maximale autorisée (5 Mo).');
+      return;
+    }
+    setErrorMsg(null);
+    setThumbnailFile(file);
   };
 
   const validateAndSelectFile = (file: File | null) => {
@@ -198,6 +236,14 @@ export default function PublierCoursPage() {
     }
 
     setSelectedFile(file);
+
+    if (typeContenu === 'video' && !thumbnailFile) {
+      void captureVideoThumbnail(file).then((autoThumb) => {
+        if (autoThumb) {
+          setThumbnailFile((prev) => prev ?? autoThumb);
+        }
+      });
+    }
   };
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
@@ -242,6 +288,17 @@ export default function PublierCoursPage() {
           onProgress: (info) => setUploadProgress(info),
         });
 
+        let uploadedThumbnailUrl: string | null = null;
+        if (typeContenu === 'video' && thumbnailFile) {
+          const uploadedThumb = await uploadMediaFile({
+            file: thumbnailFile,
+            bucket: 'avatars',
+            prefix: `thumbnails/religion/${religionCategorie}`,
+            signal: controller.signal,
+          });
+          uploadedThumbnailUrl = uploadedThumb.url;
+        }
+
         const manualDurationSeconds =
           Math.max(0, Math.floor(Number(dureeMinutes) || 0)) * 60 +
           Math.min(59, Math.max(0, Math.floor(Number(dureeSecondes) || 0)));
@@ -263,6 +320,7 @@ export default function PublierCoursPage() {
             categorie: religionCategorie,
             description: description.trim(),
             fichier_url: uploaded.url,
+            thumbnail_url: uploadedThumbnailUrl,
             taille_octets: uploaded.size,
             duree_secondes: finalDurationSeconds,
             statut,
@@ -332,6 +390,18 @@ export default function PublierCoursPage() {
         uploadedSize = uploaded.size;
       }
 
+      let uploadedThumbnailUrl = '/images/course-thumbnail.png';
+      if (typeContenu === 'video' && thumbnailFile) {
+        const matSlug = matieres.find((m) => m.id === matiereId)?.slug ?? 'general';
+        const uploadedThumb = await uploadMediaFile({
+          file: thumbnailFile,
+          bucket: 'avatars',
+          prefix: `thumbnails/${matSlug}`,
+          signal: controller.signal,
+        });
+        uploadedThumbnailUrl = uploadedThumb.url;
+      }
+
       const manualDurationSeconds =
         Math.max(0, Math.floor(Number(dureeMinutes) || 0)) * 60 +
         Math.min(59, Math.max(0, Math.floor(Number(dureeSecondes) || 0)));
@@ -354,7 +424,7 @@ export default function PublierCoursPage() {
           description: description.trim(),
           type: typeContenu,
           media_url: mediaUrl,
-          thumbnail_url: '/images/course-thumbnail.png',
+          thumbnail_url: uploadedThumbnailUrl,
           duree_secondes: finalDurationSeconds,
           statut,
           published_at: publishedAtIso,
@@ -440,6 +510,7 @@ export default function PublierCoursPage() {
                 setTitre('');
                 setDescription('');
                 setSelectedFile(null);
+                setThumbnailFile(null);
                 setDetectedVideoSeconds(null);
                 setDureeMinutes(15);
                 setDureeSecondes(0);
@@ -447,6 +518,7 @@ export default function PublierCoursPage() {
                 setScheduledDateTime('');
                 setUploadProgress(null);
                 if (fileInputRef.current) fileInputRef.current.value = '';
+                if (thumbnailInputRef.current) thumbnailInputRef.current.value = '';
               }}
               className="px-6 py-2.5 rounded-xl border border-stone-300 text-stone-700 font-medium hover:bg-stone-50 transition-colors cursor-pointer"
             >
@@ -886,6 +958,65 @@ export default function PublierCoursPage() {
                     }}
                     className="w-full max-h-64 rounded-xl bg-black"
                   />
+                )}
+              </div>
+            )}
+
+            {/* Miniature vidéo (auto-capturée ou personnalisée) */}
+            {typeContenu === 'video' && (
+              <div className="rounded-2xl border border-[#EAE3D6] bg-[#FAF7F2] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs sm:text-sm font-bold text-stone-800 flex items-center gap-1.5">
+                      <ImageIcon className="w-4 h-4 text-[#0F3833]" />
+                      <span>Miniature de la vidéo (optionnel)</span>
+                    </p>
+                    <p className="text-[11px] text-stone-500 mt-0.5">
+                      Capturée automatiquement depuis la vidéo ou choisissez votre propre image (JPG, PNG, WEBP · max 5 Mo).
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={thumbnailInputRef}
+                      type="file"
+                      disabled={isSubmitting}
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={(e) => handleThumbnailChange(e.target.files?.[0] ?? null)}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      disabled={isSubmitting}
+                      onClick={() => thumbnailInputRef.current?.click()}
+                      className="px-3 py-1.5 rounded-xl bg-white border border-stone-200 text-xs font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer disabled:opacity-60"
+                    >
+                      {thumbnailFile ? 'Changer la miniature' : 'Choisir une image'}
+                    </button>
+                    {thumbnailFile && !isSubmitting && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setThumbnailFile(null);
+                          if (thumbnailInputRef.current) thumbnailInputRef.current.value = '';
+                        }}
+                        className="p-1.5 rounded-xl text-stone-500 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                        title="Retirer la miniature"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {thumbnailPreviewUrl && (
+                  <div className="relative aspect-video max-w-xs rounded-xl overflow-hidden border border-stone-200 bg-stone-900">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={thumbnailPreviewUrl}
+                      alt="Aperçu de la miniature"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
                 )}
               </div>
             )}

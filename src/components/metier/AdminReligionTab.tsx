@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { PublicationStatus } from '@/types/pedagogie';
 import { uploadMediaFile, type UploadProgressInfo } from '@/lib/upload-client';
+import { captureVideoThumbnail } from '@/lib/utils/video-thumbnail';
 import { VideoPlayer } from '@/components/media/VideoPlayer';
 import PdfViewer from '@/components/media/PdfViewer';
 
@@ -24,6 +25,7 @@ interface AdminReligionContent {
   categorie: 'islam' | 'ethique';
   description: string;
   fichier_url: string;
+  thumbnail_url?: string | null;
   taille_octets: number;
   nombre_pages: number | null;
   duree_secondes: number;
@@ -73,6 +75,7 @@ interface AdminReligionTabProps {
 
 export function AdminReligionTab({ onNotify }: AdminReligionTabProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const thumbInputRef = useRef<HTMLInputElement>(null);
 
   const [items, setItems] = useState<AdminReligionContent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -87,6 +90,7 @@ export function AdminReligionTab({ onNotify }: AdminReligionTabProps) {
   const [description, setDescription] = useState('');
   const [statut, setStatut] = useState<PublicationStatus>('publie');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
   const [detectedSeconds, setDetectedSeconds] = useState<number>(0);
   const [uploadProgress, setUploadProgress] = useState<UploadProgressInfo | null>(null);
   const [saving, setSaving] = useState(false);
@@ -120,9 +124,11 @@ export function AdminReligionTab({ onNotify }: AdminReligionTabProps) {
     setDescription('');
     setStatut('publie');
     setSelectedFile(null);
+    setThumbnailFile(null);
     setDetectedSeconds(0);
     setUploadProgress(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
+    if (thumbInputRef.current) thumbInputRef.current.value = '';
     setIsModalOpen(false);
   };
 
@@ -155,6 +161,12 @@ export function AdminReligionTab({ onNotify }: AdminReligionTabProps) {
       };
       vid.onerror = () => URL.revokeObjectURL(url);
       vid.src = url;
+
+      if (!thumbnailFile) {
+        void captureVideoThumbnail(file).then((autoThumb) => {
+          if (autoThumb) setThumbnailFile((prev) => prev ?? autoThumb);
+        });
+      }
     }
   };
 
@@ -177,6 +189,16 @@ export function AdminReligionTab({ onNotify }: AdminReligionTabProps) {
         onProgress: (info) => setUploadProgress(info),
       });
 
+      let uploadedThumbUrl: string | null = null;
+      if (type === 'video' && thumbnailFile) {
+        const uploadedThumb = await uploadMediaFile({
+          file: thumbnailFile,
+          bucket: 'avatars',
+          prefix: `thumbnails/religion/${categorie}`,
+        });
+        uploadedThumbUrl = uploadedThumb.url;
+      }
+
       const res = await fetch('/api/admin/religion', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -187,6 +209,7 @@ export function AdminReligionTab({ onNotify }: AdminReligionTabProps) {
           categorie,
           description: description.trim(),
           fichier_url: uploaded.url,
+          thumbnail_url: uploadedThumbUrl,
           taille_octets: uploaded.size,
           duree_secondes: type === 'video' ? detectedSeconds : 0,
           statut,
@@ -526,6 +549,27 @@ export function AdminReligionTab({ onNotify }: AdminReligionTabProps) {
                 )}
               </div>
 
+              {type === 'video' && (
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Miniature vidéo (optionnel — JPG, PNG ou WEBP)
+                  </label>
+                  <input
+                    ref={thumbInputRef}
+                    type="file"
+                    disabled={saving}
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(e) => setThumbnailFile(e.target.files?.[0] ?? null)}
+                    className="w-full text-xs text-stone-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#FAF8F4] file:text-[#0F3833] hover:file:bg-[#EAE3D6] cursor-pointer"
+                  />
+                  {thumbnailFile && (
+                    <p className="text-[11px] text-emerald-700 mt-1">
+                      Miniature prête : {thumbnailFile.name} ({formatFileSize(thumbnailFile.size)})
+                    </p>
+                  )}
+                </div>
+              )}
+
               {uploadProgress && (
                 <div className="space-y-1">
                   <div className="flex justify-between text-[11px] font-semibold text-stone-600">
@@ -601,6 +645,7 @@ export function AdminReligionTab({ onNotify }: AdminReligionTabProps) {
                   title={previewItem.titre}
                   durationSeconds={previewItem.duree_secondes}
                   mediaUrl={previewItem.fichier_url}
+                  thumbnailUrl={previewItem.thumbnail_url ?? undefined}
                 />
               ) : (
                 <PdfViewer

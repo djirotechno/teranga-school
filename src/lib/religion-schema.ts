@@ -60,6 +60,7 @@ export async function ensureReligionSchema(): Promise<void> {
               categorie      TEXT NOT NULL DEFAULT 'islam',
               description    TEXT NOT NULL DEFAULT '',
               fichier_url    TEXT NOT NULL,
+              thumbnail_url  TEXT,
               taille_octets  INTEGER NOT NULL DEFAULT 0,
               nombre_pages   INTEGER,
               duree_secondes INTEGER NOT NULL DEFAULT 0,
@@ -85,13 +86,17 @@ export async function ensureReligionSchema(): Promise<void> {
           FROM information_schema.columns
           WHERE table_schema = 'public'
             AND table_name = 'religion_documents'
-            AND column_name IN ('type', 'duree_secondes');
+            AND column_name IN ('type', 'duree_secondes', 'thumbnail_url');
         `);
         const existingCols = new Set(
           typeCol.rows.map((r) => String((r as { column_name?: string }).column_name ?? ""))
         );
 
-        if (!existingCols.has("type") || !existingCols.has("duree_secondes")) {
+        if (
+          !existingCols.has("type") ||
+          !existingCols.has("duree_secondes") ||
+          !existingCols.has("thumbnail_url")
+        ) {
           try {
             if (!existingCols.has("type")) {
               await db.execute(sql`
@@ -103,6 +108,12 @@ export async function ensureReligionSchema(): Promise<void> {
               await db.execute(sql`
                 ALTER TABLE public.religion_documents
                   ADD COLUMN IF NOT EXISTS duree_secondes INTEGER NOT NULL DEFAULT 0;
+              `);
+            }
+            if (!existingCols.has("thumbnail_url")) {
+              await db.execute(sql`
+                ALTER TABLE public.religion_documents
+                  ADD COLUMN IF NOT EXISTS thumbnail_url TEXT;
               `);
             }
           } catch (err) {

@@ -55,6 +55,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
   duration = '18:24',
   durationSeconds = 0,
   mediaUrl,
+  thumbnailUrl,
   initialProgressPercent = 0,
   initialPositionSeconds = 0,
   onProgressUpdate,
@@ -344,6 +345,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
         <video
           ref={videoRef}
           src={mediaUrl}
+          poster={thumbnailUrl || undefined}
           playsInline
           preload="metadata"
           controlsList="nodownload noplaybackrate noremoteplayback"
