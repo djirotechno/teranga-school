@@ -16,6 +16,10 @@ export default function MessagesPage() {
   const { profile, isLoading: isProfileLoading } = useCurrentProfile();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [teachers, setTeachers] = useState<TeacherOption[]>([]);
+  const [catalogMatieres, setCatalogMatieres] = useState<
+    Array<{ id: string; nom: string; slug: string }>
+  >([]);
+  const [pickerNotice, setPickerNotice] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -36,6 +40,9 @@ export default function MessagesPage() {
       const json = await res.json();
 
       setTeachers((json.teachers as TeacherOption[]) ?? []);
+      setCatalogMatieres(
+        (json.matieres as Array<{ id: string; nom: string; slug: string }>) ?? []
+      );
 
       const convData: Array<{
         id: string;
@@ -269,13 +276,76 @@ export default function MessagesPage() {
       </div>
 
       {showNewPicker && (() => {
-        const subjectEntries = teachers.flatMap((t) =>
+        const normalizeSubject = (s: string) =>
+          s
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+            .trim();
+
+        const subjectEntries: Array<{
+          key: string;
+          teacherId: string | null;
+          matiereId: string | null;
+          matiereNom: string;
+        }> = teachers.flatMap((t) =>
           (t.matieres ?? []).map((m) => ({
+            key: `${t.id}-${m.id}`,
             teacherId: t.id,
             matiereId: m.id,
             matiereNom: m.nom,
           }))
         );
+
+        const extraSubjects = [
+          {
+            label: 'Géographie',
+            exactKeys: ['geographie', 'geo'],
+            fallbackKeys: ['histoire-geographie', 'histoire-geo'],
+          },
+          {
+            label: 'Physique',
+            exactKeys: ['physique'],
+            fallbackKeys: ['sciences physiques', 'physique-chimie'],
+          },
+        ];
+
+        for (const extra of extraSubjects) {
+          const alreadyListed = subjectEntries.some((entry) =>
+            extra.exactKeys.includes(normalizeSubject(entry.matiereNom))
+          );
+          if (alreadyListed) continue;
+
+          const matchedTeacher =
+            teachers.find((t) =>
+              (t.matieres ?? []).some((m) =>
+                extra.exactKeys.includes(normalizeSubject(m.nom))
+              )
+            ) ??
+            teachers.find((t) =>
+              (t.matieres ?? []).some((m) =>
+                extra.fallbackKeys.includes(normalizeSubject(m.nom))
+              )
+            ) ??
+            teachers[0] ??
+            null;
+
+          const matchedMatiere =
+            catalogMatieres.find((m) =>
+              extra.exactKeys.includes(normalizeSubject(m.nom))
+            ) ??
+            catalogMatieres.find((m) =>
+              extra.fallbackKeys.includes(normalizeSubject(m.nom))
+            ) ??
+            null;
+
+          subjectEntries.push({
+            key: `extra-${extra.label.toLowerCase()}`,
+            teacherId: matchedTeacher?.id ?? null,
+            matiereId: matchedMatiere?.id ?? null,
+            matiereNom: extra.label,
+          });
+        }
 
         return (
           <div className="bg-white rounded-2xl p-4 border border-[#EAE3D6] shadow-xs space-y-2">
@@ -290,15 +360,27 @@ export default function MessagesPage() {
               <div className="flex flex-wrap gap-2">
                 {subjectEntries.map((entry) => (
                   <button
-                    key={`${entry.teacherId}-${entry.matiereId}`}
+                    key={entry.key}
                     type="button"
-                    onClick={() => handleStartConversation(entry.teacherId, entry.matiereId)}
+                    onClick={() => {
+                      if (!entry.teacherId) {
+                        setPickerNotice(
+                          `Aucun enseignant actif disponible pour ${entry.matiereNom} pour le moment.`
+                        );
+                        return;
+                      }
+                      setPickerNotice(null);
+                      handleStartConversation(entry.teacherId, entry.matiereId);
+                    }}
                     className="px-3.5 py-2 rounded-xl bg-[#FAF7F2] hover:bg-[#FCEEE7] text-stone-800 hover:text-[#C85A2B] text-xs font-semibold border border-stone-200 cursor-pointer transition-colors"
                   >
                     {entry.matiereNom}
                   </button>
                 ))}
               </div>
+            )}
+            {pickerNotice && (
+              <p className="text-xs text-amber-700 pt-1">{pickerNotice}</p>
             )}
           </div>
         );

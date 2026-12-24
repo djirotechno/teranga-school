@@ -57,6 +57,7 @@ export async function GET() {
     msgRows,
     profileRows,
     matRows,
+    allMatRows,
     teacherRows,
     teacherMatRows,
     courseMatRows,
@@ -86,6 +87,12 @@ export async function GET() {
           .select({ id: matieres.id, nom: matieres.nom })
           .from(matieres)
           .where(inArray(matieres.id, matiereIds))
+      : Promise.resolve([]),
+    profile.role === "eleve" || profile.role === "admin"
+      ? db
+          .select({ id: matieres.id, nom: matieres.nom, slug: matieres.slug })
+          .from(matieres)
+          .orderBy(asc(matieres.ordre))
       : Promise.resolve([]),
     profile.role === "eleve" || profile.role === "admin"
       ? db
@@ -239,6 +246,7 @@ export async function GET() {
       id: m.matiereId,
       nom: m.matiereNom,
     })),
+    matieres: allMatRows,
   });
 }
 
