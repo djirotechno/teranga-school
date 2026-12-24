@@ -124,6 +124,7 @@ function CompteContent() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPasswords, setShowPasswords] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
   const [passwordMsg, setPasswordMsg] = useState<{ text: string; error: boolean } | null>(null);
 
@@ -392,6 +393,7 @@ function CompteContent() {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      setShowPasswords(false);
       showToast('Votre mot de passe a été mis à jour.');
     } finally {
       setSavingPassword(false);
@@ -1006,7 +1008,7 @@ function CompteContent() {
                   Mot de passe actuel
                 </label>
                 <input
-                  type="password"
+                  type={showPasswords ? 'text' : 'password'}
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
                   placeholder="Saisis ton mot de passe actuel"
@@ -1019,7 +1021,7 @@ function CompteContent() {
                   Nouveau mot de passe
                 </label>
                 <input
-                  type="password"
+                  type={showPasswords ? 'text' : 'password'}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="Au moins 8 caractères"
@@ -1033,7 +1035,7 @@ function CompteContent() {
                   Confirmer le nouveau mot de passe
                 </label>
                 <input
-                  type="password"
+                  type={showPasswords ? 'text' : 'password'}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Répète le nouveau mot de passe"
@@ -1041,6 +1043,16 @@ function CompteContent() {
                   className="px-4 py-2.5 bg-[#F8F5EE] focus:bg-white text-stone-900 text-sm rounded-xl border border-stone-200 focus:border-[#E75A24] focus:outline-none transition-all"
                 />
               </div>
+
+              <label className="inline-flex items-center gap-2.5 pt-1 text-xs sm:text-sm font-medium text-stone-700 cursor-pointer select-none w-fit">
+                <input
+                  type="checkbox"
+                  checked={showPasswords}
+                  onChange={(e) => setShowPasswords(e.target.checked)}
+                  className="w-4 h-4 rounded border-stone-300 accent-[#E75A24] cursor-pointer"
+                />
+                <span>Afficher les mots de passe</span>
+              </label>
             </div>
 
             <div className="pt-2 flex justify-start">
