@@ -14,6 +14,12 @@ function ConnexionForm() {
   const poleParam = searchParams.get('pole');
   const errorParam = searchParams.get('error');
 
+  const isPoleLocked =
+    poleParam === 'religion' ||
+    poleParam === 'ecole' ||
+    Boolean(nextParam?.startsWith('/religion')) ||
+    Boolean(nextParam?.startsWith('/accueil'));
+
   const [selectedPole, setSelectedPole] = useState<UserPole>(() =>
     poleParam === 'religion' || nextParam?.startsWith('/religion') ? 'religion' : 'ecole'
   );
@@ -168,33 +174,35 @@ function ConnexionForm() {
         </h1>
       </div>
 
-      {/* Sélecteur de pôle (École / Religion) identique à /inscription */}
-      <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#F3F4F6] border border-stone-200/80 mb-5">
-        <button
-          type="button"
-          onClick={() => setSelectedPole('ecole')}
-          className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-            selectedPole === 'ecole'
-              ? 'bg-[#0B1E47] text-white shadow-xs'
-              : 'text-stone-600 hover:text-[#0B1E47]'
-          }`}
-        >
-          <GraduationCap className="w-4 h-4" />
-          <span>Pôle École</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setSelectedPole('religion')}
-          className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-            selectedPole === 'religion'
-              ? 'bg-[#0F3833] text-white shadow-xs'
-              : 'text-stone-600 hover:text-[#0F3833]'
-          }`}
-        >
-          <MoonStar className="w-4 h-4" />
-          <span>Pôle Religion</span>
-        </button>
-      </div>
+      {/* Sélecteur de pôle (affiché uniquement si aucun pôle n'est déjà choisi dans l'URL) */}
+      {!isPoleLocked && (
+        <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#F3F4F6] border border-stone-200/80 mb-5">
+          <button
+            type="button"
+            onClick={() => setSelectedPole('ecole')}
+            className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+              selectedPole === 'ecole'
+                ? 'bg-[#0B1E47] text-white shadow-xs'
+                : 'text-stone-600 hover:text-[#0B1E47]'
+            }`}
+          >
+            <GraduationCap className="w-4 h-4" />
+            <span>Pôle École</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelectedPole('religion')}
+            className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+              selectedPole === 'religion'
+                ? 'bg-[#0F3833] text-white shadow-xs'
+                : 'text-stone-600 hover:text-[#0F3833]'
+            }`}
+          >
+            <MoonStar className="w-4 h-4" />
+            <span>Pôle Religion</span>
+          </button>
+        </div>
+      )}
 
       {/* Message d'erreur */}
       {errorMsg && (
