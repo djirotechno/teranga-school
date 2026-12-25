@@ -113,16 +113,18 @@ export default function MonSuiviExercicesPage() {
   };
   const [pdfPreview, setPdfPreview] = useState<PdfModalFile | null>(null);
 
-  const loadExercices = useCallback(async () => {
+  const loadExercices = useCallback(async (): Promise<ApiExerciceRow[]> => {
     setIsLoading(true);
     try {
       const [res, matRes] = await Promise.all([
-        fetch('/api/exercices', { credentials: 'include' }),
+        fetch('/api/exercices', { credentials: 'include', cache: 'no-store' }),
         fetch('/api/matieres', { credentials: 'include' }).catch(() => null),
       ]);
+      let nextExercices: ApiExerciceRow[] = [];
       if (res.ok) {
         const json = await res.json();
-        setExercices((json.exercices as ApiExerciceRow[]) ?? []);
+        nextExercices = (json.exercices as ApiExerciceRow[]) ?? [];
+        setExercices(nextExercices);
       }
       if (matRes && matRes.ok) {
         const matJson = await matRes.json().catch(() => ({}));
@@ -130,6 +132,7 @@ export default function MonSuiviExercicesPage() {
           setMatiereNames(matJson.matieres.map((m: { nom: string }) => m.nom));
         }
       }
+      return nextExercices;
     } finally {
       setIsLoading(false);
     }
@@ -289,9 +292,22 @@ export default function MonSuiviExercicesPage() {
         return;
       }
 
-      showToast(`Copie envoyée pour « ${submittingExo.titre} » !`);
+      const submittedId = submittingExo.id;
+      const submittedTitle = submittingExo.titre;
       setSubmittingExo(null);
-      await loadExercices();
+      const freshList = await loadExercices();
+      const updatedExo = freshList.find((item) => item.id === submittedId);
+      if (
+        updatedExo &&
+        (updatedExo.correction_texte || updatedExo.correction_fichier_url)
+      ) {
+        setSelectedExo(updatedExo);
+        showToast(
+          `Copie envoyée pour « ${submittedTitle} » ! Le corrigé officiel est maintenant débloqué.`
+        );
+      } else {
+        showToast(`Copie envoyée pour « ${submittedTitle} » !`);
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -482,21 +498,22 @@ export default function MonSuiviExercicesPage() {
                           À faire
                         </span>
                       )}
-                      {exo.has_correction && !isCorrected && (
+                      {exo.has_correction && !isSubmitted && !isCorrected && (
                         <span
                           className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-600 border border-stone-200/80"
-                          title="Le corrigé officiel sera débloqué après correction de ta copie"
+                          title="Le corrigé officiel sera débloqué dès que tu auras déposé ta copie"
                         >
                           <Lock className="w-3 h-3" />
-                          <span>Corrigé après correction</span>
+                          <span>Corrigé après envoi</span>
                         </span>
                       )}
-                      {isCorrected && (exo.correction_texte || exo.correction_fichier_url) && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#0F3833]/10 text-[#0F3833] border border-[#0F3833]/20">
-                          <BookOpenCheck className="w-3 h-3" />
-                          <span>Corrigé débloqué</span>
-                        </span>
-                      )}
+                      {(isSubmitted || isCorrected) &&
+                        (exo.correction_texte || exo.correction_fichier_url) && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#0F3833]/10 text-[#0F3833] border border-[#0F3833]/20">
+                            <BookOpenCheck className="w-3 h-3" />
+                            <span>Corrigé débloqué</span>
+                          </span>
+                        )}
                     </div>
 
                     <h3 className="font-bold text-stone-900 text-base mt-1.5">
@@ -522,7 +539,10 @@ export default function MonSuiviExercicesPage() {
                     onClick={() => setSelectedExo(exo)}
                     className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-stone-200 text-stone-700 hover:bg-stone-50 transition-colors"
                   >
-                    {isCorrected ? 'Voir correction' : 'Consignes'}
+                    {isCorrected ||
+                    (isSubmitted && (exo.correction_texte || exo.correction_fichier_url))
+                      ? 'Voir le corrigé'
+                      : 'Consignes'}
                   </button>
                   {!isCorrected &&
                     (isInteractiveQuiz ? (
@@ -995,10 +1015,10 @@ export default function MonSuiviExercicesPage() {
 
             {submittingExo.has_correction && (
               <div className="flex items-start gap-2.5 p-3 rounded-xl bg-[#FAF8F4] border border-stone-200 text-xs text-stone-600">
-                <Lock className="w-3.5 h-3.5 text-stone-500 shrink-0 mt-0.5" />
+                <BookOpenCheck className="w-3.5 h-3.5 text-[#0F3833] shrink-0 mt-0.5" />
                 <span>
-                  Une fois ta copie corrigée par ton enseignant, le corrigé officiel de cet
-                  exercice sera automatiquement débloqué.
+                  Dès l&apos;envoi de ta copie, le corrigé officiel de cet exercice sera
+                  automatiquement débloqué et affiché.
                 </span>
               </div>
             )}
