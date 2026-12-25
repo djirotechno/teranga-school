@@ -96,6 +96,9 @@ ALTER TABLE public.religion_documents
 ALTER TABLE public.religion_documents
   ADD COLUMN IF NOT EXISTS thumbnail_url TEXT;
 
+ALTER TABLE public.religion_documents
+  ADD COLUMN IF NOT EXISTS vues_count INTEGER NOT NULL DEFAULT 0;
+
 CREATE INDEX IF NOT EXISTS idx_religion_documents_statut_created
   ON public.religion_documents (statut, created_at DESC);
 
@@ -121,6 +124,37 @@ CREATE TABLE IF NOT EXISTS public.religion_commentaires_likes (
   created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (commentaire_id, user_id)
 );
+
+-- 3e. Codes de parrainage (créés uniquement par l'admin, utilisables à l'inscription)
+CREATE TABLE IF NOT EXISTS public.codes_parrainage (
+  id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  code                TEXT NOT NULL UNIQUE,
+  label               TEXT NOT NULL DEFAULT '',
+  description         TEXT NOT NULL DEFAULT '',
+  max_utilisations    INTEGER,
+  utilisations_count  INTEGER NOT NULL DEFAULT 0,
+  is_active           BOOLEAN NOT NULL DEFAULT TRUE,
+  expires_at          TIMESTAMPTZ,
+  created_by          UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_codes_parrainage_active_created
+  ON public.codes_parrainage (is_active, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS public.parrainage_utilisations (
+  id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  code_id    UUID NOT NULL REFERENCES public.codes_parrainage(id) ON DELETE CASCADE,
+  eleve_id   UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS parrainage_utilisations_eleve_uidx
+  ON public.parrainage_utilisations (eleve_id);
+
+CREATE INDEX IF NOT EXISTS idx_parrainage_utilisations_code_created
+  ON public.parrainage_utilisations (code_id, created_at DESC);
 
 -- 4. Donner les droits au rôle applicatif `teranga` (si présent et non propriétaire)
 DO $$

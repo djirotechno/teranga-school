@@ -604,7 +604,7 @@ export default function MesCoursPage() {
                   <div className="flex items-center justify-between text-xs text-stone-500">
                     <span className="flex items-center gap-1.5">
                       <Eye className="w-3.5 h-3.5" />
-                      {cours.vues_count} vues
+                      {cours.vues_count} vue{cours.vues_count > 1 ? 's' : ''}
                     </span>
                     {(() => {
                       const isFutureScheduled =

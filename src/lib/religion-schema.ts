@@ -5,7 +5,12 @@ import { isReligionMatiere } from "@/lib/constants/religion";
 
 const globalForReligion = globalThis as unknown as {
   terangaReligionReady?: Promise<void>;
+  terangaReligionHasVuesCount?: boolean;
 };
+
+export function hasReligionVuesCountColumn(): boolean {
+  return Boolean(globalForReligion.terangaReligionHasVuesCount);
+}
 
 function isPermissionDeniedError(err: unknown): boolean {
   const anyErr = err as { code?: string; cause?: { code?: string } } | null;
@@ -64,6 +69,7 @@ export async function ensureReligionSchema(): Promise<void> {
               taille_octets  INTEGER NOT NULL DEFAULT 0,
               nombre_pages   INTEGER,
               duree_secondes INTEGER NOT NULL DEFAULT 0,
+              vues_count     INTEGER NOT NULL DEFAULT 0,
               auteur_id      UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
               statut         public.publication_status NOT NULL DEFAULT 'publie',
               created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -74,6 +80,7 @@ export async function ensureReligionSchema(): Promise<void> {
             CREATE INDEX IF NOT EXISTS idx_religion_documents_statut_created
               ON public.religion_documents (statut, created_at DESC);
           `);
+          globalForReligion.terangaReligionHasVuesCount = true;
         } catch (err) {
           if (!isPermissionDeniedError(err)) throw err;
           console.warn(
@@ -86,16 +93,18 @@ export async function ensureReligionSchema(): Promise<void> {
           FROM information_schema.columns
           WHERE table_schema = 'public'
             AND table_name = 'religion_documents'
-            AND column_name IN ('type', 'duree_secondes', 'thumbnail_url');
+            AND column_name IN ('type', 'duree_secondes', 'thumbnail_url', 'vues_count');
         `);
         const existingCols = new Set(
           typeCol.rows.map((r) => String((r as { column_name?: string }).column_name ?? ""))
         );
+        globalForReligion.terangaReligionHasVuesCount = existingCols.has("vues_count");
 
         if (
           !existingCols.has("type") ||
           !existingCols.has("duree_secondes") ||
-          !existingCols.has("thumbnail_url")
+          !existingCols.has("thumbnail_url") ||
+          !existingCols.has("vues_count")
         ) {
           try {
             if (!existingCols.has("type")) {
@@ -115,6 +124,13 @@ export async function ensureReligionSchema(): Promise<void> {
                 ALTER TABLE public.religion_documents
                   ADD COLUMN IF NOT EXISTS thumbnail_url TEXT;
               `);
+            }
+            if (!existingCols.has("vues_count")) {
+              await db.execute(sql`
+                ALTER TABLE public.religion_documents
+                  ADD COLUMN IF NOT EXISTS vues_count INTEGER NOT NULL DEFAULT 0;
+              `);
+              globalForReligion.terangaReligionHasVuesCount = true;
             }
           } catch (err) {
             if (!isPermissionDeniedError(err)) throw err;

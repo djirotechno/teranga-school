@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { abonnements } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import { getUserPole } from "@/types/user";
 
 export const dynamic = "force-dynamic";
 
@@ -26,10 +27,14 @@ export async function POST(request: Request) {
     }
 
     // Prix calculé côté serveur uniquement
-    const planNom =
-      parsed.data.plan === "annuel"
-        ? "Pack Terminale Annuel"
-        : "Pack Terminale Mensuel";
+    const isReligionPole = getUserPole(profile.preferences) === "religion";
+    const planNom = isReligionPole
+      ? parsed.data.plan === "annuel"
+        ? "Pack Religion Annuel"
+        : "Pack Religion Mensuel"
+      : parsed.data.plan === "annuel"
+      ? "Pack Terminale Annuel"
+      : "Pack Terminale Mensuel";
     const montantXof = parsed.data.plan === "annuel" ? 15000 : 1500;
     const paytechRef = `PT-SN-${Date.now().toString().slice(-6)}`;
 

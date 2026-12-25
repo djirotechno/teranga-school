@@ -13,6 +13,8 @@ import {
   profiles,
 } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import { isReligionMatiere } from "@/lib/constants/religion";
+import { getUserPole } from "@/types/user";
 
 export const dynamic = "force-dynamic";
 
@@ -183,6 +185,50 @@ export async function GET() {
     return `${list[0].matiereNom} (+${list.length - 1})`;
   };
 
+  const studentPole =
+    profile.role === "eleve" ? getUserPole(profile.preferences) : null;
+
+  const filteredTeachers = teacherRows
+    .map((t) => {
+      const fullList = matsByTeacher.get(t.id) ?? [];
+      const list =
+        studentPole === "religion"
+          ? fullList.filter((m) => isReligionMatiere({ nom: m.matiereNom }))
+          : studentPole === "ecole"
+          ? fullList.filter((m) => !isReligionMatiere({ nom: m.matiereNom }))
+          : fullList;
+
+      if (studentPole === "religion" && list.length === 0) {
+        return null;
+      }
+      if (studentPole === "ecole" && fullList.length > 0 && list.length === 0) {
+        return null;
+      }
+
+      const subjectLabel =
+        list.length === 0
+          ? null
+          : list.length <= 2
+          ? list.map((x) => x.matiereNom).join(" · ")
+          : `${list[0].matiereNom} (+${list.length - 1})`;
+
+      return {
+        id: t.id,
+        full_name: t.fullName,
+        matiere_id: list[0]?.matiereId ?? null,
+        matiere_nom: subjectLabel,
+        matieres: list.map((m) => ({ id: m.matiereId, nom: m.matiereNom })),
+      };
+    })
+    .filter((t): t is NonNullable<typeof t> => t !== null);
+
+  const filteredAllMatRows =
+    studentPole === "religion"
+      ? allMatRows.filter((m) => isReligionMatiere(m))
+      : studentPole === "ecole"
+      ? allMatRows.filter((m) => !isReligionMatiere(m))
+      : allMatRows;
+
   return NextResponse.json({
     conversations: convRows.map((c) => {
       const eleve = profileMap.get(c.eleveId);
@@ -226,16 +272,7 @@ export async function GET() {
         })),
       };
     }),
-    teachers: teacherRows.map((t) => {
-      const list = matsByTeacher.get(t.id) ?? [];
-      return {
-        id: t.id,
-        full_name: t.fullName,
-        matiere_id: list[0]?.matiereId ?? null,
-        matiere_nom: getTeacherSubjectLabel(t.id),
-        matieres: list.map((m) => ({ id: m.matiereId, nom: m.matiereNom })),
-      };
-    }),
+    teachers: filteredTeachers,
     students: studentRows.map((s) => ({
       id: s.id,
       full_name: s.fullName,
@@ -246,7 +283,7 @@ export async function GET() {
       id: m.matiereId,
       nom: m.matiereNom,
     })),
-    matieres: allMatRows,
+    matieres: filteredAllMatRows,
   });
 }
 

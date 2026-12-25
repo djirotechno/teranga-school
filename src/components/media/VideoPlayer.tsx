@@ -34,6 +34,7 @@ interface VideoPlayerProps {
   initialPositionSeconds?: number;
   onProgressUpdate?: (percent: number, positionSeconds?: number) => void;
   onTimeChange?: (currentSeconds: number) => void;
+  onPlayStart?: () => void;
   onEnded?: () => void;
   className?: string;
 }
@@ -60,6 +61,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
   initialPositionSeconds = 0,
   onProgressUpdate,
   onTimeChange,
+  onPlayStart,
   onEnded,
   className = '',
 }, ref) {
@@ -78,12 +80,53 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
   const [isBuffering, setIsBuffering] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isScreenShieldActive, setIsScreenShieldActive] = useState(false);
+  const [showControls, setShowControls] = useState(true);
   const playerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const hideControlsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastAutoRefreshAtRef = useRef<number>(0);
   const resumeTimeRef = useRef<number | null>(null);
+  const hasTriggeredPlayRef = useRef<boolean>(false);
   const onTimeChangeRef = useRef(onTimeChange);
   onTimeChangeRef.current = onTimeChange;
+  const onPlayStartRef = useRef(onPlayStart);
+  onPlayStartRef.current = onPlayStart;
+
+  const triggerPlayStartOnce = () => {
+    if (!hasTriggeredPlayRef.current) {
+      hasTriggeredPlayRef.current = true;
+      onPlayStartRef.current?.();
+    }
+  };
+
+  const clearHideControlsTimer = () => {
+    if (hideControlsTimerRef.current) {
+      clearTimeout(hideControlsTimerRef.current);
+      hideControlsTimerRef.current = null;
+    }
+  };
+
+  const revealControlsTemporarily = () => {
+    setShowControls(true);
+    clearHideControlsTimer();
+    hideControlsTimerRef.current = setTimeout(() => {
+      setShowControls(false);
+    }, 2500);
+  };
+
+  useEffect(() => {
+    return () => clearHideControlsTimer();
+  }, []);
+
+  useEffect(() => {
+    if (isPlaying) {
+      clearHideControlsTimer();
+      setShowControls(false);
+    } else {
+      clearHideControlsTimer();
+      setShowControls(true);
+    }
+  }, [isPlaying]);
 
   useEffect(() => {
     setProgress(initialProgressPercent);
@@ -92,10 +135,19 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
     setIsPlaying(false);
     setIsBuffering(false);
     setLoadError(null);
+    setShowControls(true);
     lastAutoRefreshAtRef.current = 0;
     resumeTimeRef.current = null;
+    hasTriggeredPlayRef.current = false;
     onTimeChangeRef.current?.(initialPositionSeconds);
-  }, [mediaUrl, initialProgressPercent, initialPositionSeconds, durationSeconds]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mediaUrl]);
+
+  useEffect(() => {
+    if (durationSeconds > 0) {
+      setTotalSeconds((prev) => (prev > 0 ? prev : durationSeconds));
+    }
+  }, [durationSeconds]);
 
   useImperativeHandle(
     ref,
@@ -116,8 +168,10 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
             onTimeChange?.(rounded);
             onProgressUpdate?.(pct, rounded);
             if (autoPlay) {
-              vid.play().catch(() => {});
-              setIsPlaying(true);
+              vid
+                .play()
+                .then(() => setIsPlaying(true))
+                .catch(() => setIsPlaying(false));
             }
           } else {
             resumeTimeRef.current = safeSeconds;
@@ -224,6 +278,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
     if (hasRealVideo) return;
     let interval: NodeJS.Timeout;
     if (isPlaying) {
+      triggerPlayStartOnce();
       interval = setInterval(() => {
         setProgress((prev) => {
           if (prev >= 100) {
@@ -246,8 +301,10 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
   const togglePlay = () => {
     if (hasRealVideo && videoRef.current) {
       if (videoRef.current.paused) {
-        videoRef.current.play().catch(() => {});
-        setIsPlaying(true);
+        videoRef.current
+          .play()
+          .then(() => setIsPlaying(true))
+          .catch(() => setIsPlaying(false));
       } else {
         videoRef.current.pause();
         setIsPlaying(false);
@@ -333,11 +390,23 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
   const displayCurrentTime =
     totalSeconds > 0 ? formatClock(currentSeconds) : formatClock(Math.round((progress / 100) * 1104));
   const displayDuration = totalSeconds > 0 ? formatClock(totalSeconds) : duration;
+  const controlsVisible = !isPlaying || showControls || showSpeedMenu;
 
   return (
     <div
       ref={playerRef}
       onContextMenu={(e) => e.preventDefault()}
+      onMouseMove={() => {
+        if (isPlaying) {
+          revealControlsTemporarily();
+        }
+      }}
+      onMouseLeave={() => {
+        if (isPlaying && !showSpeedMenu) {
+          clearHideControlsTimer();
+          setShowControls(false);
+        }
+      }}
       className={`relative w-full aspect-video rounded-3xl overflow-hidden bg-stone-950 shadow-lg group select-none ${className}`}
     >
       {/* Real Video or Clean Stage (sans miniature) */}
@@ -372,6 +441,9 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
           }}
           onTimeUpdate={(e) => {
             const vid = e.currentTarget;
+            if (!vid.paused) {
+              setIsPlaying((prev) => (prev ? prev : true));
+            }
             if (!Number.isFinite(vid.duration) || vid.duration <= 0) return;
             const pct = Math.min(100, Math.round((vid.currentTime / vid.duration) * 100));
             const rounded = Math.round(vid.currentTime);
@@ -383,11 +455,13 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
           onPlay={() => {
             setIsPlaying(true);
             setLoadError(null);
+            triggerPlayStartOnce();
           }}
           onPlaying={() => {
             setIsPlaying(true);
             setIsBuffering(false);
             setLoadError(null);
+            triggerPlayStartOnce();
           }}
           onPause={() => {
             setIsPlaying(false);
@@ -490,26 +564,24 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
         </div>
       )}
 
-      {/* Large Center Play/Pause Trigger */}
-      {!loadError && !isBuffering && (
+      {/* Large Center Play Trigger (uniquement en pause) */}
+      {!isPlaying && !loadError && !isBuffering && (
         <button
           type="button"
           onClick={togglePlay}
-          aria-label={isPlaying ? 'Mettre en pause' : 'Lire la vidéo'}
-          className={`absolute inset-0 m-auto w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/90 text-stone-900 flex items-center justify-center shadow-2xl transition-all duration-300 hover:scale-110 hover:bg-white cursor-pointer ${
-            isPlaying ? 'opacity-0 group-hover:opacity-90' : 'opacity-100 scale-100'
-          }`}
+          aria-label="Lire la vidéo"
+          className="absolute inset-0 m-auto w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/90 text-stone-900 flex items-center justify-center shadow-2xl transition-all duration-300 hover:scale-110 hover:bg-white cursor-pointer"
         >
-          {isPlaying ? (
-            <Pause className="w-7 h-7 sm:w-8 sm:h-8 fill-current" />
-          ) : (
-            <Play className="w-7 h-7 sm:w-8 sm:h-8 fill-current ml-1" />
-          )}
+          <Play className="w-7 h-7 sm:w-8 sm:h-8 fill-current ml-1" />
         </button>
       )}
 
       {/* Top Bar inside Player */}
-      <div className="absolute top-0 inset-x-0 p-4 sm:p-5 flex items-center justify-between text-white/90 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+      <div
+        className={`absolute top-0 inset-x-0 p-4 sm:p-5 flex items-center justify-between text-white/90 transition-opacity duration-300 pointer-events-none ${
+          controlsVisible ? 'opacity-100' : 'opacity-0'
+        }`}
+      >
         <h3 className="font-bold text-sm sm:text-base drop-shadow-md truncate max-w-lg">
           {title}
         </h3>
@@ -518,8 +590,12 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
         </div>
       </div>
 
-      {/* Bottom Controls Bar */}
-      <div className="absolute bottom-0 inset-x-0 p-3 sm:p-5 flex flex-col gap-2.5 bg-gradient-to-t from-black/95 via-black/70 to-transparent transition-opacity opacity-90 group-hover:opacity-100">
+      {/* Bottom Controls Bar (masquée pendant la lecture) */}
+      <div
+        className={`absolute bottom-0 inset-x-0 p-3 sm:p-5 flex flex-col gap-2.5 bg-gradient-to-t from-black/95 via-black/70 to-transparent transition-opacity duration-300 ${
+          controlsVisible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        }`}
+      >
         {/* Progress Bar Scrubber */}
         <div
           onClick={handleSeek}

@@ -2,7 +2,7 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/db";
@@ -11,10 +11,12 @@ import { requireApiAuth } from "@/lib/auth-guard";
 import { canAccessVideoByMediaPath } from "@/lib/subscription-access";
 import {
   createPresignedDownloadUrl,
+  createSignedMediaCdnUrl,
   getMimeTypeForFilename,
   getUploadsBaseDir,
   getVideoPresignTtlSeconds,
   isBlockedDirectMediaAccess,
+  isMediaCdnEnabled,
   isS3Enabled,
   isValidBucket,
   readUploadedFile,
@@ -92,7 +94,7 @@ export async function GET(
   const filename = safeSegments[safeSegments.length - 1];
 
   // Contrôle strict sur les corrigés PDF d'exercices :
-  // un élève ne peut ouvrir le fichier de correction qu'une fois sa copie corrigée par l'enseignant.
+  // un élève peut ouvrir le fichier de correction dès qu'il a déposé sa réponse ('envoye' ou 'corrige').
   if (
     bucket === "bibliotheque-pdf" &&
     safeSegments[0] === "exercices-corriges" &&
@@ -112,23 +114,23 @@ export async function GET(
       );
     }
 
-    const [gradedSubmission] = await db
+    const [submittedRow] = await db
       .select({ id: soumissionsExercices.id })
       .from(soumissionsExercices)
       .where(
         and(
           eq(soumissionsExercices.exerciceId, exoRow.id),
           eq(soumissionsExercices.eleveId, profile.id),
-          eq(soumissionsExercices.statut, "corrige")
+          inArray(soumissionsExercices.statut, ["envoye", "corrige"])
         )
       )
       .limit(1);
 
-    if (!gradedSubmission) {
+    if (!submittedRow) {
       return NextResponse.json(
         {
           error:
-            "La correction officielle sera accessible dès que votre enseignant aura corrigé votre copie.",
+            "La correction officielle sera accessible dès que vous aurez déposé votre réponse.",
           code: "CORRECTION_LOCKED",
         },
         { status: 403 }
@@ -156,17 +158,25 @@ export async function GET(
     }
   }
 
-  // Pour les vidéos lourdes sur RustFS/S3 : redirection 302 vers une URL présignée courte (3 min par défaut)
-  // Les notes vocales (légères) sont servies en same-origin ci-dessous avec HTTP Range (206)
-  // pour garantir une lecture fiable sans problème CORS/redirect sur tous les navigateurs.
+  // Pour les vidéos lourdes sur R2/RustFS :
+  // - Si le Cloudflare Worker CDN protégé est configuré (MEDIA_CDN_URL + MEDIA_CDN_SIGNING_SECRET),
+  //   redirection 302 vers une URL HMAC signée servie depuis le cache Edge Cloudflare (rapide au Sénégal).
+  // - Sinon, redirection 302 vers une URL présignée S3 directe.
   if (bucket === "cours-videos" && isS3Enabled()) {
     const safeKey = safeSegments.join("/");
-    const signedUrl = await createPresignedDownloadUrl({
-      bucket,
-      key: safeKey,
-      expiresInSeconds: getVideoPresignTtlSeconds(),
-    });
-    return NextResponse.redirect(signedUrl, {
+    const expiresInSeconds = getVideoPresignTtlSeconds();
+    const targetUrl = isMediaCdnEnabled()
+      ? createSignedMediaCdnUrl({
+          bucket,
+          key: safeKey,
+          expiresInSeconds,
+        })
+      : await createPresignedDownloadUrl({
+          bucket,
+          key: safeKey,
+          expiresInSeconds,
+        });
+    return NextResponse.redirect(targetUrl, {
       status: 302,
       headers: {
         "Cache-Control": "private, no-store",

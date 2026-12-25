@@ -1,10 +1,20 @@
 import { NextResponse } from "next/server";
-import { eq, or, sql } from "drizzle-orm";
+import { and, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { profiles, user } from "@/db/schema";
+import {
+  codesParrainage,
+  parrainageUtilisations,
+  profiles,
+  user,
+} from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { resolveNiveauForDb } from "@/lib/niveau-enum";
+import {
+  ensureParrainageSchema,
+  normalizeReferralCode,
+  validateReferralCodeAvailability,
+} from "@/lib/parrainage-schema";
 import {
   extractSenegalLocalDigits,
   normalizeSenegalPhone,
@@ -34,6 +44,11 @@ const registerSchema = z.object({
     .string()
     .min(8, "Le mot de passe doit contenir au moins 8 caractères.")
     .max(128),
+  etablissement: z
+    .string()
+    .trim()
+    .min(2, "Le nom de ton établissement est obligatoire.")
+    .max(160, "Le nom de l'établissement est trop long."),
   niveau: z
     .enum(["Terminale", "Première", "Seconde", "Troisième", "Autre"])
     .optional()
@@ -42,6 +57,14 @@ const registerSchema = z.object({
     .enum(["L", "L1", "L2", "S", "S1", "S2", "G", "Autre"])
     .optional()
     .default("L"),
+  pole: z.enum(["ecole", "religion"]).optional().default("ecole"),
+  code_parrainage: z
+    .string()
+    .trim()
+    .max(40)
+    .optional()
+    .nullable()
+    .transform((v) => (v && v.length > 0 ? v : null)),
 });
 
 export async function POST(request: Request) {
@@ -55,7 +78,16 @@ export async function POST(request: Request) {
       );
     }
 
-    const { full_name, email: optionalEmail, password, niveau, serie } = parsed.data;
+    const {
+      full_name,
+      email: optionalEmail,
+      password,
+      pole,
+      etablissement,
+      code_parrainage: rawReferralCode,
+    } = parsed.data;
+    const niveau = pole === "religion" ? "Autre" : parsed.data.niveau;
+    const serie = pole === "religion" ? "Autre" : parsed.data.serie;
     const normalizedPhone = normalizeSenegalPhone(parsed.data.phone);
     const localDigits = extractSenegalLocalDigits(parsed.data.phone);
 
@@ -122,6 +154,49 @@ export async function POST(request: Request) {
       }
     }
 
+    // 2b. Valider le code de parrainage si renseigné
+    let matchedReferralCode: { id: string; code: string } | null = null;
+    if (rawReferralCode) {
+      const normalizedCode = normalizeReferralCode(rawReferralCode);
+      if (!normalizedCode) {
+        return NextResponse.json(
+          { error: "Le format du code de parrainage est invalide." },
+          { status: 400 }
+        );
+      }
+
+      const parrainageReady = await ensureParrainageSchema();
+      if (!parrainageReady) {
+        return NextResponse.json(
+          { error: "Le système de parrainage est temporairement indisponible." },
+          { status: 503 }
+        );
+      }
+
+      const [codeRow] = await db
+        .select({
+          id: codesParrainage.id,
+          code: codesParrainage.code,
+          isActive: codesParrainage.isActive,
+          expiresAt: codesParrainage.expiresAt,
+          maxUtilisations: codesParrainage.maxUtilisations,
+          utilisationsCount: codesParrainage.utilisationsCount,
+        })
+        .from(codesParrainage)
+        .where(eq(codesParrainage.code, normalizedCode))
+        .limit(1);
+
+      const check = validateReferralCodeAvailability(codeRow ?? null);
+      if (!check.valid || !codeRow) {
+        return NextResponse.json(
+          { error: check.reason ?? "Code de parrainage invalide." },
+          { status: 400 }
+        );
+      }
+
+      matchedReferralCode = { id: codeRow.id, code: codeRow.code };
+    }
+
     // 3. Générer l'identifiant interne Better Auth côté serveur si aucun e-mail fourni
     const authEmail = optionalEmail ?? phoneToInternalEmail(normalizedPhone);
     const dbNiveau = await resolveNiveauForDb(niveau);
@@ -163,13 +238,57 @@ export async function POST(request: Request) {
       );
     }
 
-    // Sécurité supplémentaire : s'assurer que profiles.email = null lorsqu'aucun e-mail réel n'a été fourni
-    if (!optionalEmail) {
-      await db
-        .update(profiles)
-        .set({ email: null })
-        .where(eq(profiles.phone, normalizedPhone))
-        .catch(() => {});
+    // Persister l'établissement et le pôle (ecole | religion) dans profiles et s'assurer que profiles.email = null sans e-mail réel
+    const [updatedProfile] = await db
+      .update(profiles)
+      .set({
+        ...(optionalEmail ? {} : { email: null }),
+        etablissement,
+        preferences: {
+          wolof_support: false,
+          notif_forum: true,
+          notif_cours: true,
+          notif_rappels: true,
+          pole,
+        },
+      })
+      .where(eq(profiles.phone, normalizedPhone))
+      .returning({ id: profiles.id })
+      .catch(() => [] as Array<{ id: string }>);
+
+    // Enregistrer l'utilisation du code de parrainage si un code valide a été fourni
+    if (matchedReferralCode && updatedProfile?.id) {
+      try {
+        const [incremented] = await db
+          .update(codesParrainage)
+          .set({
+            utilisationsCount: sql`${codesParrainage.utilisationsCount} + 1`,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(codesParrainage.id, matchedReferralCode.id),
+              eq(codesParrainage.isActive, true),
+              or(
+                isNull(codesParrainage.maxUtilisations),
+                lt(codesParrainage.utilisationsCount, codesParrainage.maxUtilisations)
+              )
+            )
+          )
+          .returning({ id: codesParrainage.id });
+
+        if (incremented) {
+          await db
+            .insert(parrainageUtilisations)
+            .values({
+              codeId: matchedReferralCode.id,
+              eleveId: updatedProfile.id,
+            })
+            .onConflictDoNothing();
+        }
+      } catch (refErr) {
+        console.error("[POST /api/auth/register] parrainage record error:", refErr);
+      }
     }
 
     return signUpResponse;

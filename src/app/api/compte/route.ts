@@ -149,7 +149,10 @@ export async function PATCH(request: Request) {
       userPatch.image = d.avatar_url || null;
     }
     if (d.preferences !== undefined) {
-      profilePatch.preferences = d.preferences;
+      profilePatch.preferences = {
+        ...(profile.preferences ?? {}),
+        ...d.preferences,
+      };
     }
 
     if (Object.keys(profilePatch).length > 0) {

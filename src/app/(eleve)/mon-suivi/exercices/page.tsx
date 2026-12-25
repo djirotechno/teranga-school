@@ -797,23 +797,24 @@ export default function MonSuiviExercicesPage() {
               </div>
             )}
 
-            {selectedExo.soumission?.statut !== 'corrige' && selectedExo.has_correction && (
-              <div className="p-4 rounded-2xl bg-[#FAF8F4] border border-stone-200 flex items-start gap-3">
-                <div className="w-9 h-9 rounded-xl bg-stone-200/70 text-stone-600 flex items-center justify-center shrink-0 mt-0.5">
-                  <Lock className="w-4 h-4" />
+            {selectedExo.soumission?.statut !== 'envoye' &&
+              selectedExo.soumission?.statut !== 'corrige' &&
+              selectedExo.has_correction && (
+                <div className="p-4 rounded-2xl bg-[#FAF8F4] border border-stone-200 flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-stone-200/70 text-stone-600 flex items-center justify-center shrink-0 mt-0.5">
+                    <Lock className="w-4 h-4" />
+                  </div>
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-bold text-stone-800 uppercase tracking-wide">
+                      Corrigé officiel verrouillé
+                    </p>
+                    <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
+                      Fais l’exercice et dépose ta réponse avec ton raisonnement. Le corrigé
+                      officiel sera débloqué automatiquement dès que tu auras déposé ta réponse.
+                    </p>
+                  </div>
                 </div>
-                <div className="space-y-0.5">
-                  <p className="text-xs font-bold text-stone-800 uppercase tracking-wide">
-                    Corrigé officiel verrouillé
-                  </p>
-                  <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
-                    {selectedExo.soumission?.statut === 'envoye'
-                      ? 'Ta copie a bien été envoyée. Le corrigé officiel de l’enseignant sera débloqué automatiquement dès que ton professeur l’aura corrigée.'
-                      : 'Fais l’exercice et dépose ta réponse avec ton raisonnement. Le corrigé officiel sera débloqué automatiquement une fois ta copie corrigée par l’enseignant.'}
-                  </p>
-                </div>
-              </div>
-            )}
+              )}
 
             {selectedExo.soumission?.statut === 'corrige' && (
               <div className="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200 space-y-2">
@@ -833,7 +834,8 @@ export default function MonSuiviExercicesPage() {
               </div>
             )}
 
-            {selectedExo.soumission?.statut === 'corrige' &&
+            {(selectedExo.soumission?.statut === 'envoye' ||
+              selectedExo.soumission?.statut === 'corrige') &&
               (selectedExo.correction_texte || selectedExo.correction_fichier_url) && (
                 <div className="p-4 sm:p-5 rounded-2xl bg-[#0F3833]/[0.04] border border-[#0F3833]/20 space-y-3">
                   <div className="flex items-center gap-2">

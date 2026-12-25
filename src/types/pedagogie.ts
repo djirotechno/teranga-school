@@ -78,6 +78,8 @@ export interface CoursItem {
   thumbnail_url: string | null;
   duree_secondes: number;
   vues_count: number;
+  likes_count?: number;
+  is_liked?: boolean;
   commentaires_count?: number;
   statut: PublicationStatus;
   published_at: string | null;
@@ -203,6 +205,8 @@ export interface ChapitreCoursApiItem {
   thumbnail_url: string | null;
   duree_secondes: number;
   vues_count: number;
+  likes_count?: number;
+  is_liked?: boolean;
   commentaires_count?: number;
   ordre: number;
   enseignant_nom: string | null;

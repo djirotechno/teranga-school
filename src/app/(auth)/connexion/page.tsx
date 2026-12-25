@@ -3,16 +3,20 @@
 import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Mail, Lock, Eye, EyeOff } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, GraduationCap, MoonStar } from 'lucide-react';
 import { signIn, signOut } from '@/lib/auth-client';
-import { getHomePathForRole, type UserRole } from '@/types/user';
+import { getHomePathForRole, type UserPole, type UserRole } from '@/types/user';
 
 function ConnexionForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextParam = searchParams.get('next');
+  const poleParam = searchParams.get('pole');
   const errorParam = searchParams.get('error');
 
+  const [selectedPole, setSelectedPole] = useState<UserPole>(() =>
+    poleParam === 'religion' || nextParam?.startsWith('/religion') ? 'religion' : 'ecole'
+  );
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
@@ -63,8 +67,9 @@ function ConnexionForm() {
         return;
       }
 
-      // Récupération du rôle autoritaire via /api/me (fallback sur la session)
+      // Récupération du rôle et du pôle autoritaires via /api/me (fallback sur la session)
       let userRole: UserRole | undefined = (data.user as { role?: UserRole }).role;
+      let userPole: UserPole = 'ecole';
       try {
         const meRes = await fetch('/api/me', { cache: 'no-store' });
         if (meRes.status === 403) {
@@ -75,9 +80,14 @@ function ConnexionForm() {
           return;
         }
         if (meRes.ok) {
-          const meData = (await meRes.json()) as { profile?: { role?: UserRole } };
+          const meData = (await meRes.json()) as {
+            profile?: { role?: UserRole; pole?: UserPole };
+          };
           if (meData.profile?.role) {
             userRole = meData.profile.role;
+          }
+          if (meData.profile?.pole === 'religion') {
+            userPole = 'religion';
           }
         }
       } catch {
@@ -93,19 +103,28 @@ function ConnexionForm() {
         return;
       }
 
-      // Redirection vers le paramètre ?next= s'il est interne (hors /admin), sinon selon le rôle
-      if (
-        nextParam &&
-        nextParam.startsWith('/') &&
-        !nextParam.startsWith('//') &&
-        !nextParam.startsWith('/admin')
-      ) {
-        router.push(nextParam);
+      // Redirection vers le paramètre ?next= s'il est compatible avec le pôle de l'élève
+      const nextIsSafe =
+        Boolean(nextParam) &&
+        nextParam!.startsWith('/') &&
+        !nextParam!.startsWith('//') &&
+        !nextParam!.startsWith('/admin');
+      const nextMatchesPole =
+        userRole !== 'eleve'
+          ? true
+          : userPole === 'religion'
+          ? nextParam!.startsWith('/religion') ||
+            nextParam!.startsWith('/messages') ||
+            nextParam!.startsWith('/compte')
+          : !nextParam!.startsWith('/religion');
+
+      if (nextIsSafe && nextMatchesPole) {
+        router.push(nextParam!);
         router.refresh();
         return;
       }
 
-      const target = getHomePathForRole(userRole);
+      const target = getHomePathForRole(userRole, userPole);
       router.push(target);
       router.refresh();
     } catch {
@@ -117,10 +136,54 @@ function ConnexionForm() {
 
   return (
     <div className="w-full">
-      {/* Titre centré */}
-      <h1 className="text-2xl sm:text-[1.85rem] font-extrabold text-[#0B1E47] text-center tracking-tight mb-7">
-        Se connecter
-      </h1>
+      {/* En-tête centré identique à /inscription */}
+      <div className="text-center mb-5">
+        <span
+          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold mb-2.5 ${
+            selectedPole === 'religion'
+              ? 'bg-[#EBF4EE] text-[#236B48]'
+              : 'bg-[#FDB813]/20 text-[#0B1E47]'
+          }`}
+        >
+          {selectedPole === 'religion' ? (
+            <MoonStar className="w-3.5 h-3.5" />
+          ) : (
+            <GraduationCap className="w-3.5 h-3.5" />
+          )}
+          {selectedPole === 'religion' ? 'Pôle Religion' : 'Pôle École'}
+        </span>
+        <h1 className="text-2xl sm:text-[1.8rem] font-extrabold text-[#0B1E47] tracking-tight">
+          Se connecter
+        </h1>
+      </div>
+
+      {/* Sélecteur de pôle (École / Religion) identique à /inscription */}
+      <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#F3F4F6] border border-stone-200/80 mb-5">
+        <button
+          type="button"
+          onClick={() => setSelectedPole('ecole')}
+          className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+            selectedPole === 'ecole'
+              ? 'bg-[#0B1E47] text-white shadow-xs'
+              : 'text-stone-600 hover:text-[#0B1E47]'
+          }`}
+        >
+          <GraduationCap className="w-4 h-4" />
+          <span>Pôle École</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSelectedPole('religion')}
+          className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+            selectedPole === 'religion'
+              ? 'bg-[#0F3833] text-white shadow-xs'
+              : 'text-stone-600 hover:text-[#0F3833]'
+          }`}
+        >
+          <MoonStar className="w-4 h-4" />
+          <span>Pôle Religion</span>
+        </button>
+      </div>
 
       {/* Message d'erreur */}
       {errorMsg && (
@@ -231,7 +294,7 @@ function ConnexionForm() {
 
       {/* Bouton secondaire : Créer un compte */}
       <Link
-        href="/inscription"
+        href={`/inscription?pole=${selectedPole}`}
         className="w-full py-3.5 px-6 rounded-full font-extrabold text-[15px] bg-white hover:bg-[#0B1E47]/[0.04] active:bg-[#0B1E47]/[0.08] text-[#0B1E47] border-2 border-[#0B1E47] text-center block transition-all duration-200"
       >
         Créer un compte

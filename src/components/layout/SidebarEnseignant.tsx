@@ -42,11 +42,6 @@ export function SidebarEnseignant({ isOpen = false, onClose }: SidebarEnseignant
       icon: ClipboardCheck,
     },
     {
-      label: 'Forum',
-      href: '/enseignant/forum',
-      icon: Mic,
-    },
-    {
       label: 'Messages',
       href: '/enseignant/messages',
       icon: MessageSquare,

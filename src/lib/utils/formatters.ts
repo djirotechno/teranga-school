@@ -70,10 +70,16 @@ export function normalizeMatiereTag(nom?: string | null): string {
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
   if (n.includes('fran')) return 'Français';
-  if (n.includes('hist')) return 'Histoire-Géo';
+  if (n.includes('hist') && n.includes('geo')) return 'Histoire-Géo';
+  if (n.includes('hist')) return 'Histoire';
+  if (n.includes('geo')) return 'Géographie';
   if (n.includes('philo')) return 'Philosophie';
   if (n.includes('math')) return 'Mathématiques';
-  if (n.includes('phys') || n.includes('chim')) return 'Sciences Physiques';
+  if (n.includes('sciences physiques') || (n.includes('phys') && n.includes('chim'))) {
+    return 'Sciences Physiques';
+  }
+  if (n.includes('phys')) return 'Physique';
+  if (n.includes('chim')) return 'Chimie';
   if (n.includes('svt') || n.includes('sciences de la vie')) return 'SVT';
   return raw;
 }
@@ -82,14 +88,20 @@ export function getMatiereTagClasses(tag: string): string {
   switch (normalizeMatiereTag(tag)) {
     case 'Français':
       return 'bg-[#FBECE2] text-[#C85A2B] border-[#F4DACB]';
+    case 'Histoire':
     case 'Histoire-Géo':
       return 'bg-[#EBF4EE] text-[#236B48] border-[#C8EAD1]';
+    case 'Géographie':
+      return 'bg-[#E6F5F0] text-[#1D6F5A] border-[#C5E8DD]';
     case 'Philosophie':
       return 'bg-[#F0EDFA] text-[#6644B8] border-[#DDD6FE]';
     case 'Mathématiques':
       return 'bg-[#E6F0FA] text-[#1D63B8] border-[#C5DCF6]';
+    case 'Physique':
     case 'Sciences Physiques':
       return 'bg-[#FEF3E2] text-[#B86B1D] border-[#F7E0B8]';
+    case 'Chimie':
+      return 'bg-[#FFF1E6] text-[#C2410C] border-[#FED7AA]';
     case 'SVT':
       return 'bg-[#E8F6F1] text-[#157A5E] border-[#C1E8DA]';
     default:

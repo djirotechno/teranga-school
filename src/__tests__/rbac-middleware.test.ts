@@ -28,8 +28,10 @@ describe("RBAC middleware & role routing", () => {
     global.fetch = originalFetch;
   });
 
-  it("retourne le bon chemin d'accueil par rôle", () => {
+  it("retourne le bon chemin d'accueil par rôle et par pôle", () => {
     expect(getHomePathForRole("eleve")).toBe("/accueil");
+    expect(getHomePathForRole("eleve", "ecole")).toBe("/accueil");
+    expect(getHomePathForRole("eleve", "religion")).toBe("/religion");
     expect(getHomePathForRole("enseignant")).toBe("/enseignant");
     expect(getHomePathForRole("admin")).toBe("/admin");
     expect(getHomePathForRole(undefined)).toBe("/accueil");
@@ -81,8 +83,50 @@ describe("RBAC middleware & role routing", () => {
     const resAllowed = await middleware(makeRequest("/mon-suivi", "better-auth=ok"));
     expect(resAllowed.status).toBe(200);
 
+    // Un élève du pôle École est redirigé hors de /religion (séparation stricte)
+    const resReligion = await middleware(makeRequest("/religion", "better-auth=ok"));
+    expect(resReligion.status).toBe(307);
+    expect(resReligion.headers.get("location")).toBe("http://localhost:3000/accueil");
+  });
+
+  it("SEC-03b : isole strictement un élève du pôle Religion sur ses routes dédiées", async () => {
+    mockGetSessionCookie.mockReturnValue("session-token");
+    global.fetch = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            profile: { role: "eleve", pole: "religion", statut: "actif" },
+          }),
+          { status: 200 }
+        )
+      )
+    );
+
+    const resAccueil = await middleware(makeRequest("/accueil", "better-auth=ok"));
+    expect(resAccueil.status).toBe(307);
+    expect(resAccueil.headers.get("location")).toBe("http://localhost:3000/religion");
+
+    const resMatieres = await middleware(makeRequest("/matieres", "better-auth=ok"));
+    expect(resMatieres.status).toBe(307);
+    expect(resMatieres.headers.get("location")).toBe("http://localhost:3000/religion");
+
     const resReligion = await middleware(makeRequest("/religion", "better-auth=ok"));
     expect(resReligion.status).toBe(200);
+
+    const resReligionBiblio = await middleware(
+      makeRequest("/religion/bibliotheque", "better-auth=ok")
+    );
+    expect(resReligionBiblio.status).toBe(200);
+
+    const resReligionForum = await middleware(makeRequest("/religion/forum", "better-auth=ok"));
+    expect(resReligionForum.status).toBe(307);
+    expect(resReligionForum.headers.get("location")).toBe("http://localhost:3000/religion");
+
+    const resMessages = await middleware(makeRequest("/messages", "better-auth=ok"));
+    expect(resMessages.status).toBe(200);
+
+    const resCompte = await middleware(makeRequest("/compte", "better-auth=ok"));
+    expect(resCompte.status).toBe(200);
   });
 
   it("SEC-04 : bloque un enseignant qui tente d'accéder à /accueil ou /admin", async () => {

@@ -8,7 +8,6 @@ import {
   Sparkles,
   Clock,
   ArrowRight,
-  Mic,
   Library,
   Play,
   Loader2,
@@ -18,6 +17,7 @@ import {
   User,
   Calendar,
   ChevronLeft,
+  Eye,
 } from 'lucide-react';
 import { VideoPlayer, type VideoPlayerHandle } from '@/components/media/VideoPlayer';
 import { PdfViewerModal, type PdfModalFile } from '@/components/media/PdfViewerModal';
@@ -35,6 +35,7 @@ interface ReligionContentItem {
   taille_octets: number;
   nombre_pages: number | null;
   duree_secondes: number;
+  vues_count?: number;
   auteur_nom: string | null;
   commentaires_count?: number;
   created_at: string;
@@ -91,6 +92,36 @@ function categoryLabel(cat: 'islam' | 'ethique'): string {
 export default function ReligionPage() {
   const playerRef = useRef<VideoPlayerHandle>(null);
   const theaterRef = useRef<HTMLDivElement>(null);
+  const countedViewIdsRef = useRef<Set<string>>(new Set());
+
+  const recordReligionView = async (contenuId: string) => {
+    if (!contenuId || countedViewIdsRef.current.has(contenuId)) return;
+    countedViewIdsRef.current.add(contenuId);
+    try {
+      const res = await fetch(
+        `/api/religion/contenus/${encodeURIComponent(contenuId)}/view`,
+        {
+          method: 'POST',
+          credentials: 'include',
+        }
+      );
+      if (!res.ok) {
+        countedViewIdsRef.current.delete(contenuId);
+        return;
+      }
+      const json: { vues_count?: number } = await res.json();
+      if (typeof json.vues_count === 'number') {
+        const nextCount = json.vues_count;
+        setContenus((prev) =>
+          prev.map((item) =>
+            item.id === contenuId ? { ...item, vues_count: nextCount } : item
+          )
+        );
+      }
+    } catch {
+      countedViewIdsRef.current.delete(contenuId);
+    }
+  };
 
   const [contenus, setContenus] = useState<ReligionContentItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -197,13 +228,6 @@ export default function ReligionPage() {
                 <Library className="w-4 h-4" />
                 <span>Bibliothèque Religion</span>
               </Link>
-              <Link
-                href="/religion/forum"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white text-sm font-semibold transition-colors"
-              >
-                <Mic className="w-4 h-4" />
-                <span>Forum Religion</span>
-              </Link>
             </div>
           </div>
         </section>
@@ -230,13 +254,6 @@ export default function ReligionPage() {
                 <Library className="w-3.5 h-3.5 text-[#236B48]" />
                 <span>Bibliothèque</span>
               </Link>
-              <Link
-                href="/religion/forum"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-stone-200/80 text-xs font-semibold text-stone-700 hover:bg-stone-50"
-              >
-                <Mic className="w-3.5 h-3.5 text-[#E75A24]" />
-                <span>Forum</span>
-              </Link>
               <button
                 type="button"
                 onClick={() => setPlayingVideoId(null)}
@@ -261,6 +278,9 @@ export default function ReligionPage() {
                   mediaUrl={playingVideo.fichier_url}
                   thumbnailUrl={playingVideo.thumbnail_url ?? undefined}
                   onTimeChange={setCurrentVideoSeconds}
+                  onPlayStart={() => {
+                    void recordReligionView(playingVideo.id);
+                  }}
                 />
               </div>
 
@@ -276,6 +296,11 @@ export default function ReligionPage() {
                       {formatDuration(playingVideo.duree_secondes)}
                     </span>
                   )}
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-stone-100 text-stone-600 tabular-nums">
+                    <Eye className="w-3 h-3" />
+                    {playingVideo.vues_count ?? 0} vue
+                    {(playingVideo.vues_count ?? 0) > 1 ? 's' : ''}
+                  </span>
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-[#FBECE2] text-[#C85A2B]">
                     <MessageSquare className="w-3 h-3" />
                     {playingVideo.commentaires_count ?? 0} commentaire
@@ -416,10 +441,10 @@ export default function ReligionPage() {
                     Contenus en préparation
                   </span>
                   <Link
-                    href="/religion/forum"
+                    href="/religion/bibliotheque"
                     className="inline-flex items-center gap-1 text-xs font-semibold text-[#E75A24] hover:text-[#D04D1B] transition-colors"
                   >
-                    <span>Forum Religion</span>
+                    <span>Bibliothèque Religion</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
@@ -493,10 +518,16 @@ export default function ReligionPage() {
                         </div>
 
                         <div className="absolute bottom-2.5 left-3 right-3 z-10 flex items-center justify-between">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/70 text-white/90 text-[11px] font-medium">
-                            <MessageSquare className="w-3 h-3" />
-                            {commentCount}
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/70 text-white/90 text-[11px] font-medium tabular-nums">
+                              <Eye className="w-3 h-3" />
+                              {vid.vues_count ?? 0}
+                            </span>
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/70 text-white/90 text-[11px] font-medium tabular-nums">
+                              <MessageSquare className="w-3 h-3" />
+                              {commentCount}
+                            </span>
+                          </div>
                           <span className="px-2 py-0.5 rounded-md bg-black/80 text-white text-[11px] font-semibold tabular-nums">
                             {formatDuration(vid.duree_secondes)}
                           </span>

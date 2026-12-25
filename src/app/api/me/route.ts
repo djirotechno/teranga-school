@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth-guard";
+import { getUserPole } from "@/types/user";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,7 @@ export async function GET() {
     profile: {
       id: profile.id,
       role: profile.role,
+      pole: getUserPole(profile.preferences),
       full_name: profile.fullName,
       email: profile.email,
       phone: profile.phone,

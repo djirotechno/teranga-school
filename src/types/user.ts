@@ -1,4 +1,5 @@
 export type UserRole = 'eleve' | 'enseignant' | 'admin';
+export type UserPole = 'ecole' | 'religion';
 export type AccountStatus = 'actif' | 'en_attente' | 'suspendu';
 export type NiveauScolaire =
   | 'Terminale'
@@ -16,11 +17,17 @@ export interface UserPreferences {
   notif_forum: boolean;
   notif_cours: boolean;
   notif_rappels: boolean;
+  pole?: UserPole;
+}
+
+export function getUserPole(preferences?: Partial<UserPreferences> | null): UserPole {
+  return preferences?.pole === 'religion' ? 'religion' : 'ecole';
 }
 
 export interface Profile {
   id: string;
   role: UserRole;
+  pole?: UserPole;
   full_name: string;
   email: string | null;
   phone: string | null;
@@ -57,6 +64,7 @@ export interface AdminUserRow {
   email: string | null;
   phone: string | null;
   role: UserRole;
+  pole?: UserPole;
   niveau: NiveauScolaire | null;
   serie: SerieScolaire | null;
   statut: AccountStatus;
@@ -94,7 +102,10 @@ export interface StudentOption {
   serie?: SerieScolaire | null;
 }
 
-export function getHomePathForRole(role?: UserRole | null): string {
+export function getHomePathForRole(
+  role?: UserRole | null,
+  pole?: UserPole | null
+): string {
   switch (role) {
     case 'admin':
       return '/admin';
@@ -102,6 +113,6 @@ export function getHomePathForRole(role?: UserRole | null): string {
       return '/enseignant';
     case 'eleve':
     default:
-      return '/accueil';
+      return pole === 'religion' ? '/religion' : '/accueil';
   }
 }

@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
+import { touchUserPresence } from "@/lib/presence";
 import { db } from "@/db";
 import { profiles } from "@/db/schema";
 
@@ -21,6 +22,10 @@ export async function getCurrentProfile() {
     .from(profiles)
     .where(eq(profiles.id, session.user.id))
     .limit(1);
+
+  if (profile) {
+    touchUserPresence(profile.id, session.session?.id);
+  }
 
   return profile ?? null;
 }

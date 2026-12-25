@@ -6,6 +6,7 @@ import { ArrowLeft, MessageSquare, Search, Plus, Loader2 } from 'lucide-react';
 import type { Conversation, ChatMessage, TeacherOption } from '@/types/communication';
 import ChatConversationView from '@/components/metier/ChatConversationView';
 import { useCurrentProfile, getInitials } from '@/hooks/useCurrentProfile';
+import { getUserPole } from '@/types/user';
 import {
   formatTimeShort,
   formatAudioSeconds,
@@ -238,7 +239,11 @@ export default function MessagesPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <Link
-            href="/accueil"
+            href={
+              profile?.pole === 'religion' || getUserPole(profile?.preferences) === 'religion'
+                ? '/religion'
+                : '/accueil'
+            }
             className="p-2 rounded-xl bg-white text-stone-600 hover:text-stone-900 shadow-xs border border-stone-200/60 transition-colors"
           >
             <ArrowLeft className="w-5 h-5" />
@@ -283,32 +288,45 @@ export default function MessagesPage() {
             .toLowerCase()
             .trim();
 
+        const seenSubjects = new Set<string>();
         const subjectEntries: Array<{
           key: string;
           teacherId: string | null;
           matiereId: string | null;
           matiereNom: string;
-        }> = teachers.flatMap((t) =>
-          (t.matieres ?? []).map((m) => ({
-            key: `${t.id}-${m.id}`,
-            teacherId: t.id,
-            matiereId: m.id,
-            matiereNom: m.nom,
-          }))
-        );
+        }> = [];
 
-        const extraSubjects = [
-          {
-            label: 'Géographie',
-            exactKeys: ['geographie', 'geo'],
-            fallbackKeys: ['histoire-geographie', 'histoire-geo'],
-          },
-          {
-            label: 'Physique',
-            exactKeys: ['physique'],
-            fallbackKeys: ['sciences physiques', 'physique-chimie'],
-          },
-        ];
+        for (const t of teachers) {
+          for (const m of t.matieres ?? []) {
+            const norm = normalizeSubject(m.nom);
+            if (!norm || seenSubjects.has(norm)) continue;
+            seenSubjects.add(norm);
+            subjectEntries.push({
+              key: m.id,
+              teacherId: t.id,
+              matiereId: m.id,
+              matiereNom: m.nom,
+            });
+          }
+        }
+
+        const isReligionPole =
+          profile?.pole === 'religion' || getUserPole(profile?.preferences) === 'religion';
+
+        const extraSubjects = isReligionPole
+          ? []
+          : [
+              {
+                label: 'Géographie',
+                exactKeys: ['geographie', 'geo'],
+                fallbackKeys: ['histoire-geographie', 'histoire-geo'],
+              },
+              {
+                label: 'Physique',
+                exactKeys: ['physique'],
+                fallbackKeys: ['sciences physiques', 'physique-chimie'],
+              },
+            ];
 
         for (const extra of extraSubjects) {
           const alreadyListed = subjectEntries.some((entry) =>

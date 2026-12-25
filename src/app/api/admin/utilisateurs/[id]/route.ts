@@ -12,6 +12,7 @@ const updateUserSchema = z.object({
   role: z.enum(["eleve", "enseignant", "admin"]),
   statut: z.enum(["actif", "en_attente", "suspendu"]),
   niveau: z.enum(["Terminale", "Première", "Seconde", "Troisième", "Autre"]),
+  pole: z.enum(["ecole", "religion"]).optional(),
 });
 
 export async function PATCH(
@@ -37,6 +38,24 @@ export async function PATCH(
     }
 
     const d = parsed.data;
+    let nextPreferences: typeof profiles.$inferInsert.preferences | undefined;
+    if (d.pole) {
+      const [existingProf] = await db
+        .select({ preferences: profiles.preferences })
+        .from(profiles)
+        .where(eq(profiles.id, id))
+        .limit(1);
+      if (existingProf) {
+        nextPreferences = {
+          wolof_support: existingProf.preferences?.wolof_support ?? false,
+          notif_forum: existingProf.preferences?.notif_forum ?? true,
+          notif_cours: existingProf.preferences?.notif_cours ?? true,
+          notif_rappels: existingProf.preferences?.notif_rappels ?? true,
+          pole: d.pole,
+        };
+      }
+    }
+
     const [updated] = await db
       .update(profiles)
       .set({
@@ -44,6 +63,7 @@ export async function PATCH(
         role: d.role,
         statut: d.statut,
         niveau: d.niveau,
+        ...(nextPreferences ? { preferences: nextPreferences } : {}),
       })
       .where(eq(profiles.id, id))
       .returning({ id: profiles.id });

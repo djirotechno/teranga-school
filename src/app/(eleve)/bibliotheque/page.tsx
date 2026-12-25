@@ -158,7 +158,7 @@ export default function BibliothequePage() {
             Bibliothèque
           </h1>
           <p className="text-xs sm:text-sm text-stone-600">
-            Retrouve les supports pédagogiques de toutes tes matières.
+            Consulte les livres et œuvres officiels au programme. Les fiches PDF des cours sont disponibles dans l&apos;onglet Ressources de chaque cours.
           </p>
         </div>
       </div>
@@ -170,7 +170,7 @@ export default function BibliothequePage() {
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Rechercher un document..."
+          placeholder="Rechercher un livre au programme..."
           className="w-full bg-transparent text-stone-800 placeholder-stone-400 text-sm focus:outline-none"
         />
         {searchQuery && (
@@ -230,8 +230,8 @@ export default function BibliothequePage() {
             <FileText className="w-10 h-10 text-stone-300" />
             <p className="text-sm font-bold text-stone-800">
               {searchQuery.trim() || activeMatiere !== 'Tout'
-                ? 'Aucun document ne correspond à votre recherche.'
-                : 'Pas de document disponible'}
+                ? 'Aucun livre ne correspond à votre recherche.'
+                : 'Aucun livre au programme disponible pour le moment.'}
             </p>
             {(searchQuery.trim() || activeMatiere !== 'Tout') && (
               <button

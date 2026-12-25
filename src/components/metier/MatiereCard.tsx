@@ -5,9 +5,11 @@ import { ChevronRight, LucideIcon } from 'lucide-react';
 export type MatiereVariant =
   | 'francais'
   | 'histoire'
+  | 'geographie'
   | 'philosophie'
   | 'maths'
   | 'physique'
+  | 'chimie'
   | 'svt'
   | 'anglais';
 
@@ -36,6 +38,12 @@ const variantStyles: Record<
     text: 'text-[#236B48]',
     iconBg: 'text-[#236B48]',
   },
+  geographie: {
+    bg: 'bg-[#E6F5F0] hover:bg-[#D7EEE6]',
+    border: 'border-[#C5E8DD]',
+    text: 'text-[#1D6F5A]',
+    iconBg: 'text-[#1D6F5A]',
+  },
   philosophie: {
     bg: 'bg-[#F0EDFA] hover:bg-[#E7E2F6]',
     border: 'border-[#E2DCF4]',
@@ -53,6 +61,12 @@ const variantStyles: Record<
     border: 'border-[#F7E5C8]',
     text: 'text-[#B86B1D]',
     iconBg: 'text-[#B86B1D]',
+  },
+  chimie: {
+    bg: 'bg-[#FFF1E6] hover:bg-[#FFE4CE]',
+    border: 'border-[#FED7AA]',
+    text: 'text-[#C2410C]',
+    iconBg: 'text-[#C2410C]',
   },
   svt: {
     bg: 'bg-[#EAF7EE] hover:bg-[#DEF3E5]',

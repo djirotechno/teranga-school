@@ -30,7 +30,7 @@ const createCoursSchema = z.object({
   duree_secondes: z.number().int().min(0).max(86400).optional().default(0),
   statut: z.enum(["brouillon", "publie", "archive"]).optional().default("publie"),
   published_at: z.string().trim().nullable().optional(),
-  ajouter_bibliotheque: z.boolean().optional().default(true),
+  ajouter_bibliotheque: z.boolean().optional().default(false),
   categorie_document: z.enum(["pdf", "fiche", "fascicule", "annales"]).optional().default("fiche"),
   taille_octets: z.number().int().min(0).optional().default(0),
 });
@@ -279,7 +279,7 @@ export async function POST(request: Request) {
         .insert(bibliothequeDocuments)
         .values({
           matiereId: chapRow.matiereId,
-          chapitreId: chapRow.id,
+          chapitreId: null,
           enseignantId: profile.id,
           titre: d.titre,
           slug: slugifyTitre(d.titre),

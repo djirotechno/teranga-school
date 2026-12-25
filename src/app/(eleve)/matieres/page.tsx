@@ -8,6 +8,8 @@ import {
   Landmark,
   Calculator,
   Atom,
+  FlaskConical,
+  ScrollText,
   Dna,
   Languages,
   Moon,
@@ -45,9 +47,13 @@ interface MatiereItem {
 
 const ICON_BY_SLUG: Record<string, React.ComponentType<{ className?: string; strokeWidth?: number }>> = {
   francais: BookOpen,
+  histoire: ScrollText,
+  geographie: Globe,
   'histoire-geo': Globe,
   philosophie: Landmark,
   mathematiques: Calculator,
+  physique: Atom,
+  chimie: FlaskConical,
   'sciences-physiques': Atom,
   svt: Dna,
   anglais: Languages,
@@ -56,9 +62,13 @@ const ICON_BY_SLUG: Record<string, React.ComponentType<{ className?: string; str
 
 const STYLE_BY_SLUG: Record<string, { bg: string; text: string; border: string }> = {
   francais: { bg: 'bg-[#FBECE2]', text: 'text-[#C85A2B]', border: 'border-[#F4DACB]' },
+  histoire: { bg: 'bg-[#EBF4EE]', text: 'text-[#236B48]', border: 'border-[#D9EADB]' },
+  geographie: { bg: 'bg-[#E6F5F0]', text: 'text-[#1D6F5A]', border: 'border-[#C5E8DD]' },
   'histoire-geo': { bg: 'bg-[#EBF4EE]', text: 'text-[#236B48]', border: 'border-[#D9EADB]' },
   philosophie: { bg: 'bg-[#F0EDFA]', text: 'text-[#6644B8]', border: 'border-[#E2DCF4]' },
   mathematiques: { bg: 'bg-[#E6F0FA]', text: 'text-[#1D63B8]', border: 'border-[#D0E2F7]' },
+  physique: { bg: 'bg-[#FEF3E2]', text: 'text-[#B86B1D]', border: 'border-[#F7E5C8]' },
+  chimie: { bg: 'bg-[#FFF1E6]', text: 'text-[#C2410C]', border: 'border-[#FED7AA]' },
   'sciences-physiques': { bg: 'bg-[#FEF3E2]', text: 'text-[#B86B1D]', border: 'border-[#F7E5C8]' },
   svt: { bg: 'bg-[#EAF7EE]', text: 'text-[#1B7843]', border: 'border-[#CEEFD8]' },
   anglais: { bg: 'bg-[#FDF2F8]', text: 'text-[#BE185D]', border: 'border-[#FBCFE8]' },

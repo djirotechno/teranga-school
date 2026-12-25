@@ -8,7 +8,6 @@ import {
   Layers,
   BookOpen,
   Moon,
-  Mic,
   MessageCircle,
   BarChart2,
   X
@@ -16,6 +15,7 @@ import {
 import Avatar from '../ui/Avatar';
 import Logo from '../ui/Logo';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
+import { getUserPole } from '@/types/user';
 
 interface SidebarEleveProps {
   isOpen?: boolean;
@@ -25,45 +25,56 @@ interface SidebarEleveProps {
 export function SidebarEleve({ isOpen = false, onClose }: SidebarEleveProps) {
   const pathname = usePathname();
   const { profile, initials } = useCurrentProfile();
+  const isReligionPole =
+    profile?.pole === 'religion' || getUserPole(profile?.preferences) === 'religion';
 
-  const navItems = [
-    {
-      label: 'Accueil',
-      href: '/accueil',
-      icon: Home,
-      exact: true,
-    },
-    {
-      label: 'Cours',
-      href: '/matieres',
-      icon: Layers,
-    },
-    {
-      label: 'Bibliothèque',
-      href: '/bibliotheque',
-      icon: BookOpen,
-    },
-    {
-      label: 'Religion',
-      href: '/religion',
-      icon: Moon,
-    },
-    {
-      label: 'Forum',
-      href: '/forum',
-      icon: Mic,
-    },
-    {
-      label: 'Messages',
-      href: '/messages',
-      icon: MessageCircle,
-    },
-    {
-      label: 'Exercices et suivi',
-      href: '/mon-suivi',
-      icon: BarChart2,
-    },
-  ];
+  const navItems = isReligionPole
+    ? [
+        {
+          label: 'Accueil Religion',
+          href: '/religion',
+          icon: Moon,
+          exact: true,
+        },
+        {
+          label: 'Bibliothèque',
+          href: '/religion/bibliotheque',
+          icon: BookOpen,
+        },
+        {
+          label: 'Messages',
+          href: '/messages',
+          icon: MessageCircle,
+        },
+      ]
+    : [
+        {
+          label: 'Accueil',
+          href: '/accueil',
+          icon: Home,
+          exact: true,
+        },
+        {
+          label: 'Cours',
+          href: '/matieres',
+          icon: Layers,
+        },
+        {
+          label: 'Bibliothèque',
+          href: '/bibliotheque',
+          icon: BookOpen,
+        },
+        {
+          label: 'Messages',
+          href: '/messages',
+          icon: MessageCircle,
+        },
+        {
+          label: 'Exercices et suivi',
+          href: '/mon-suivi',
+          icon: BarChart2,
+        },
+      ];
 
   return (
     <>
@@ -86,8 +97,8 @@ export function SidebarEleve({ isOpen = false, onClose }: SidebarEleveProps) {
             <Logo
               size="md"
               textVariant="light"
-              subtitle="Espace Élève"
-              href="/accueil"
+              subtitle={isReligionPole ? 'Espace Religion' : 'Espace Élève'}
+              href={isReligionPole ? '/religion' : '/accueil'}
               priority
             />
 

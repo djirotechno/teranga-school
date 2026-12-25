@@ -3,10 +3,8 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { chapitres, cours, matiereNotifications, matieres } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
-import {
-  ensureCoursPublishedAtColumn,
-  isCoursVisibleToStudent,
-} from "@/lib/cours-visibility";
+import { ensureCoursPublishedAtColumn, isCoursVisibleToStudent } from "@/lib/cours-visibility";
+import { ensureSplitMatieres } from "@/lib/matieres-split";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +12,7 @@ export async function GET() {
   const { profile, errorResponse } = await requireApiAuth();
   if (errorResponse) return errorResponse;
 
-  await ensureCoursPublishedAtColumn();
+  await Promise.all([ensureCoursPublishedAtColumn(), ensureSplitMatieres()]);
 
   const [matRows, chapRows, coursRows, notifRows] = await Promise.all([
     db.select().from(matieres).orderBy(asc(matieres.ordre)),

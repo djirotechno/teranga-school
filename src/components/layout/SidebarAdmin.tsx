@@ -10,6 +10,7 @@ import {
   CreditCard,
   BookOpen,
   ShieldCheck,
+  Ticket,
   X,
 } from 'lucide-react';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
@@ -39,6 +40,11 @@ export function SidebarAdmin({ isOpen = false, onClose }: SidebarAdminProps) {
       label: 'Abonnements',
       href: '/admin/abonnements',
       icon: CreditCard,
+    },
+    {
+      label: 'Parrainage',
+      href: '/admin/parrainage',
+      icon: Ticket,
     },
     {
       label: 'Contenus',

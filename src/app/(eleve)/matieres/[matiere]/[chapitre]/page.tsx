@@ -194,11 +194,12 @@ export default function ChapitreDetailPage() {
         !lesson.is_locked &&
         lesson.is_free_preview
     );
+    const vuesLabel = `${lesson.vues_count ?? 0} vue${(lesson.vues_count ?? 0) > 1 ? 's' : ''}`;
     const subtitle = isVideo
-      ? `Vidéo · ${formatDuration(lesson.duree_secondes)}${
+      ? `Vidéo · ${formatDuration(lesson.duree_secondes)} · ${vuesLabel}${
           lesson.pourcentage > 0 ? ` · ${lesson.pourcentage} %` : ''
         }`
-      : 'Document PDF du cours';
+      : `Document PDF du cours · ${vuesLabel}`;
 
     return (
       <ChapitreItem
@@ -215,22 +216,70 @@ export default function ChapitreDetailPage() {
         }
         onRead={
           !isVideo
-            ? () =>
+            ? () => {
                 handleReadPdf({
+                  id: lesson.id,
                   title: lesson.titre,
                   description: lesson.description,
                   url: lesson.media_url,
+                });
+                void fetch(`/api/cours/${encodeURIComponent(lesson.id)}/view`, {
+                  method: 'POST',
+                  credentials: 'include',
                 })
+                  .then((res) => (res.ok ? res.json() : null))
+                  .then((json: { vues_count?: number } | null) => {
+                    if (json && typeof json.vues_count === 'number') {
+                      setData((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              cours: prev.cours.map((c) =>
+                                c.id === lesson.id
+                                  ? { ...c, vues_count: json.vues_count as number }
+                                  : c
+                              ),
+                            }
+                          : prev
+                      );
+                    }
+                  })
+                  .catch(() => {});
+              }
             : undefined
         }
         onClick={
           !isVideo
-            ? () =>
+            ? () => {
                 handleReadPdf({
+                  id: lesson.id,
                   title: lesson.titre,
                   description: lesson.description,
                   url: lesson.media_url,
+                });
+                void fetch(`/api/cours/${encodeURIComponent(lesson.id)}/view`, {
+                  method: 'POST',
+                  credentials: 'include',
                 })
+                  .then((res) => (res.ok ? res.json() : null))
+                  .then((json: { vues_count?: number } | null) => {
+                    if (json && typeof json.vues_count === 'number') {
+                      setData((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              cours: prev.cours.map((c) =>
+                                c.id === lesson.id
+                                  ? { ...c, vues_count: json.vues_count as number }
+                                  : c
+                              ),
+                            }
+                          : prev
+                      );
+                    }
+                  })
+                  .catch(() => {});
+              }
             : undefined
         }
       />

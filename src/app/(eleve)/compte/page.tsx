@@ -112,6 +112,7 @@ function CompteContent() {
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [removingAvatar, setRemovingAvatar] = useState(false);
 
   // Settings State
   const [langueWolof, setLangueWolof] = useState(false);
@@ -242,8 +243,9 @@ function CompteContent() {
     const file = e.target.files?.[0];
     if (!file || !profile) return;
 
-    if (file.size > 2 * 1024 * 1024) {
-      showToast('Image trop lourde (maximum 2 Mo).', true);
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('Image trop lourde (maximum 5 Mo).', true);
+      e.target.value = '';
       return;
     }
 
@@ -280,8 +282,36 @@ function CompteContent() {
       setAvatarUrl(publicUrl);
       await refreshProfile();
       showToast('Photo de profil mise à jour !');
+    } catch {
+      showToast("Une erreur réseau est survenue lors de l'envoi.", true);
     } finally {
       setUploadingAvatar(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    if (!profile || !avatarUrl || removingAvatar || uploadingAvatar) return;
+    setRemovingAvatar(true);
+    try {
+      const patchRes = await fetch('/api/compte', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ avatar_url: null }),
+      });
+      const patchJson = await patchRes.json().catch(() => ({}));
+      if (!patchRes.ok) {
+        showToast(patchJson.error ?? 'Impossible de supprimer la photo.', true);
+        return;
+      }
+      setAvatarUrl(null);
+      await refreshProfile();
+      showToast('Photo de profil supprimée.');
+    } catch {
+      showToast('Erreur réseau lors de la suppression de la photo.', true);
+    } finally {
+      setRemovingAvatar(false);
     }
   };
 
@@ -555,12 +585,8 @@ function CompteContent() {
       {/* Profile Hero Card */}
       <div className="bg-white rounded-3xl p-6 sm:p-7 border border-stone-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.02)] flex flex-col sm:flex-row items-center sm:items-start justify-between gap-6">
         <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 text-center sm:text-left">
-          {/* Avatar with upload trigger */}
-          <div
-            onClick={() => fileInputRef.current?.click()}
-            className="relative group cursor-pointer"
-            title="Changer ma photo de profil"
-          >
+          {/* Avatar with upload & delete triggers */}
+          <div className="flex flex-col items-center gap-2 shrink-0">
             <input
               ref={fileInputRef}
               type="file"
@@ -568,25 +594,62 @@ function CompteContent() {
               onChange={handleAvatarUpload}
               className="hidden"
             />
-            {avatarUrl ? (
-              <img
-                src={avatarUrl}
-                alt={displayFullName}
-                className="w-20 h-20 rounded-full object-cover shadow-sm border-2 border-[#0F3833]/10"
-              />
-            ) : (
-              <Avatar
-                initials={getInitials(displayFullName)}
-                size="lg"
-                variant="green"
-                className="w-20 h-20 text-2xl shadow-sm"
-              />
-            )}
-            <div className="absolute bottom-0 right-0 p-1.5 rounded-full bg-[#E75A24] text-white shadow-sm ring-2 ring-white group-hover:scale-105 transition-transform">
-              {uploadingAvatar ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            <button
+              type="button"
+              disabled={uploadingAvatar || removingAvatar}
+              onClick={() => fileInputRef.current?.click()}
+              className="relative group cursor-pointer rounded-full focus:outline-none focus:ring-2 focus:ring-[#E75A24]/50 disabled:opacity-70"
+              title="Changer ma photo de profil"
+            >
+              {avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={avatarUrl}
+                  alt={displayFullName}
+                  className="w-20 h-20 rounded-full object-cover shadow-sm border-2 border-[#0F3833]/10"
+                />
               ) : (
-                <Camera className="w-3.5 h-3.5" />
+                <Avatar
+                  initials={getInitials(displayFullName)}
+                  size="lg"
+                  variant="green"
+                  className="w-20 h-20 text-2xl shadow-sm"
+                />
+              )}
+              <span className="absolute bottom-0 right-0 p-1.5 rounded-full bg-[#E75A24] text-white shadow-sm ring-2 ring-white group-hover:scale-105 transition-transform">
+                {uploadingAvatar ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Camera className="w-3.5 h-3.5" />
+                )}
+              </span>
+            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={uploadingAvatar || removingAvatar}
+                onClick={() => fileInputRef.current?.click()}
+                className="text-[11px] font-bold text-[#0F3833] hover:text-[#E75A24] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {uploadingAvatar ? 'Envoi...' : avatarUrl ? 'Changer' : 'Ajouter photo'}
+              </button>
+              {avatarUrl && (
+                <>
+                  <span className="text-stone-300 text-xs">·</span>
+                  <button
+                    type="button"
+                    disabled={uploadingAvatar || removingAvatar}
+                    onClick={() => void handleRemoveAvatar()}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-red-600 hover:text-red-700 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {removingAvatar ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Trash2 className="w-3 h-3" />
+                    )}
+                    <span>Supprimer</span>
+                  </button>
+                </>
               )}
             </div>
           </div>

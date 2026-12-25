@@ -20,36 +20,36 @@ describe("resolveExerciseCorrectionForUser — visibilité de la correction offi
     });
   });
 
-  it("masque toujours la correction pour un élève dont la copie est en statut 'a_faire' ou 'envoye'", () => {
-    for (const statut of ["a_faire", "envoye"] as const) {
-      const res = resolveExerciseCorrectionForUser({
-        role: "eleve",
-        soumissionStatut: statut,
-        correctionTexte: SAMPLE_TEXTE,
-        correctionFichierUrl: SAMPLE_PDF_URL,
-      });
-
-      expect(res).toEqual({
-        has_correction: true,
-        correction_texte: null,
-        correction_fichier_url: null,
-      });
-    }
-  });
-
-  it("débloque la correction officielle pour un élève une fois sa copie notée ('corrige')", () => {
+  it("masque la correction pour un élève dont la copie est en statut 'a_faire'", () => {
     const res = resolveExerciseCorrectionForUser({
       role: "eleve",
-      soumissionStatut: "corrige",
-      correctionTexte: `  ${SAMPLE_TEXTE}  `,
-      correctionFichierUrl: ` ${SAMPLE_PDF_URL} `,
+      soumissionStatut: "a_faire",
+      correctionTexte: SAMPLE_TEXTE,
+      correctionFichierUrl: SAMPLE_PDF_URL,
     });
 
     expect(res).toEqual({
       has_correction: true,
-      correction_texte: SAMPLE_TEXTE,
-      correction_fichier_url: SAMPLE_PDF_URL,
+      correction_texte: null,
+      correction_fichier_url: null,
     });
+  });
+
+  it("débloque la correction officielle dès que l'élève a déposé sa réponse ('envoye' ou 'corrige')", () => {
+    for (const statut of ["envoye", "corrige"] as const) {
+      const res = resolveExerciseCorrectionForUser({
+        role: "eleve",
+        soumissionStatut: statut,
+        correctionTexte: `  ${SAMPLE_TEXTE}  `,
+        correctionFichierUrl: ` ${SAMPLE_PDF_URL} `,
+      });
+
+      expect(res).toEqual({
+        has_correction: true,
+        correction_texte: SAMPLE_TEXTE,
+        correction_fichier_url: SAMPLE_PDF_URL,
+      });
+    }
   });
 
   it("laisse la correction toujours visible pour les enseignants et administrateurs", () => {

@@ -17,6 +17,7 @@ import {
   type CreateNotificationInput,
 } from "@/lib/notifications";
 import { ensureReligionSchema, getReligionTeacherIds } from "@/lib/religion-schema";
+import { getUserPole } from "@/types/user";
 
 export const dynamic = "force-dynamic";
 
@@ -248,6 +249,9 @@ export async function POST(request: Request) {
             linkUrl: getForumLinkForRole("enseignant", created.id, d.espace),
           });
         } else if (user.role === "eleve") {
+          const studentPole = getUserPole(user.preferences);
+          if (isReligionSpace && studentPole !== "religion") continue;
+          if (!isReligionSpace && studentPole === "religion") continue;
           if (user.preferences?.notif_forum === false) continue;
           notifInputs.push({
             userId: user.id,

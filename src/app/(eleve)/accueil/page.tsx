@@ -8,6 +8,8 @@ import {
   Landmark,
   Calculator,
   Atom,
+  FlaskConical,
+  ScrollText,
   Dna,
   Languages,
   Play,
@@ -20,6 +22,7 @@ import FreeDiscoveryBanner from '@/components/metier/FreeDiscoveryBanner';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
+import { useSubscriptionStatus } from '@/hooks/useSubscriptionStatus';
 import type { ProgressionResumeItem } from '@/types/pedagogie';
 
 function formatSecondsToMmSs(secs: number): string {
@@ -40,42 +43,11 @@ interface MatiereItem {
 
 export default function AccueilElevePage() {
   const { profile } = useCurrentProfile();
-  const [hasActiveSubscription, setHasActiveSubscription] = useState(false);
+  const { hasActiveAccess: hasActiveSubscription } = useSubscriptionStatus();
   const [resumeCourse, setResumeCourse] = useState<ProgressionResumeItem | null>(null);
 
   useEffect(() => {
     if (!profile) return;
-
-    let active = true;
-    (async () => {
-      try {
-        const res = await fetch('/api/compte', { credentials: 'include' });
-        if (!res.ok) return;
-        const json = await res.json();
-        const abo = json.abonnement as
-          | { statut?: string; date_fin?: string | null }
-          | null
-          | undefined;
-
-        const isActive =
-          abo?.statut === 'actif' &&
-          (!abo.date_fin || new Date(abo.date_fin).getTime() > Date.now());
-
-        if (active) {
-          setHasActiveSubscription(Boolean(isActive || json.free_trial_active));
-        }
-      } catch {
-        // Silencieux en cas d'erreur réseau
-      }
-    })();
-
-    return () => {
-      active = false;
-    };
-  }, [profile]);
-
-  useEffect(() => {
-    if (!hasActiveSubscription) return;
 
     let active = true;
     (async () => {
@@ -92,7 +64,7 @@ export default function AccueilElevePage() {
     return () => {
       active = false;
     };
-  }, [hasActiveSubscription]);
+  }, [profile]);
 
   const firstName = profile?.full_name?.trim().split(/\s+/)[0] || 'Élève';
 
@@ -106,11 +78,18 @@ export default function AccueilElevePage() {
       variant: 'francais',
     },
     {
-      title: 'Histoire-Géo',
-      subtitle: 'Comprendre le monde et les sociétés.',
-      href: '/matieres/histoire-geo',
-      icon: Globe,
+      title: 'Histoire',
+      subtitle: 'Comprendre le passé et les sociétés.',
+      href: '/matieres/histoire',
+      icon: ScrollText,
       variant: 'histoire',
+    },
+    {
+      title: 'Géographie',
+      subtitle: 'Analyser les territoires et le monde.',
+      href: '/matieres/geographie',
+      icon: Globe,
+      variant: 'geographie',
     },
     {
       title: 'Philosophie',
@@ -138,11 +117,18 @@ export default function AccueilElevePage() {
       variant: 'maths',
     },
     {
-      title: 'Sciences Physiques',
-      subtitle: 'Mécanique, chimie et électricité.',
-      href: '/matieres/sciences-physiques',
+      title: 'Physique',
+      subtitle: 'Mécanique, ondes et électricité.',
+      href: '/matieres/physique',
       icon: Atom,
       variant: 'physique',
+    },
+    {
+      title: 'Chimie',
+      subtitle: 'Solutions aqueuses et chimie organique.',
+      href: '/matieres/chimie',
+      icon: FlaskConical,
+      variant: 'chimie',
     },
     {
       title: 'SVT',
@@ -156,15 +142,9 @@ export default function AccueilElevePage() {
   const espaces = [
     {
       title: 'Bibliothèque',
-      subtitle: 'Fascicules et PDF',
+      subtitle: 'Livres au programme',
       href: '/bibliotheque',
       icon: BookOpen,
-    },
-    {
-      title: 'Forum',
-      subtitle: 'Poser une question',
-      href: '/forum',
-      icon: Mic,
     },
     {
       title: 'Messages',

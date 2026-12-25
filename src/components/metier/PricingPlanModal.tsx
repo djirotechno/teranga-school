@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useSession } from '@/lib/auth-client';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
+import { fetchSubscriptionStatusDeduplicated } from '@/hooks/useSubscriptionStatus';
 
 const STORAGE_KEY = 'teranga_pricing_modal_shown_session';
 const OPEN_EVENT = 'teranga:open-pricing-modal';
@@ -66,19 +67,8 @@ export function PricingPlanModal() {
     let active = true;
     (async () => {
       try {
-        const res = await fetch('/api/compte', { credentials: 'include' });
-        if (!res.ok) return;
-        const json = await res.json();
-        const abo = json.abonnement as
-          | { statut?: string; date_fin?: string | null }
-          | null
-          | undefined;
-
-        const isActive =
-          abo?.statut === 'actif' &&
-          (!abo.date_fin || new Date(abo.date_fin).getTime() > Date.now());
-
-        if (!active) return;
+        const status = await fetchSubscriptionStatusDeduplicated(profile.id);
+        if (!active || !status) return;
 
         try {
           sessionStorage.setItem(STORAGE_KEY, sessionId);
@@ -86,7 +76,7 @@ export function PricingPlanModal() {
           // ignore
         }
 
-        if (!isActive) {
+        if (!status.hasPaidSubscription) {
           setIsOpen(true);
         }
       } catch {

@@ -3,7 +3,10 @@ import { desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { profiles, religionCommentaires, religionDocuments } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
-import { ensureReligionSchema } from "@/lib/religion-schema";
+import {
+  ensureReligionSchema,
+  hasReligionVuesCountColumn,
+} from "@/lib/religion-schema";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +15,7 @@ export async function GET() {
   if (errorResponse) return errorResponse;
 
   await ensureReligionSchema();
+  const hasVues = hasReligionVuesCountColumn();
 
   const rows = await db
     .select({
@@ -25,6 +29,7 @@ export async function GET() {
       tailleOctets: religionDocuments.tailleOctets,
       nombrePages: religionDocuments.nombrePages,
       dureeSecondes: religionDocuments.dureeSecondes,
+      ...(hasVues ? { vuesCount: religionDocuments.vuesCount } : {}),
       createdAt: religionDocuments.createdAt,
       auteurNom: profiles.fullName,
     })
@@ -61,6 +66,7 @@ export async function GET() {
       taille_octets: r.tailleOctets,
       nombre_pages: r.nombrePages,
       duree_secondes: r.dureeSecondes,
+      vues_count: r.vuesCount ?? 0,
       auteur_nom: r.auteurNom ?? null,
       commentaires_count: commentCountMap.get(r.id) ?? 0,
       created_at: r.createdAt.toISOString(),

@@ -12,16 +12,35 @@ import {
   EyeOff,
   ChevronDown,
   GraduationCap,
-  Info,
+  MoonStar,
+  Building2,
+  Ticket,
 } from 'lucide-react';
 import { normalizeSenegalPhone } from '@/lib/utils/phone';
+import type { UserPole } from '@/types/user';
 
 export default function InscriptionPage() {
   const router = useRouter();
+  const [pole, setPole] = useState<UserPole>(() => {
+    if (typeof window !== 'undefined') {
+      const p = new URLSearchParams(window.location.search).get('pole');
+      if (p === 'religion') return 'religion';
+    }
+    return 'ecole';
+  });
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [etablissement, setEtablissement] = useState('');
   const [niveau, setNiveau] = useState('Terminale');
+  const [codeParrainage, setCodeParrainage] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = params.get('code') || params.get('parrainage') || '';
+      return fromUrl.trim().toUpperCase();
+    }
+    return '';
+  });
   const [password, setPassword] = useState('');
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -49,6 +68,12 @@ export default function InscriptionPage() {
       return;
     }
 
+    const trimmedEtablissement = etablissement.trim();
+    if (trimmedEtablissement.length < 2) {
+      setErrorMsg("Merci d'indiquer le nom de ton établissement.");
+      return;
+    }
+
     const normalizedPhone = normalizeSenegalPhone(phone);
     if (!normalizedPhone) {
       setErrorMsg(
@@ -67,9 +92,12 @@ export default function InscriptionPage() {
           full_name: fullName.trim(),
           phone: normalizedPhone,
           email: trimmedEmail ? trimmedEmail.toLowerCase() : null,
+          etablissement: trimmedEtablissement,
           password,
-          niveau,
-          serie: 'L',
+          pole,
+          niveau: pole === 'religion' ? 'Autre' : niveau,
+          serie: pole === 'religion' ? 'Autre' : 'L',
+          code_parrainage: codeParrainage.trim() ? codeParrainage.trim().toUpperCase() : null,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -79,8 +107,9 @@ export default function InscriptionPage() {
         return;
       }
 
+      const targetHome = pole === 'religion' ? '/religion' : '/accueil';
       if (data?.user) {
-        router.push('/accueil');
+        router.push(targetHome);
         router.refresh();
         return;
       }
@@ -88,7 +117,7 @@ export default function InscriptionPage() {
       if (trimmedEmail) {
         setConfirmationEmail(trimmedEmail);
       } else {
-        router.push('/accueil');
+        router.push(targetHome);
         router.refresh();
       }
     } catch {
@@ -125,14 +154,52 @@ export default function InscriptionPage() {
   return (
     <div className="w-full">
       {/* En-tête centré */}
-      <div className="text-center mb-6">
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#FDB813]/20 text-[#0B1E47] mb-2.5">
-          <GraduationCap className="w-3.5 h-3.5" />
-          Espace Élève
+      <div className="text-center mb-5">
+        <span
+          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold mb-2.5 ${
+            pole === 'religion'
+              ? 'bg-[#EBF4EE] text-[#236B48]'
+              : 'bg-[#FDB813]/20 text-[#0B1E47]'
+          }`}
+        >
+          {pole === 'religion' ? (
+            <MoonStar className="w-3.5 h-3.5" />
+          ) : (
+            <GraduationCap className="w-3.5 h-3.5" />
+          )}
+          {pole === 'religion' ? 'Pôle Religion' : 'Pôle École'}
         </span>
         <h1 className="text-2xl sm:text-[1.8rem] font-extrabold text-[#0B1E47] tracking-tight">
           Créer un compte
         </h1>
+      </div>
+
+      {/* Sélecteur de pôle (École / Religion) */}
+      <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#F3F4F6] border border-stone-200/80 mb-4">
+        <button
+          type="button"
+          onClick={() => setPole('ecole')}
+          className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+            pole === 'ecole'
+              ? 'bg-[#0B1E47] text-white shadow-xs'
+              : 'text-stone-600 hover:text-[#0B1E47]'
+          }`}
+        >
+          <GraduationCap className="w-4 h-4" />
+          <span>Pôle École</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setPole('religion')}
+          className={`inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+            pole === 'religion'
+              ? 'bg-[#0F3833] text-white shadow-xs'
+              : 'text-stone-600 hover:text-[#0F3833]'
+          }`}
+        >
+          <MoonStar className="w-4 h-4" />
+          <span>Pôle Religion</span>
+        </button>
       </div>
 
       {/* Message d'erreur */}
@@ -211,26 +278,76 @@ export default function InscriptionPage() {
         </div>
 
         <div>
-          <label htmlFor="inscription-niveau" className="sr-only">
-            Niveau scolaire
+          <label htmlFor="inscription-etablissement" className="sr-only">
+            Établissement (obligatoire)
           </label>
           <div className="relative flex items-center">
             <span className="absolute left-4 text-[#1F2937] pointer-events-none">
-              <GraduationCap className="w-[18px] h-[18px]" strokeWidth={1.75} />
+              <Building2 className="w-[18px] h-[18px]" strokeWidth={1.75} />
             </span>
-            <select
-              id="inscription-niveau"
-              value={niveau}
-              onChange={(e) => setNiveau(e.target.value)}
-              className="w-full appearance-none pl-11 pr-10 py-3 text-sm bg-[#F7F8FA] rounded-full border border-[#D4D8E1] text-[#0B1E47] font-medium focus:outline-none focus:bg-white focus:border-[#0B1E47] focus:ring-2 focus:ring-[#FDB813]/40 transition-all cursor-pointer"
-            >
-              <option value="Terminale">Niveau : Terminale</option>
-              <option value="Première">Niveau : Première</option>
-              <option value="Seconde">Niveau : Seconde</option>
-              <option value="Troisième">Niveau : Troisième</option>
-              <option value="Autre">Niveau : Autre</option>
-            </select>
-            <ChevronDown className="w-4 h-4 text-[#1F2937] absolute right-4 pointer-events-none" />
+            <input
+              id="inscription-etablissement"
+              type="text"
+              value={etablissement}
+              onChange={(e) => setEtablissement(e.target.value)}
+              placeholder={
+                pole === 'religion'
+                  ? 'Établissement / Daara / École (obligatoire)'
+                  : 'Établissement / Lycée (obligatoire)'
+              }
+              required
+              minLength={2}
+              maxLength={160}
+              autoComplete="organization"
+              className="w-full pl-11 pr-4 py-3 text-sm bg-[#F7F8FA] rounded-full border border-[#D4D8E1] text-[#0B1E47] placeholder:text-[#6B7280] focus:outline-none focus:bg-white focus:border-[#0B1E47] focus:ring-2 focus:ring-[#FDB813]/40 transition-all"
+            />
+          </div>
+        </div>
+
+        {pole === 'ecole' && (
+          <div>
+            <label htmlFor="inscription-niveau" className="sr-only">
+              Niveau scolaire
+            </label>
+            <div className="relative flex items-center">
+              <span className="absolute left-4 text-[#1F2937] pointer-events-none">
+                <GraduationCap className="w-[18px] h-[18px]" strokeWidth={1.75} />
+              </span>
+              <select
+                id="inscription-niveau"
+                value={niveau}
+                onChange={(e) => setNiveau(e.target.value)}
+                className="w-full appearance-none pl-11 pr-10 py-3 text-sm bg-[#F7F8FA] rounded-full border border-[#D4D8E1] text-[#0B1E47] font-medium focus:outline-none focus:bg-white focus:border-[#0B1E47] focus:ring-2 focus:ring-[#FDB813]/40 transition-all cursor-pointer"
+              >
+                <option value="Terminale">Niveau : Terminale</option>
+                <option value="Première">Niveau : Première</option>
+                <option value="Seconde">Niveau : Seconde</option>
+                <option value="Troisième">Niveau : Troisième</option>
+                <option value="Autre">Niveau : Autre</option>
+              </select>
+              <ChevronDown className="w-4 h-4 text-[#1F2937] absolute right-4 pointer-events-none" />
+            </div>
+          </div>
+        )}
+
+        <div>
+          <label htmlFor="inscription-parrainage" className="sr-only">
+            Code de parrainage (facultatif)
+          </label>
+          <div className="relative flex items-center">
+            <span className="absolute left-4 text-[#1F2937] pointer-events-none">
+              <Ticket className="w-[18px] h-[18px]" strokeWidth={1.75} />
+            </span>
+            <input
+              id="inscription-parrainage"
+              type="text"
+              value={codeParrainage}
+              onChange={(e) => setCodeParrainage(e.target.value.toUpperCase().replace(/\s+/g, ''))}
+              placeholder="Code de parrainage (facultatif)"
+              maxLength={32}
+              autoCapitalize="characters"
+              className="w-full pl-11 pr-4 py-3 text-sm bg-[#F7F8FA] rounded-full border border-[#D4D8E1] text-[#0B1E47] placeholder:text-[#6B7280] font-medium tracking-wide focus:outline-none focus:bg-white focus:border-[#0B1E47] focus:ring-2 focus:ring-[#FDB813]/40 transition-all"
+            />
           </div>
         </div>
 
@@ -287,7 +404,7 @@ export default function InscriptionPage() {
         <button
           type="submit"
           disabled={isLoading}
-          className="w-full py-3.5 px-6 rounded-full font-extrabold text-[15px] bg-[#FDB813] hover:bg-[#EEA907] active:bg-[#DE9B00] text-[#0B1E47] text-center shadow-[0_4px_14px_rgba(253,184,19,0.35)] hover:shadow-[0_6px_20px_rgba(253,184,19,0.45)] transition-all duration-200 flex items-center justify-center cursor-pointer disabled:opacity-70"
+          className="w-full py-2.5 px-5 rounded-full font-bold text-sm bg-[#FDB813] hover:bg-[#EEA907] active:bg-[#DE9B00] text-[#0B1E47] text-center shadow-[0_3px_10px_rgba(253,184,19,0.3)] hover:shadow-[0_4px_14px_rgba(253,184,19,0.4)] transition-all duration-200 flex items-center justify-center cursor-pointer disabled:opacity-70"
         >
           {isLoading ? (
             <span className="inline-block w-4 h-4 border-2 border-[#0B1E47] border-t-transparent rounded-full animate-spin mr-2" />
@@ -297,28 +414,19 @@ export default function InscriptionPage() {
       </form>
 
       {/* Séparateur "ou" */}
-      <div className="flex items-center gap-3 my-4">
+      <div className="flex items-center gap-3 my-2.5">
         <div className="flex-1 h-px bg-[#E5E7EB]" />
-        <span className="text-xs sm:text-sm font-semibold italic text-[#0B1E47]">ou</span>
+        <span className="text-xs font-semibold italic text-[#0B1E47]">ou</span>
         <div className="flex-1 h-px bg-[#E5E7EB]" />
       </div>
 
       {/* Bouton secondaire : Se connecter */}
       <Link
         href="/connexion"
-        className="w-full py-3 px-6 rounded-full font-extrabold text-[15px] bg-white hover:bg-[#0B1E47]/[0.04] active:bg-[#0B1E47]/[0.08] text-[#0B1E47] border-2 border-[#0B1E47] text-center block transition-all duration-200"
+        className="w-full py-2 px-5 rounded-full font-bold text-sm bg-white hover:bg-[#0B1E47]/[0.04] active:bg-[#0B1E47]/[0.08] text-[#0B1E47] border-[1.5px] border-[#0B1E47] text-center block transition-all duration-200"
       >
         Se connecter
       </Link>
-
-      {/* Note enseignants */}
-      <div className="mt-4 px-3.5 py-2.5 rounded-2xl bg-[#0B1E47]/[0.04] border border-[#0B1E47]/10 flex items-start gap-2 text-[11px] text-[#374151] leading-relaxed">
-        <Info className="w-4 h-4 text-[#0B1E47] shrink-0 mt-0.5" />
-        <p>
-          <strong className="font-bold text-[#0B1E47]">Vous êtes enseignant ?</strong>{' '}
-          Les comptes enseignants sont créés par l&apos;administration.
-        </p>
-      </div>
 
       <div className="mt-4 text-center">
         <Link

@@ -71,7 +71,7 @@ export default function PublierCoursPage() {
   const [statut, setStatut] = useState<PublicationStatus>('publie');
   const [isScheduled, setIsScheduled] = useState(false);
   const [scheduledDateTime, setScheduledDateTime] = useState('');
-  const [ajouterBibliotheque, setAjouterBibliotheque] = useState(true);
+  const [ajouterBibliotheque, setAjouterBibliotheque] = useState(false);
   const [categorieDoc, setCategorieDoc] = useState<DocumentCategory>('fiche');
   const [religionCategorie, setReligionCategorie] = useState<'islam' | 'ethique'>('islam');
 
@@ -810,10 +810,10 @@ export default function PublierCoursPage() {
               <div className="text-xs sm:text-sm">
                 <span className="font-bold text-stone-800 flex items-center gap-1.5">
                   <BookOpen className="w-4 h-4 text-[#0F3833]" />
-                  Rendre également disponible dans la Bibliothèque
+                  Publier aussi comme livre au programme (Bibliothèque)
                 </span>
                 <p className="text-stone-500 text-xs mt-0.5">
-                  Le PDF apparaîtra aussi dans l&apos;espace Bibliothèque des élèves et dans les ressources du chapitre.
+                  Cochez uniquement s&apos;il s&apos;agit d&apos;un livre officiel au programme. Sinon, le PDF apparaîtra uniquement dans les Ressources du cours.
                 </p>
               </div>
             </label>
@@ -841,6 +841,17 @@ export default function PublierCoursPage() {
               {isReligionSelected ? ' *' : ''}
             </label>
 
+            <input
+              ref={fileInputRef}
+              type="file"
+              disabled={isSubmitting}
+              accept={typeContenu === 'video' ? 'video/mp4,video/webm' : 'application/pdf'}
+              onChange={(e) => {
+                validateAndSelectFile(e.target.files?.[0] ?? null);
+                e.target.value = '';
+              }}
+              className="hidden"
+            />
             <div
               onClick={() => !isSubmitting && fileInputRef.current?.click()}
               onDragOver={(e) => {
@@ -857,14 +868,6 @@ export default function PublierCoursPage() {
                   : 'border-stone-300 bg-[#FAF7F2] hover:border-[#E75A24] cursor-pointer'
               }`}
             >
-              <input
-                ref={fileInputRef}
-                type="file"
-                disabled={isSubmitting}
-                accept={typeContenu === 'video' ? 'video/mp4,video/webm' : 'application/pdf'}
-                onChange={(e) => validateAndSelectFile(e.target.files?.[0] ?? null)}
-                className="hidden"
-              />
               <div className="w-12 h-12 rounded-full bg-white flex items-center justify-center mx-auto text-[#0F3833] shadow-xs">
                 <Upload className="w-6 h-6" />
               </div>
@@ -981,7 +984,10 @@ export default function PublierCoursPage() {
                       type="file"
                       disabled={isSubmitting}
                       accept="image/jpeg,image/png,image/webp"
-                      onChange={(e) => handleThumbnailChange(e.target.files?.[0] ?? null)}
+                      onChange={(e) => {
+                        handleThumbnailChange(e.target.files?.[0] ?? null);
+                        e.target.value = '';
+                      }}
                       className="hidden"
                     />
                     <button

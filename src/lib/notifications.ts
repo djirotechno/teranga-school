@@ -8,7 +8,7 @@ import {
   profiles,
 } from "@/db/schema";
 import { publishUserNotification } from "@/lib/realtime";
-import type { UserRole } from "@/types/user";
+import { getUserPole, type UserRole } from "@/types/user";
 
 export type NotificationKind =
   | "message"
@@ -222,6 +222,7 @@ export async function notifyCoursePublished(params: {
     const inputs: CreateNotificationInput[] = [];
     for (const user of recipients) {
       if (user.role === "eleve") {
+        if (getUserPole(user.preferences) === "religion") continue;
         if (user.preferences?.notif_cours === false) continue;
         inputs.push({
           userId: user.id,
@@ -287,6 +288,7 @@ export async function notifyReligionContentPublished(params: {
     const inputs: CreateNotificationInput[] = [];
     for (const user of recipients) {
       if (user.role === "eleve") {
+        if (getUserPole(user.preferences) !== "religion") continue;
         if (user.preferences?.notif_cours === false) continue;
         inputs.push({
           userId: user.id,
@@ -360,6 +362,7 @@ export async function notifyExercisePublished(params: {
     const inputs: CreateNotificationInput[] = [];
     for (const user of recipients) {
       if (user.role === "eleve") {
+        if (getUserPole(user.preferences) === "religion") continue;
         if (user.preferences?.notif_cours === false) continue;
         inputs.push({
           userId: user.id,

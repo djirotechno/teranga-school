@@ -20,6 +20,8 @@ import {
   PanelRightOpen,
   PanelRightClose,
   ListVideo,
+  Heart,
+  Eye,
 } from 'lucide-react';
 import VideoPlayer, { type VideoPlayerHandle } from '@/components/media/VideoPlayer';
 import PdfViewer from '@/components/media/PdfViewer';
@@ -86,8 +88,13 @@ export default function CoursVideoPage() {
   const [isExercicesMenuOpen, setIsExercicesMenuOpen] = useState(false);
   const [isRessourcesMenuOpen, setIsRessourcesMenuOpen] = useState(false);
   const [currentVideoSeconds, setCurrentVideoSeconds] = useState(0);
+  const [isLiked, setIsLiked] = useState(false);
+  const [likesCount, setLikesCount] = useState(0);
+  const [vuesCount, setVuesCount] = useState(0);
+  const [likePending, setLikePending] = useState(false);
   const [isIosApp, setIsIosApp] = useState(false);
   const videoPlayerRef = useRef<VideoPlayerHandle>(null);
+  const countedViewIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     setIsIosApp(isIosNativeWrapper());
@@ -165,7 +172,102 @@ export default function CoursVideoPage() {
   useEffect(() => {
     setCurrentVideoSeconds(activeLesson?.derniere_position_secondes ?? 0);
     setDiscussionsCount(activeLesson?.commentaires_count ?? 0);
-  }, [activeLesson?.id, activeLesson?.derniere_position_secondes, activeLesson?.commentaires_count]);
+    setIsLiked(Boolean(activeLesson?.is_liked));
+    setLikesCount(activeLesson?.likes_count ?? 0);
+    setVuesCount(activeLesson?.vues_count ?? 0);
+  }, [
+    activeLesson?.id,
+    activeLesson?.derniere_position_secondes,
+    activeLesson?.commentaires_count,
+    activeLesson?.is_liked,
+    activeLesson?.likes_count,
+    activeLesson?.vues_count,
+  ]);
+
+  const recordCourseView = useCallback(async (coursId: string) => {
+    if (!coursId || countedViewIdsRef.current.has(coursId)) return;
+    countedViewIdsRef.current.add(coursId);
+    try {
+      const res = await fetch(`/api/cours/${encodeURIComponent(coursId)}/view`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        countedViewIdsRef.current.delete(coursId);
+        return;
+      }
+      const json: { vues_count?: number } = await res.json();
+      if (typeof json.vues_count === 'number') {
+        const nextCount = json.vues_count;
+        setVuesCount(nextCount);
+        setData((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            cours: prev.cours.map((c) =>
+              c.id === coursId ? { ...c, vues_count: nextCount } : c
+            ),
+          };
+        });
+      }
+    } catch {
+      countedViewIdsRef.current.delete(coursId);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeLesson && activeLesson.type === 'document' && !activeLesson.is_locked) {
+      void recordCourseView(activeLesson.id);
+    }
+  }, [activeLesson, recordCourseView]);
+
+  const handleToggleLike = useCallback(async () => {
+    if (!activeLesson || likePending) return;
+    const coursId = activeLesson.id;
+    const prevLiked = isLiked;
+    const prevCount = likesCount;
+    const nextLiked = !prevLiked;
+    const nextCount = prevLiked ? Math.max(0, prevCount - 1) : prevCount + 1;
+
+    setIsLiked(nextLiked);
+    setLikesCount(nextCount);
+    setLikePending(true);
+
+    try {
+      const res = await fetch(`/api/cours/${encodeURIComponent(coursId)}/like`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => null);
+        throw new Error(errBody?.error || 'Impossible d’enregistrer votre mention J’aime.');
+      }
+      const json: { is_liked: boolean; likes_count: number } = await res.json();
+      setIsLiked(json.is_liked);
+      setLikesCount(json.likes_count);
+      setData((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          cours: prev.cours.map((c) =>
+            c.id === coursId
+              ? { ...c, is_liked: json.is_liked, likes_count: json.likes_count }
+              : c
+          ),
+        };
+      });
+    } catch (err) {
+      setIsLiked(prevLiked);
+      setLikesCount(prevCount);
+      showToast(
+        err instanceof Error
+          ? err.message
+          : 'Impossible d’enregistrer votre mention J’aime.'
+      );
+    } finally {
+      setLikePending(false);
+    }
+  }, [activeLesson, isLiked, likesCount, likePending, showToast]);
 
   const handleSeekToTimestamp = useCallback(
     (seconds: number) => {
@@ -400,6 +502,9 @@ export default function CoursVideoPage() {
             initialProgressPercent={activeLesson.pourcentage}
             initialPositionSeconds={activeLesson.derniere_position_secondes}
             onTimeChange={setCurrentVideoSeconds}
+            onPlayStart={() => {
+              void recordCourseView(activeLesson.id);
+            }}
             onProgressUpdate={(pct, pos) => reportProgress(pct, pos)}
             onEnded={() => {
               void markCompleted();
@@ -427,11 +532,56 @@ export default function CoursVideoPage() {
           <span className="text-emerald-700 font-semibold">
             {activeLesson.type === 'document' ? 'Document PDF' : 'Vidéo en cours'}
           </span>
+          <span>•</span>
+          <span className="inline-flex items-center gap-1 normal-case font-semibold text-stone-600 tabular-nums">
+            <Eye className="w-3.5 h-3.5 text-stone-400" />
+            {vuesCount} vue{vuesCount > 1 ? 's' : ''}
+          </span>
         </div>
 
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-stone-900 tracking-tight leading-tight">
-          {activeLesson.titre}
-        </h1>
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-stone-900 tracking-tight leading-tight">
+            {activeLesson.titre}
+          </h1>
+
+          {activeLesson.type === 'video' && (
+            <button
+              type="button"
+              onClick={() => void handleToggleLike()}
+              disabled={likePending}
+              aria-pressed={isLiked}
+              aria-label={
+                isLiked
+                  ? `Retirer mon J'aime (${likesCount})`
+                  : `Aimer cette vidéo (${likesCount})`
+              }
+              title={isLiked ? "Retirer mon J'aime" : "J'aime cette vidéo"}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs sm:text-sm font-bold border transition-all shrink-0 cursor-pointer active:scale-95 disabled:opacity-70 ${
+                isLiked
+                  ? 'bg-[#FBECE2] text-[#E75A24] border-[#F4DACB] shadow-xs'
+                  : 'bg-white text-stone-700 border-stone-200/80 hover:bg-[#FAF7F2] hover:border-[#F4DACB] hover:text-[#E75A24] shadow-2xs'
+              }`}
+            >
+              <Heart
+                className={`w-4 h-4 transition-transform ${
+                  isLiked ? 'fill-[#E75A24] text-[#E75A24] scale-110' : 'text-stone-500'
+                }`}
+              />
+              <span>{isLiked ? 'Aimé' : "J'aime"}</span>
+              {likesCount > 0 && (
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[11px] tabular-nums ${
+                    isLiked
+                      ? 'bg-[#E75A24]/15 text-[#C85A2B]'
+                      : 'bg-stone-100 text-stone-600'
+                  }`}
+                >
+                  {likesCount}
+                </span>
+              )}
+            </button>
+          )}
+        </div>
 
         <p className="text-xs sm:text-sm text-stone-500 font-normal">
           {activeLesson.description ||

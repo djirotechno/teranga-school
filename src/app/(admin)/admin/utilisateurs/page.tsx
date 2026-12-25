@@ -24,6 +24,7 @@ import { normalizeSenegalPhone } from '@/lib/utils/phone';
 import type {
   AdminUserRow,
   UserRole,
+  UserPole,
   AccountStatus,
   NiveauScolaire,
   SerieScolaire,
@@ -88,6 +89,7 @@ export default function AdminUtilisateursPage() {
   const [editingUser, setEditingUser] = useState<AdminUserRow | null>(null);
   const [editName, setEditName] = useState('');
   const [editRole, setEditRole] = useState<UserRole>('eleve');
+  const [editPole, setEditPole] = useState<UserPole>('ecole');
   const [editStatus, setEditStatus] = useState<AccountStatus>('actif');
   const [editNiveau, setEditNiveau] = useState<NiveauScolaire>('Terminale');
   const [saving, setSaving] = useState(false);
@@ -97,6 +99,7 @@ export default function AdminUtilisateursPage() {
   // Create user modal state (élève ou enseignant)
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [createRole, setCreateRole] = useState<'eleve' | 'enseignant'>('enseignant');
+  const [createPole, setCreatePole] = useState<UserPole>('ecole');
   const [teacherName, setTeacherName] = useState('');
   const [teacherEmail, setTeacherEmail] = useState('');
   const [teacherPhone, setTeacherPhone] = useState('');
@@ -160,6 +163,7 @@ export default function AdminUtilisateursPage() {
 
   const handleOpenCreateModal = () => {
     setCreateRole('enseignant');
+    setCreatePole('ecole');
     setTeacherName('');
     setTeacherEmail('');
     setTeacherPhone('');
@@ -230,12 +234,13 @@ export default function AdminUtilisateursPage() {
         credentials: 'include',
         body: JSON.stringify({
           role: createRole,
+          pole: createRole === 'eleve' ? createPole : undefined,
           full_name: teacherName.trim(),
           phone: normalizedPhone,
           email: trimmedEmail || null,
           password: teacherPassword,
-          niveau: createRole === 'eleve' ? createNiveau : undefined,
-          serie: createRole === 'eleve' ? createSerie : undefined,
+          niveau: createRole === 'eleve' && createPole === 'ecole' ? createNiveau : undefined,
+          serie: createRole === 'eleve' && createPole === 'ecole' ? createSerie : undefined,
           matiere_ids: createRole === 'enseignant' ? selectedMatiereIds : [],
         }),
       });
@@ -278,6 +283,7 @@ export default function AdminUtilisateursPage() {
     setEditingUser(user);
     setEditName(user.full_name);
     setEditRole(user.role);
+    setEditPole(user.pole === 'religion' ? 'religion' : 'ecole');
     setEditStatus(user.statut);
     setEditNiveau(user.niveau ?? 'Terminale');
     setShowDeleteConfirm(false);
@@ -308,7 +314,8 @@ export default function AdminUtilisateursPage() {
           full_name: editName.trim(),
           role: editRole,
           statut: editStatus,
-          niveau: editNiveau,
+          niveau: editRole === 'eleve' && editPole === 'religion' ? 'Autre' : editNiveau,
+          pole: editRole === 'eleve' ? editPole : undefined,
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -639,42 +646,60 @@ export default function AdminUtilisateursPage() {
               </div>
 
               {createRole === 'eleve' && (
-                <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-3">
                   <div>
                     <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
-                      Niveau
+                      Pôle
                     </label>
                     <select
-                      value={createNiveau}
-                      onChange={(e) => setCreateNiveau(e.target.value as NiveauScolaire)}
+                      value={createPole}
+                      onChange={(e) => setCreatePole(e.target.value as UserPole)}
                       className="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-sm bg-white"
                     >
-                      <option value="Terminale">Terminale</option>
-                      <option value="Première">Première</option>
-                      <option value="Seconde">Seconde</option>
-                      <option value="Troisième">Troisième</option>
-                      <option value="Autre">Autre</option>
+                      <option value="ecole">Pôle École</option>
+                      <option value="religion">Pôle Religion uniquement</option>
                     </select>
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
-                      Série
-                    </label>
-                    <select
-                      value={createSerie}
-                      onChange={(e) => setCreateSerie(e.target.value as SerieScolaire)}
-                      className="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-sm bg-white"
-                    >
-                      <option value="L">L</option>
-                      <option value="L1">L1</option>
-                      <option value="L2">L2</option>
-                      <option value="S">S</option>
-                      <option value="S1">S1</option>
-                      <option value="S2">S2</option>
-                      <option value="G">G</option>
-                      <option value="Autre">Autre</option>
-                    </select>
-                  </div>
+
+                  {createPole === 'ecole' && (
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
+                          Niveau
+                        </label>
+                        <select
+                          value={createNiveau}
+                          onChange={(e) => setCreateNiveau(e.target.value as NiveauScolaire)}
+                          className="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-sm bg-white"
+                        >
+                          <option value="Terminale">Terminale</option>
+                          <option value="Première">Première</option>
+                          <option value="Seconde">Seconde</option>
+                          <option value="Troisième">Troisième</option>
+                          <option value="Autre">Autre</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
+                          Série
+                        </label>
+                        <select
+                          value={createSerie}
+                          onChange={(e) => setCreateSerie(e.target.value as SerieScolaire)}
+                          className="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-sm bg-white"
+                        >
+                          <option value="L">L</option>
+                          <option value="L1">L1</option>
+                          <option value="L2">L2</option>
+                          <option value="S">S</option>
+                          <option value="S1">S1</option>
+                          <option value="S2">S2</option>
+                          <option value="G">G</option>
+                          <option value="Autre">Autre</option>
+                        </select>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -935,22 +960,40 @@ export default function AdminUtilisateursPage() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
-                  Niveau
-                </label>
-                <select
-                  value={editNiveau}
-                  onChange={(e) => setEditNiveau(e.target.value as NiveauScolaire)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-sm bg-white"
-                >
-                  <option value="Terminale">Terminale</option>
-                  <option value="Première">Première</option>
-                  <option value="Seconde">Seconde</option>
-                  <option value="Troisième">Troisième</option>
-                  <option value="Autre">Autre</option>
-                </select>
-              </div>
+              {editRole === 'eleve' && (
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
+                    Pôle élève
+                  </label>
+                  <select
+                    value={editPole}
+                    onChange={(e) => setEditPole(e.target.value as UserPole)}
+                    className="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-sm bg-white"
+                  >
+                    <option value="ecole">Pôle École</option>
+                    <option value="religion">Pôle Religion uniquement</option>
+                  </select>
+                </div>
+              )}
+
+              {!(editRole === 'eleve' && editPole === 'religion') && (
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
+                    Niveau
+                  </label>
+                  <select
+                    value={editNiveau}
+                    onChange={(e) => setEditNiveau(e.target.value as NiveauScolaire)}
+                    className="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-sm bg-white"
+                  >
+                    <option value="Terminale">Terminale</option>
+                    <option value="Première">Première</option>
+                    <option value="Seconde">Seconde</option>
+                    <option value="Troisième">Troisième</option>
+                    <option value="Autre">Autre</option>
+                  </select>
+                </div>
+              )}
 
               {showDeleteConfirm && (
                 <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-2xl flex items-center justify-between text-xs sm:text-sm text-rose-800">

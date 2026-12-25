@@ -7,6 +7,7 @@ import {
   chapitres,
   cours,
   coursCommentaires,
+  coursLikes,
   exercices,
   matieres,
   profiles,
@@ -15,6 +16,7 @@ import {
   sousChapitres,
 } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import { ensureCoursLikesSchema } from "@/lib/cours-likes-schema";
 import { ensureCoursPublishedAtColumn, isCoursVisibleToStudent } from "@/lib/cours-visibility";
 import {
   ensureExercicesExtensions,
@@ -77,10 +79,11 @@ export async function GET(
     return NextResponse.json({ error: "Chapitre introuvable." }, { status: 404 });
   }
 
-  await Promise.all([
+  const [, , , coursLikesReady] = await Promise.all([
     ensureCoursPublishedAtColumn(),
     ensureSousChapitresSchema(),
     ensureExercicesExtensions(),
+    ensureCoursLikesSchema(),
   ]);
 
   const [sousChapRows, coursRows, exerciceRows, docRows] = await Promise.all([
@@ -134,7 +137,7 @@ export async function GET(
   const coursIds = coursRows.map((c) => c.id);
   const exerciceIds = exerciceRows.map((e) => e.id);
 
-  const [progRows, soumissionRows, commentRows, isSubscribed, allowedFreeVideoId] =
+  const [progRows, soumissionRows, commentRows, likeRows, isSubscribed, allowedFreeVideoId] =
     await Promise.all([
       coursIds.length > 0
         ? db
@@ -175,6 +178,12 @@ export async function GET(
             .from(coursCommentaires)
             .where(inArray(coursCommentaires.coursId, coursIds))
         : Promise.resolve([]),
+      coursIds.length > 0 && coursLikesReady
+        ? db
+            .select({ coursId: coursLikes.coursId, userId: coursLikes.userId })
+            .from(coursLikes)
+            .where(inArray(coursLikes.coursId, coursIds))
+        : Promise.resolve([]),
       hasActiveSubscription(profile.id, profile.role),
       getAllowedFreeVideoIdForStudent(profile.id, matiere.id),
     ]);
@@ -184,6 +193,14 @@ export async function GET(
   const commentCountByCours = new Map<string, number>();
   for (const row of commentRows) {
     commentCountByCours.set(row.coursId, (commentCountByCours.get(row.coursId) ?? 0) + 1);
+  }
+  const likesCountByCours = new Map<string, number>();
+  const likedCoursIds = new Set<string>();
+  for (const row of likeRows) {
+    likesCountByCours.set(row.coursId, (likesCountByCours.get(row.coursId) ?? 0) + 1);
+    if (row.userId === profile.id) {
+      likedCoursIds.add(row.coursId);
+    }
   }
 
   return NextResponse.json({
@@ -236,6 +253,8 @@ export async function GET(
         thumbnail_url: co.thumbnailUrl,
         duree_secondes: co.dureeSecondes,
         vues_count: co.vuesCount,
+        likes_count: likesCountByCours.get(co.id) ?? 0,
+        is_liked: likedCoursIds.has(co.id),
         commentaires_count: commentCountByCours.get(co.id) ?? 0,
         ordre: co.ordre,
         enseignant_nom: co.enseignantNom ?? null,
@@ -273,17 +292,57 @@ export async function GET(
           : null,
       };
     }),
-    ressources: docRows.map((d) => ({
-      id: d.id,
-      titre: d.titre,
-      slug: d.slug,
-      description: d.description,
-      categorie: d.categorie,
-      fichier_url: d.fichierUrl,
-      taille_octets: d.tailleOctets,
-      nombre_pages: d.nombrePages,
-      telechargements_count: d.telechargementsCount,
-    })),
+    ressources: (() => {
+      const seenUrls = new Set<string>();
+      const items: Array<{
+        id: string;
+        titre: string;
+        slug: string;
+        description: string;
+        categorie: string;
+        fichier_url: string;
+        taille_octets: number;
+        nombre_pages: number | null;
+        telechargements_count: number;
+      }> = [];
+
+      // 1. Fichiers PDF publiés comme cours/documents dans ce chapitre
+      for (const co of coursRows) {
+        if (co.type !== "document" || !co.mediaUrl) continue;
+        if (seenUrls.has(co.mediaUrl)) continue;
+        seenUrls.add(co.mediaUrl);
+        items.push({
+          id: co.id,
+          titre: co.titre,
+          slug: co.id,
+          description: co.description,
+          categorie: "pdf",
+          fichier_url: co.mediaUrl,
+          taille_octets: 0,
+          nombre_pages: null,
+          telechargements_count: 0,
+        });
+      }
+
+      // 2. Documents PDF rattachés à ce chapitre
+      for (const d of docRows) {
+        if (d.fichierUrl && seenUrls.has(d.fichierUrl)) continue;
+        if (d.fichierUrl) seenUrls.add(d.fichierUrl);
+        items.push({
+          id: d.id,
+          titre: d.titre,
+          slug: d.slug,
+          description: d.description,
+          categorie: d.categorie,
+          fichier_url: d.fichierUrl,
+          taille_octets: d.tailleOctets,
+          nombre_pages: d.nombrePages,
+          telechargements_count: d.telechargementsCount,
+        });
+      }
+
+      return items;
+    })(),
     discussionsCount: commentRows.length,
     has_active_subscription: isSubscribed,
   });

@@ -1,47 +1,20 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Sparkles, ArrowRight } from 'lucide-react';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
+import { useSubscriptionStatus } from '@/hooks/useSubscriptionStatus';
 import { openPricingPlanModal } from '@/components/metier/PricingPlanModal';
 
 export function FreeDiscoveryBanner({ className = '' }: { className?: string }) {
   const { profile } = useCurrentProfile();
-  const [showBanner, setShowBanner] = useState(false);
+  const { status, isLoading, hasPaidSubscription } = useSubscriptionStatus();
 
-  useEffect(() => {
-    if (!profile || profile.role !== 'eleve') {
-      setShowBanner(false);
-      return;
-    }
-
-    let active = true;
-    (async () => {
-      try {
-        const res = await fetch('/api/compte', { credentials: 'include' });
-        if (!res.ok) return;
-        const json = await res.json();
-        const abo = json.abonnement as
-          | { statut?: string; date_fin?: string | null }
-          | null
-          | undefined;
-
-        const isActive =
-          abo?.statut === 'actif' &&
-          (!abo.date_fin || new Date(abo.date_fin).getTime() > Date.now());
-
-        if (active) {
-          setShowBanner(!isActive);
-        }
-      } catch {
-        // Silencieux en cas d'erreur réseau
-      }
-    })();
-
-    return () => {
-      active = false;
-    };
-  }, [profile]);
+  const showBanner =
+    Boolean(profile && profile.role === 'eleve') &&
+    !isLoading &&
+    status !== null &&
+    !hasPaidSubscription;
 
   if (!showBanner) return null;
 
@@ -54,9 +27,9 @@ export function FreeDiscoveryBanner({ className = '' }: { className?: string }) 
           <Sparkles className="w-4 h-4" />
         </div>
         <p className="text-xs sm:text-sm text-emerald-50/90 leading-snug">
-          <strong className="font-bold text-white">Découverte gratuite :</strong> tu disposes
-          d&apos;une vidéo gratuite dans chaque matière. Active ton abonnement (1 500 FCFA) pour
-          débloquer tous les cours et corrections.
+          <strong className="font-bold text-white">Essai gratuit de 3 jours :</strong> bienvenue !
+          Tu bénéficies de 3 jours d&apos;essai gratuit pour découvrir la plateforme. Active ton
+          abonnement (1 500 FCFA) pour continuer à accéder à tous les cours et corrections.
         </p>
       </div>
 

@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { mkdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -228,11 +229,57 @@ export async function createPresignedDownloadUrl(params: {
 }
 
 export const DEFAULT_VIDEO_PRESIGN_TTL_SECONDS = 180;
+export const MAX_VIDEO_PRESIGN_TTL_SECONDS = 3600;
 
 export function getVideoPresignTtlSeconds(): number {
   const raw = Number.parseInt(process.env.S3_VIDEO_PRESIGN_TTL_SECONDS ?? "", 10);
   if (!Number.isFinite(raw)) return DEFAULT_VIDEO_PRESIGN_TTL_SECONDS;
-  return Math.max(60, Math.min(900, raw));
+  return Math.max(60, Math.min(MAX_VIDEO_PRESIGN_TTL_SECONDS, raw));
+}
+
+export function isMediaCdnEnabled(): boolean {
+  return Boolean(
+    process.env.MEDIA_CDN_URL?.trim() &&
+      process.env.MEDIA_CDN_SIGNING_SECRET?.trim()
+  );
+}
+
+/**
+ * Génère une URL signée HMAC-SHA256 vers le Cloudflare Worker CDN protégé
+ * (ex. https://media.terangascool.com/cours-videos/... ?exp=...&sig=...).
+ * Permet de bénéficier du cache Edge Cloudflare (avec HTTP Range 206)
+ * tout en gardant un accès authentifié et temporaire.
+ */
+export function createSignedMediaCdnUrl(params: {
+  bucket: StorageBucket;
+  key: string;
+  expiresInSeconds?: number;
+  nowSeconds?: number;
+}): string {
+  const baseUrl = process.env.MEDIA_CDN_URL?.trim().replace(/\/+$/, "");
+  const secret = process.env.MEDIA_CDN_SIGNING_SECRET?.trim();
+  if (!baseUrl || !secret) {
+    throw new Error(
+      "CDN média non configuré (MEDIA_CDN_URL et MEDIA_CDN_SIGNING_SECRET requis)."
+    );
+  }
+
+  const encodedKey = params.key
+    .split("/")
+    .filter((segment) => segment.length > 0)
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+
+  const pathname = `/${params.bucket}/${encodedKey}`;
+  const ttl = params.expiresInSeconds ?? getVideoPresignTtlSeconds();
+  const now = params.nowSeconds ?? Math.floor(Date.now() / 1000);
+  const exp = now + ttl;
+
+  const sig = createHmac("sha256", secret)
+    .update(`${pathname}:${exp}`)
+    .digest("hex");
+
+  return `${baseUrl}${pathname}?exp=${exp}&sig=${sig}`;
 }
 
 /**

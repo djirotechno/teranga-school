@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { chapitres, matiereNotifications, matieres, profiles, sousChapitres } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
 import { createNotifications } from "@/lib/notifications";
+import { ensureSplitMatieres } from "@/lib/matieres-split";
 import { ensureReligionMatiere } from "@/lib/religion-schema";
 import { ensureSousChapitresSchema } from "@/lib/sous-chapitres-schema";
 
@@ -56,7 +57,11 @@ export async function GET() {
   const { errorResponse } = await requireApiAuth(["admin"]);
   if (errorResponse) return errorResponse;
 
-  await Promise.all([ensureSousChapitresSchema(), ensureReligionMatiere()]);
+  await Promise.all([
+    ensureSousChapitresSchema(),
+    ensureReligionMatiere(),
+    ensureSplitMatieres(),
+  ]);
 
   const [matRows, chapRows, sousChapRows] = await Promise.all([
     db.select().from(matieres).orderBy(asc(matieres.ordre), asc(matieres.nom)),

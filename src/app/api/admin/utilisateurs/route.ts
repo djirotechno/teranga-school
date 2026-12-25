@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { account, enseignantMatieres, matieres, profiles, user } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import { getUserPole } from "@/types/user";
 import {
   extractSenegalLocalDigits,
   normalizeSenegalPhone,
@@ -45,6 +46,7 @@ const createUserSchema = z.object({
   serie: z
     .enum(["L", "L1", "L2", "S", "S1", "S2", "G", "Autre"])
     .optional(),
+  pole: z.enum(["ecole", "religion"]).optional().default("ecole"),
   matiere_ids: z.array(z.string().uuid()).optional().default([]),
 });
 
@@ -64,12 +66,28 @@ export async function GET() {
       statut: profiles.statut,
       ville: profiles.ville,
       etablissement: profiles.etablissement,
+      preferences: profiles.preferences,
       created_at: profiles.createdAt,
     })
     .from(profiles)
     .orderBy(desc(profiles.createdAt));
 
-  return NextResponse.json({ users: rows });
+  return NextResponse.json({
+    users: rows.map((r) => ({
+      id: r.id,
+      full_name: r.full_name,
+      email: r.email,
+      phone: r.phone,
+      role: r.role,
+      pole: getUserPole(r.preferences),
+      niveau: r.niveau,
+      serie: r.serie,
+      statut: r.statut,
+      ville: r.ville,
+      etablissement: r.etablissement,
+      created_at: r.created_at,
+    })),
+  });
 }
 
 export async function POST(request: Request) {
@@ -86,7 +104,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { role, full_name, password, email: optionalEmail, matiere_ids } = parsed.data;
+    const { role, full_name, password, email: optionalEmail, matiere_ids, pole } = parsed.data;
     const normalizedPhone = normalizeSenegalPhone(parsed.data.phone);
     const localDigits = extractSenegalLocalDigits(parsed.data.phone);
 
@@ -154,10 +172,15 @@ export async function POST(request: Request) {
     }
 
     const authEmail = optionalEmail ?? phoneToInternalEmail(normalizedPhone);
+    const resolvedPole = role === "eleve" ? pole : "ecole";
     const resolvedNiveau =
-      role === "eleve" ? parsed.data.niveau ?? "Terminale" : "Autre";
+      role === "eleve" && resolvedPole === "ecole"
+        ? parsed.data.niveau ?? "Terminale"
+        : "Autre";
     const resolvedSerie =
-      role === "eleve" ? parsed.data.serie ?? "L" : "Autre";
+      role === "eleve" && resolvedPole === "ecole"
+        ? parsed.data.serie ?? "L"
+        : "Autre";
 
     // Filtrer les matières existantes si enseignant
     const uniqueMatiereIds = role === "enseignant" ? Array.from(new Set(matiere_ids)) : [];
@@ -198,6 +221,13 @@ export async function POST(request: Request) {
           niveau: resolvedNiveau,
           serie: resolvedSerie,
           statut: "actif",
+          preferences: {
+            wolof_support: false,
+            notif_forum: true,
+            notif_cours: true,
+            notif_rappels: true,
+            pole: resolvedPole,
+          },
         })
         .onConflictDoUpdate({
           target: profiles.id,
@@ -209,6 +239,13 @@ export async function POST(request: Request) {
             niveau: resolvedNiveau,
             serie: resolvedSerie,
             statut: "actif",
+            preferences: {
+              wolof_support: false,
+              notif_forum: true,
+              notif_cours: true,
+              notif_rappels: true,
+              pole: resolvedPole,
+            },
           },
         });
 

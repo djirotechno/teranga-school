@@ -138,6 +138,7 @@ export interface UserPreferences {
   notif_forum: boolean;
   notif_cours: boolean;
   notif_rappels: boolean;
+  pole?: "ecole" | "religion";
 }
 
 export const profiles = pgTable("profiles", {
@@ -277,6 +278,20 @@ export const cours = pgTable("cours", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const coursLikes = pgTable(
+  "cours_likes",
+  {
+    coursId: uuid("cours_id")
+      .notNull()
+      .references(() => cours.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.coursId, table.userId] })]
+);
 
 export const bibliothequeDocuments = pgTable("bibliotheque_documents", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -551,6 +566,7 @@ export const religionDocuments = pgTable("religion_documents", {
   tailleOctets: integer("taille_octets").notNull().default(0),
   nombrePages: integer("nombre_pages"),
   dureeSecondes: integer("duree_secondes").notNull().default(0),
+  vuesCount: integer("vues_count").notNull().default(0),
   auteurId: uuid("auteur_id").references(() => profiles.id, { onDelete: "set null" }),
   statut: publicationStatusEnum("statut").notNull().default("publie"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -614,4 +630,36 @@ export const freeVideoUnlocks = pgTable(
       table.matiereId
     ),
   ]
+);
+
+// ----------------------------------------------------------------------------
+// 10. Codes de Parrainage (créés par l'admin, utilisables à l'inscription)
+// ----------------------------------------------------------------------------
+export const codesParrainage = pgTable("codes_parrainage", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  code: text("code").notNull().unique(),
+  label: text("label").notNull().default(""),
+  description: text("description").notNull().default(""),
+  maxUtilisations: integer("max_utilisations"),
+  utilisationsCount: integer("utilisations_count").notNull().default(0),
+  isActive: boolean("is_active").notNull().default(true),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  createdBy: uuid("created_by").references(() => profiles.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const parrainageUtilisations = pgTable(
+  "parrainage_utilisations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    codeId: uuid("code_id")
+      .notNull()
+      .references(() => codesParrainage.id, { onDelete: "cascade" }),
+    eleveId: uuid("eleve_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("parrainage_utilisations_eleve_uidx").on(table.eleveId)]
 );

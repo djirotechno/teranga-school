@@ -47,7 +47,11 @@ export function TopBar({
           >
             <Menu className="w-5 h-5" />
           </button>
-          <Logo size="xs" textVariant="dark" href={getHomePathForRole(profile?.role)} />
+          <Logo
+            size="xs"
+            textVariant="dark"
+            href={getHomePathForRole(profile?.role, profile?.pole)}
+          />
         </div>
 
         {/* Central Global Search Bar (tablette & desktop) */}

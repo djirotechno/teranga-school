@@ -206,7 +206,7 @@ export function gradeQuizAnswers(
 /**
  * Règle stricte de visibilité de la correction officielle d'un exercice :
  * - Enseignant / Admin : toujours visible.
- * - Élève : strictement masquée (`null`) tant que sa copie n'a pas été corrigée (`statut === 'corrige'`).
+ * - Élève : débloquée dès que sa réponse a été déposée (`statut === 'envoye'` ou `'corrige'`).
  */
 export function resolveExerciseCorrectionForUser(params: {
   role: "eleve" | "enseignant" | "admin";
@@ -225,6 +225,7 @@ export function resolveExerciseCorrectionForUser(params: {
   const canReveal =
     params.role === "enseignant" ||
     params.role === "admin" ||
+    params.soumissionStatut === "envoye" ||
     params.soumissionStatut === "corrige";
 
   return {

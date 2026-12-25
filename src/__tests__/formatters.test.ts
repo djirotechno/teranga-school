@@ -38,9 +38,13 @@ describe("formatters utilities", () => {
 
   it("normalise les libellés de matières sénégalaises", () => {
     expect(normalizeMatiereTag("francais")).toBe("Français");
+    expect(normalizeMatiereTag("Histoire")).toBe("Histoire");
+    expect(normalizeMatiereTag("Géographie")).toBe("Géographie");
     expect(normalizeMatiereTag("Histoire et Géographie")).toBe("Histoire-Géo");
     expect(normalizeMatiereTag("Philosophie Terminale")).toBe("Philosophie");
     expect(normalizeMatiereTag("Mathématiques S1")).toBe("Mathématiques");
+    expect(normalizeMatiereTag("Physique")).toBe("Physique");
+    expect(normalizeMatiereTag("Chimie")).toBe("Chimie");
     expect(normalizeMatiereTag("Physique-Chimie")).toBe("Sciences Physiques");
     expect(normalizeMatiereTag("Sciences de la Vie et de la Terre")).toBe("SVT");
     expect(normalizeMatiereTag("")).toBe("Général");

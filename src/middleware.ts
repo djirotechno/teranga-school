@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
-import { getHomePathForRole, type UserRole } from "@/types/user";
+import { getHomePathForRole, type UserPole, type UserRole } from "@/types/user";
 
 const PUBLIC_AUTH_ROUTES = [
   "/connexion",
@@ -12,16 +12,21 @@ const PUBLIC_AUTH_ROUTES = [
 const PUBLIC_UTILITY_ROUTES = [
   "/reinitialiser-mot-de-passe",
   "/confidentialite",
+  "/a-propos",
 ];
 
-const ELEVE_ROUTES = [
+const ELEVE_ECOLE_ROUTES = [
   "/accueil",
   "/matieres",
   "/bibliotheque",
-  "/religion",
-  "/forum",
   "/messages",
   "/mon-suivi",
+  "/compte",
+];
+
+const ELEVE_RELIGION_ROUTES = [
+  "/religion",
+  "/messages",
   "/compte",
 ];
 
@@ -29,9 +34,26 @@ const ENSEIGNANT_ROUTES = ["/enseignant"];
 
 const ADMIN_ROUTES = ["/admin"];
 
-function isAllowedForRole(pathname: string, role: UserRole): boolean {
+function isAllowedForRole(
+  pathname: string,
+  role: UserRole,
+  pole: UserPole = "ecole"
+): boolean {
+  if (
+    pathname === "/forum" ||
+    pathname.startsWith("/forum/") ||
+    pathname === "/religion/forum" ||
+    pathname.startsWith("/religion/forum/") ||
+    pathname === "/enseignant/forum" ||
+    pathname.startsWith("/enseignant/forum/")
+  ) {
+    return false;
+  }
   if (role === "eleve") {
-    return isRouteMatch(pathname, ELEVE_ROUTES);
+    return isRouteMatch(
+      pathname,
+      pole === "religion" ? ELEVE_RELIGION_ROUTES : ELEVE_ECOLE_ROUTES
+    );
   }
   if (role === "enseignant") {
     return isRouteMatch(pathname, ENSEIGNANT_ROUTES);
@@ -111,10 +133,11 @@ export async function middleware(request: NextRequest) {
 
     if (meResponse.ok) {
       const data = (await meResponse.json()) as {
-        profile?: { role?: UserRole; statut?: string };
+        profile?: { role?: UserRole; pole?: UserPole; statut?: string };
       };
       const role: UserRole = data.profile?.role ?? "eleve";
-      const roleHome = getHomePathForRole(role);
+      const pole: UserPole = data.profile?.pole === "religion" ? "religion" : "ecole";
+      const roleHome = getHomePathForRole(role, pole);
 
       if (pathname === "/" || isAuthPage) {
         const redirectUrl = request.nextUrl.clone();
@@ -123,8 +146,8 @@ export async function middleware(request: NextRequest) {
         return NextResponse.redirect(redirectUrl);
       }
 
-      // Isolation stricte des 3 espaces par rôle (RBAC)
-      if (!isAllowedForRole(pathname, role)) {
+      // Isolation stricte des 3 espaces par rôle (RBAC) et des 2 pôles (École / Religion)
+      if (!isAllowedForRole(pathname, role, pole)) {
         const redirectUrl = request.nextUrl.clone();
         redirectUrl.pathname = roleHome;
         redirectUrl.search = "";

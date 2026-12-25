@@ -1,11 +1,13 @@
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  createSignedMediaCdnUrl,
   DEFAULT_VIDEO_PRESIGN_TTL_SECONDS,
   getMimeTypeForFilename,
   getUploadsBaseDir,
   getVideoPresignTtlSeconds,
   isBlockedDirectMediaAccess,
+  isMediaCdnEnabled,
   isValidBucket,
   parseStoredFileUrl,
   sanitizeSubPath,
@@ -126,6 +128,8 @@ describe("storage security & validation helpers", () => {
   describe("hardening anti-téléchargement par URL", () => {
     const originalUploadDir = process.env.UPLOAD_DIR;
     const originalPresignTtl = process.env.S3_VIDEO_PRESIGN_TTL_SECONDS;
+    const originalMediaCdnUrl = process.env.MEDIA_CDN_URL;
+    const originalMediaCdnSecret = process.env.MEDIA_CDN_SIGNING_SECRET;
 
     afterEach(() => {
       if (originalUploadDir === undefined) {
@@ -138,6 +142,16 @@ describe("storage security & validation helpers", () => {
       } else {
         process.env.S3_VIDEO_PRESIGN_TTL_SECONDS = originalPresignTtl;
       }
+      if (originalMediaCdnUrl === undefined) {
+        delete process.env.MEDIA_CDN_URL;
+      } else {
+        process.env.MEDIA_CDN_URL = originalMediaCdnUrl;
+      }
+      if (originalMediaCdnSecret === undefined) {
+        delete process.env.MEDIA_CDN_SIGNING_SECRET;
+      } else {
+        process.env.MEDIA_CDN_SIGNING_SECRET = originalMediaCdnSecret;
+      }
     });
 
     it("stocke le fallback disque local hors de public/ par défaut", () => {
@@ -147,7 +161,7 @@ describe("storage security & validation helpers", () => {
       expect(dir.includes(`${path.sep}public${path.sep}`)).toBe(false);
     });
 
-    it("borne la durée des URLs présignées vidéo entre 60s et 900s (défaut 180s)", () => {
+    it("borne la durée des URLs présignées vidéo entre 60s et 3600s (défaut 180s)", () => {
       delete process.env.S3_VIDEO_PRESIGN_TTL_SECONDS;
       expect(getVideoPresignTtlSeconds()).toBe(DEFAULT_VIDEO_PRESIGN_TTL_SECONDS);
       expect(getVideoPresignTtlSeconds()).toBe(180);
@@ -155,11 +169,34 @@ describe("storage security & validation helpers", () => {
       process.env.S3_VIDEO_PRESIGN_TTL_SECONDS = "30";
       expect(getVideoPresignTtlSeconds()).toBe(60);
 
-      process.env.S3_VIDEO_PRESIGN_TTL_SECONDS = "3600";
-      expect(getVideoPresignTtlSeconds()).toBe(900);
+      process.env.S3_VIDEO_PRESIGN_TTL_SECONDS = "7200";
+      expect(getVideoPresignTtlSeconds()).toBe(3600);
 
-      process.env.S3_VIDEO_PRESIGN_TTL_SECONDS = "240";
-      expect(getVideoPresignTtlSeconds()).toBe(240);
+      process.env.S3_VIDEO_PRESIGN_TTL_SECONDS = "1800";
+      expect(getVideoPresignTtlSeconds()).toBe(1800);
+    });
+
+    it("génère une URL signée HMAC-SHA256 valide pour le Cloudflare Worker CDN", () => {
+      delete process.env.MEDIA_CDN_URL;
+      delete process.env.MEDIA_CDN_SIGNING_SECRET;
+      expect(isMediaCdnEnabled()).toBe(false);
+
+      process.env.MEDIA_CDN_URL = "https://media.terangascool.com/";
+      process.env.MEDIA_CDN_SIGNING_SECRET = "super_secret_test_key";
+      expect(isMediaCdnEnabled()).toBe(true);
+
+      const signed = createSignedMediaCdnUrl({
+        bucket: "cours-videos",
+        key: "maths/lecon 1.mp4",
+        expiresInSeconds: 1800,
+        nowSeconds: 1700000000,
+      });
+
+      const parsed = new URL(signed);
+      expect(parsed.origin).toBe("https://media.terangascool.com");
+      expect(parsed.pathname).toBe("/cours-videos/maths/lecon%201.mp4");
+      expect(parsed.searchParams.get("exp")).toBe("1700001800");
+      expect(parsed.searchParams.get("sig")).toMatch(/^[a-f0-9]{64}$/);
     });
 
     it("bloque l'ouverture directe dans un onglet ou cross-site sur cours-videos", () => {
