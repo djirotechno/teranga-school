@@ -103,6 +103,17 @@ function ConnexionForm() {
         return;
       }
 
+      // Un élève inscrit dans un pôle ne peut pas se connecter depuis l'autre pôle
+      if (userRole === 'eleve' && userPole !== selectedPole) {
+        await signOut();
+        const accountPoleLabel =
+          userPole === 'religion' ? 'Pôle Religion' : 'Pôle École';
+        setErrorMsg(
+          `Ce compte appartient au ${accountPoleLabel}. Sélectionne le bon pôle pour te connecter.`
+        );
+        return;
+      }
+
       // Redirection vers le paramètre ?next= s'il est compatible avec le pôle de l'élève
       const nextIsSafe =
         Boolean(nextParam) &&
