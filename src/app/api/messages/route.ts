@@ -14,6 +14,7 @@ import {
 } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
 import { isReligionMatiere } from "@/lib/constants/religion";
+import { ensureSplitMatieres } from "@/lib/matieres-split";
 import { getUserPole } from "@/types/user";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +28,8 @@ const startConversationSchema = z.object({
 export async function GET() {
   const { profile, errorResponse } = await requireApiAuth();
   if (errorResponse) return errorResponse;
+
+  await ensureSplitMatieres();
 
   // Enforce strict visibility per role
   const convRows =

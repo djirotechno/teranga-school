@@ -296,6 +296,28 @@ export default function MessagesPage() {
           matiereNom: string;
         }> = [];
 
+        // 1. Toutes les matières du pôle dans l'ordre du catalogue, avec enseignant associé si disponible
+        for (const cat of catalogMatieres) {
+          const norm = normalizeSubject(cat.nom);
+          if (!norm || seenSubjects.has(norm)) continue;
+          seenSubjects.add(norm);
+
+          const matchedTeacher =
+            teachers.find((t) =>
+              (t.matieres ?? []).some(
+                (m) => m.id === cat.id || normalizeSubject(m.nom) === norm
+              )
+            ) ?? null;
+
+          subjectEntries.push({
+            key: cat.id,
+            teacherId: matchedTeacher?.id ?? null,
+            matiereId: cat.id,
+            matiereNom: cat.nom,
+          });
+        }
+
+        // 2. Fallback si un enseignant est lié à une matière hors catalogue déjà chargé
         for (const t of teachers) {
           for (const m of t.matieres ?? []) {
             const norm = normalizeSubject(m.nom);
@@ -308,61 +330,6 @@ export default function MessagesPage() {
               matiereNom: m.nom,
             });
           }
-        }
-
-        const isReligionPole =
-          profile?.pole === 'religion' || getUserPole(profile?.preferences) === 'religion';
-
-        const extraSubjects = isReligionPole
-          ? []
-          : [
-              {
-                label: 'Géographie',
-                exactKeys: ['geographie', 'geo'],
-                fallbackKeys: ['histoire-geographie', 'histoire-geo'],
-              },
-              {
-                label: 'Physique',
-                exactKeys: ['physique'],
-                fallbackKeys: ['sciences physiques', 'physique-chimie'],
-              },
-            ];
-
-        for (const extra of extraSubjects) {
-          const alreadyListed = subjectEntries.some((entry) =>
-            extra.exactKeys.includes(normalizeSubject(entry.matiereNom))
-          );
-          if (alreadyListed) continue;
-
-          const matchedTeacher =
-            teachers.find((t) =>
-              (t.matieres ?? []).some((m) =>
-                extra.exactKeys.includes(normalizeSubject(m.nom))
-              )
-            ) ??
-            teachers.find((t) =>
-              (t.matieres ?? []).some((m) =>
-                extra.fallbackKeys.includes(normalizeSubject(m.nom))
-              )
-            ) ??
-            teachers[0] ??
-            null;
-
-          const matchedMatiere =
-            catalogMatieres.find((m) =>
-              extra.exactKeys.includes(normalizeSubject(m.nom))
-            ) ??
-            catalogMatieres.find((m) =>
-              extra.fallbackKeys.includes(normalizeSubject(m.nom))
-            ) ??
-            null;
-
-          subjectEntries.push({
-            key: `extra-${extra.label.toLowerCase()}`,
-            teacherId: matchedTeacher?.id ?? null,
-            matiereId: matchedMatiere?.id ?? null,
-            matiereNom: extra.label,
-          });
         }
 
         return (
