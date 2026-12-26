@@ -239,7 +239,7 @@ export default function AProposPage() {
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3 shrink-0">
             <Link
-              href="/connexion?next=/accueil"
+              href="/connexion"
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#FFD21E] hover:bg-[#FFC400] text-[#0B1E47] text-sm font-extrabold transition-colors"
             >
               <BookOpen className="w-4 h-4" />

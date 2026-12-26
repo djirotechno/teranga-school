@@ -169,7 +169,7 @@ export default function NosEnseignantsPage() {
           </div>
 
           <Link
-            href="/connexion?next=/accueil"
+            href="/connexion"
             className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-[#FDB813] hover:bg-[#EEA907] text-[#0B1E47] text-sm font-extrabold shadow-md transition-colors shrink-0"
           >
             <span>Commencer maintenant</span>

@@ -1,4 +1,6 @@
 import React from 'react';
+import Link from 'next/link';
+import { ArrowLeft } from 'lucide-react';
 import AuthBackground, { AuthBranding } from '@/components/layout/AuthBackground';
 
 export default function AuthLayout({
@@ -16,7 +18,15 @@ export default function AuthLayout({
 
         {/* Zone droite : Carte blanche flottante pour les formulaires */}
         <div className="w-full max-w-[440px] lg:w-[440px] shrink-0 lg:mr-4 my-auto">
-          <div className="bg-white/95 backdrop-blur-sm rounded-[28px] sm:rounded-[32px] shadow-[0_20px_60px_-15px_rgba(11,30,71,0.22)] border border-white/90 px-6 py-8 sm:px-9 sm:py-10">
+          <div className="relative bg-white/95 backdrop-blur-sm rounded-[28px] sm:rounded-[32px] shadow-[0_20px_60px_-15px_rgba(11,30,71,0.22)] border border-white/90 px-6 py-7 sm:px-9 sm:py-9">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-400 hover:text-[#0B1E47] transition-colors mb-3"
+              title="Retour à l'accueil"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Accueil</span>
+            </Link>
             {children}
           </div>
         </div>

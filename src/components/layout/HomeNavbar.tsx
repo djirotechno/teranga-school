@@ -96,7 +96,7 @@ export default function HomeNavbar() {
           {/* Bouton Desktop (lg+) */}
           <div className="hidden lg:flex items-center shrink-0">
             <Link
-              href="/connexion?next=/accueil"
+              href="/connexion"
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0B2358] hover:bg-[#081A42] text-white text-sm font-bold shadow-xs transition-colors"
             >
               <LogIn className="w-4 h-4" />
@@ -107,7 +107,7 @@ export default function HomeNavbar() {
           {/* Actions Mobile / Tablette (< lg) */}
           <div className="flex lg:hidden items-center gap-1.5 sm:gap-2 shrink-0">
             <Link
-              href="/connexion?next=/accueil"
+              href="/connexion"
               className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-[#0B2358] hover:bg-[#081A42] text-white text-xs sm:text-sm font-bold shadow-xs transition-colors"
             >
               <LogIn className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -169,7 +169,7 @@ export default function HomeNavbar() {
 
             <div className="pt-2 border-t border-stone-100">
               <Link
-                href="/connexion?next=/accueil"
+                href="/connexion"
                 onClick={closeMenu}
                 className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#0B2358] hover:bg-[#081A42] text-white text-sm font-bold shadow-xs transition-colors"
               >

@@ -84,7 +84,7 @@ export default function HomePage() {
         >
           {/* CARTE GAUCHE — PÔLE RELIGION */}
           <Link
-            href="/connexion?next=/religion"
+            href="/connexion?pole=religion"
             className="group relative flex flex-col rounded-2xl sm:rounded-[30px] bg-white p-1.5 sm:p-3 shadow-[0_18px_46px_-18px_rgba(11,30,71,0.22)] border border-stone-200/80 hover:-translate-y-1.5 hover:shadow-[0_26px_58px_-16px_rgba(11,30,71,0.3)] transition-all duration-300 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FDB813]/60"
           >
             <div className="relative flex flex-col overflow-hidden rounded-xl sm:rounded-[22px] bg-[#0B2A6B] flex-1">
@@ -152,7 +152,7 @@ export default function HomePage() {
 
           {/* CARTE DROITE — PÔLE ÉCOLE */}
           <Link
-            href="/connexion?next=/accueil"
+            href="/connexion?pole=ecole"
             className="group relative flex flex-col rounded-2xl sm:rounded-[30px] bg-white p-1.5 sm:p-3 shadow-[0_18px_46px_-18px_rgba(11,30,71,0.22)] border border-stone-200/80 hover:-translate-y-1.5 hover:shadow-[0_26px_58px_-16px_rgba(11,30,71,0.3)] transition-all duration-300 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0B2A6B]/40"
           >
             <div className="relative flex flex-col overflow-hidden rounded-xl sm:rounded-[22px] bg-[#FFD21E] flex-1">
