@@ -76,20 +76,20 @@ export default function HomePage() {
       <HomeNavbar />
 
       {/* Contenu principal : 2 cartes Pôles (Religion & École) */}
-      <main className="relative z-10 flex-1 w-full max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-6 flex flex-col items-center justify-center gap-5 sm:gap-6">
+      <main className="relative z-10 flex-1 w-full max-w-6xl mx-auto px-3 sm:px-6 py-2.5 sm:py-6 flex flex-col items-center justify-center gap-3 sm:gap-6">
         <section
           id="poles"
           aria-label="Choix du pôle"
-          className="w-full max-w-4xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-5 lg:gap-6"
+          className="w-full max-w-4xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-5 lg:gap-6"
         >
           {/* CARTE GAUCHE — PÔLE RELIGION */}
           <Link
             href="/connexion?next=/religion"
-            className="group relative flex flex-col rounded-[30px] bg-white p-2.5 sm:p-3 shadow-[0_18px_46px_-18px_rgba(11,30,71,0.22)] border border-stone-200/80 hover:-translate-y-1.5 hover:shadow-[0_26px_58px_-16px_rgba(11,30,71,0.3)] transition-all duration-300 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FDB813]/60"
+            className="group relative flex flex-col rounded-2xl sm:rounded-[30px] bg-white p-1.5 sm:p-3 shadow-[0_18px_46px_-18px_rgba(11,30,71,0.22)] border border-stone-200/80 hover:-translate-y-1.5 hover:shadow-[0_26px_58px_-16px_rgba(11,30,71,0.3)] transition-all duration-300 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#FDB813]/60"
           >
-            <div className="relative flex flex-col overflow-hidden rounded-[22px] bg-[#0B2A6B] flex-1">
+            <div className="relative flex flex-col overflow-hidden rounded-xl sm:rounded-[22px] bg-[#0B2A6B] flex-1">
               {/* Visuel supérieur : Imam Hamidou LY */}
-              <div className="relative w-full aspect-[4/3] bg-[#F5E6D0] overflow-hidden">
+              <div className="relative w-full aspect-[16/9] sm:aspect-[4/3] bg-[#F5E6D0] overflow-hidden">
                 <Image
                   src="/images/home-pole-religion.jpg"
                   alt="Imam Hamidou LY — Professeur d'Arabe — Pôle Religion"
@@ -102,7 +102,7 @@ export default function HomePage() {
               </div>
 
               {/* Bandeau inférieur courbé Bleu Marine & Or */}
-              <div className="relative bg-gradient-to-b from-[#0D3178] to-[#082258] px-4 sm:px-5 pt-3.5 pb-4 sm:pb-5 text-center text-white">
+              <div className="relative bg-gradient-to-b from-[#0D3178] to-[#082258] px-3.5 py-2.5 sm:px-5 sm:pt-3.5 sm:pb-5 text-center text-white">
                 {/* Vague dorée en haut du bandeau (sans chevaucher l'image) */}
                 <svg
                   viewBox="0 0 600 32"
@@ -132,16 +132,16 @@ export default function HomePage() {
                   className="pointer-events-none absolute inset-y-0 right-0 w-24 opacity-15 bg-[radial-gradient(circle_at_center,#FDB813_1px,transparent_1px)] [background-size:12px_12px]"
                 />
 
-                <div className="relative z-10 flex flex-col items-center gap-2.5">
-                  <div className="flex items-center justify-center gap-2.5">
-                    <MosqueIcon className="w-8 h-8 text-white shrink-0" />
-                    <span className="h-7 w-px bg-white/40" />
-                    <h2 className="text-2xl sm:text-[1.75rem] font-extrabold tracking-tight text-white">
+                <div className="relative z-10 flex flex-row sm:flex-col items-center justify-between sm:justify-center gap-2 sm:gap-2.5">
+                  <div className="flex items-center justify-center gap-2 sm:gap-2.5">
+                    <MosqueIcon className="w-6 h-6 sm:w-8 sm:h-8 text-white shrink-0" />
+                    <span className="h-5 sm:h-7 w-px bg-white/40" />
+                    <h2 className="text-lg sm:text-[1.75rem] font-extrabold tracking-tight text-white">
                       Religion
                     </h2>
                   </div>
 
-                  <span className="inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-full bg-[#FFD21E] group-hover:bg-[#FFC400] text-[#0B1E47] text-xs sm:text-sm font-extrabold shadow-[0_6px_18px_rgba(253,184,19,0.35)] transition-all">
+                  <span className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 sm:px-5 sm:py-2 rounded-full bg-[#FFD21E] group-hover:bg-[#FFC400] text-[#0B1E47] text-xs sm:text-sm font-extrabold shadow-[0_6px_18px_rgba(253,184,19,0.35)] transition-all shrink-0">
                     <span>Choisir ce pôle</span>
                     <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-1" />
                   </span>
@@ -153,11 +153,11 @@ export default function HomePage() {
           {/* CARTE DROITE — PÔLE ÉCOLE */}
           <Link
             href="/connexion?next=/accueil"
-            className="group relative flex flex-col rounded-[30px] bg-white p-2.5 sm:p-3 shadow-[0_18px_46px_-18px_rgba(11,30,71,0.22)] border border-stone-200/80 hover:-translate-y-1.5 hover:shadow-[0_26px_58px_-16px_rgba(11,30,71,0.3)] transition-all duration-300 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0B2A6B]/40"
+            className="group relative flex flex-col rounded-2xl sm:rounded-[30px] bg-white p-1.5 sm:p-3 shadow-[0_18px_46px_-18px_rgba(11,30,71,0.22)] border border-stone-200/80 hover:-translate-y-1.5 hover:shadow-[0_26px_58px_-16px_rgba(11,30,71,0.3)] transition-all duration-300 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0B2A6B]/40"
           >
-            <div className="relative flex flex-col overflow-hidden rounded-[22px] bg-[#FFD21E] flex-1">
+            <div className="relative flex flex-col overflow-hidden rounded-xl sm:rounded-[22px] bg-[#FFD21E] flex-1">
               {/* Visuel supérieur : Équipe enseignante École */}
-              <div className="relative w-full aspect-[4/3] bg-[#0B2A5B] overflow-hidden">
+              <div className="relative w-full aspect-[16/9] sm:aspect-[4/3] bg-[#0B2A5B] overflow-hidden">
                 <Image
                   src="/images/home-pole-ecole.jpg"
                   alt="Enseignants Téranga S'cool : Seck SVT, Sampil Français, Gueye Math-PC, Cissé Philo-HG"
@@ -170,7 +170,7 @@ export default function HomePage() {
               </div>
 
               {/* Bandeau inférieur courbé Jaune Or & Bleu Marine */}
-              <div className="relative bg-gradient-to-b from-[#FFD726] to-[#F7B500] px-4 sm:px-5 pt-3.5 pb-4 sm:pb-5 text-center text-[#0B1E47]">
+              <div className="relative bg-gradient-to-b from-[#FFD726] to-[#F7B500] px-3.5 py-2.5 sm:px-5 sm:pt-3.5 sm:pb-5 text-center text-[#0B1E47]">
                 {/* Vague blanche/dorée en haut du bandeau (sans chevaucher les badges) */}
                 <svg
                   viewBox="0 0 600 32"
@@ -190,19 +190,19 @@ export default function HomePage() {
                   />
                 </svg>
 
-                <div className="relative z-10 flex flex-col items-center gap-2.5">
-                  <div className="flex items-center justify-center gap-2.5">
+                <div className="relative z-10 flex flex-row sm:flex-col items-center justify-between sm:justify-center gap-2 sm:gap-2.5">
+                  <div className="flex items-center justify-center gap-2 sm:gap-2.5">
                     <GraduationCap
-                      className="w-8 h-8 text-[#0B2A6B] shrink-0"
+                      className="w-6 h-6 sm:w-8 sm:h-8 text-[#0B2A6B] shrink-0"
                       strokeWidth={2.2}
                     />
-                    <span className="h-7 w-px bg-[#0B2A6B]/30" />
-                    <h2 className="text-2xl sm:text-[1.75rem] font-extrabold tracking-tight text-[#0B1E47]">
+                    <span className="h-5 sm:h-7 w-px bg-[#0B2A6B]/30" />
+                    <h2 className="text-lg sm:text-[1.75rem] font-extrabold tracking-tight text-[#0B1E47]">
                       École
                     </h2>
                   </div>
 
-                  <span className="inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-full bg-[#0B2A6B] group-hover:bg-[#081F52] text-white text-xs sm:text-sm font-extrabold shadow-[0_6px_18px_rgba(11,42,107,0.35)] transition-all">
+                  <span className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 sm:px-5 sm:py-2 rounded-full bg-[#0B2A6B] group-hover:bg-[#081F52] text-white text-xs sm:text-sm font-extrabold shadow-[0_6px_18px_rgba(11,42,107,0.35)] transition-all shrink-0">
                     <span>Choisir ce pôle</span>
                     <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-1" />
                   </span>
@@ -218,28 +218,28 @@ export default function HomePage() {
           aria-label="Atouts de la plateforme"
           className="w-full max-w-4xl"
         >
-          <div className="bg-white/95 backdrop-blur-sm rounded-2xl sm:rounded-full px-4 sm:px-7 py-3.5 sm:py-4 shadow-[0_12px_32px_-12px_rgba(11,30,71,0.18)] border border-stone-200/80 grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-0 md:divide-x md:divide-stone-200">
-            <div className="flex items-center justify-center gap-2.5 px-2">
-              <PlaySquare className="w-5 h-5 text-[#0B2A6B] shrink-0" />
-              <span className="text-xs sm:text-sm font-bold text-[#0B1E47]">
+          <div className="bg-white/95 backdrop-blur-sm rounded-2xl sm:rounded-full px-3 sm:px-7 py-2.5 sm:py-4 shadow-[0_12px_32px_-12px_rgba(11,30,71,0.18)] border border-stone-200/80 grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-0 md:divide-x md:divide-stone-200">
+            <div className="flex items-center justify-center gap-1.5 sm:gap-2.5 px-1 sm:px-2">
+              <PlaySquare className="w-4 h-4 sm:w-5 sm:h-5 text-[#0B2A6B] shrink-0" />
+              <span className="text-[11px] sm:text-sm font-bold text-[#0B1E47]">
                 Cours en vidéo
               </span>
             </div>
-            <div className="flex items-center justify-center gap-2.5 px-2">
-              <FileText className="w-5 h-5 text-[#0B2A6B] shrink-0" />
-              <span className="text-xs sm:text-sm font-bold text-[#0B1E47]">
+            <div className="flex items-center justify-center gap-1.5 sm:gap-2.5 px-1 sm:px-2">
+              <FileText className="w-4 h-4 sm:w-5 sm:h-5 text-[#0B2A6B] shrink-0" />
+              <span className="text-[11px] sm:text-sm font-bold text-[#0B1E47]">
                 Exercices &amp; corrigés
               </span>
             </div>
-            <div className="flex items-center justify-center gap-2.5 px-2">
-              <MessageCircleQuestion className="w-5 h-5 text-[#0B2A6B] shrink-0" />
-              <span className="text-xs sm:text-sm font-bold text-[#0B1E47]">
+            <div className="flex items-center justify-center gap-1.5 sm:gap-2.5 px-1 sm:px-2">
+              <MessageCircleQuestion className="w-4 h-4 sm:w-5 sm:h-5 text-[#0B2A6B] shrink-0" />
+              <span className="text-[11px] sm:text-sm font-bold text-[#0B1E47]">
                 Accompagnement
               </span>
             </div>
-            <div className="flex items-center justify-center gap-2.5 px-2">
-              <GraduationCap className="w-5 h-5 text-[#0B2A6B] shrink-0" />
-              <span className="text-xs sm:text-sm font-bold text-[#0B1E47]">
+            <div className="flex items-center justify-center gap-1.5 sm:gap-2.5 px-1 sm:px-2">
+              <GraduationCap className="w-4 h-4 sm:w-5 sm:h-5 text-[#0B2A6B] shrink-0" />
+              <span className="text-[11px] sm:text-sm font-bold text-[#0B1E47]">
                 Préparation au Bac
               </span>
             </div>
