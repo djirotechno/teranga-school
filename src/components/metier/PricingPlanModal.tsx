@@ -13,6 +13,7 @@ import {
 import { useSession } from '@/lib/auth-client';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
 import { fetchSubscriptionStatusDeduplicated } from '@/hooks/useSubscriptionStatus';
+import { getUserPole } from '@/types/user';
 
 const STORAGE_KEY = 'teranga_pricing_modal_shown_session';
 const OPEN_EVENT = 'teranga:open-pricing-modal';
@@ -141,55 +142,58 @@ export function PricingPlanModal() {
 
   if (!isOpen) return null;
 
+  const isReligionPole =
+    profile?.pole === 'religion' || getUserPole(profile?.preferences) === 'religion';
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-sm animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-stone-950/60 backdrop-blur-sm animate-in fade-in duration-200"
       role="dialog"
       aria-modal="true"
       aria-labelledby="pricing-modal-title"
       onClick={() => setIsOpen(false)}
     >
       <div
-        className="relative w-full max-w-2xl bg-[#FAF8F4] rounded-3xl shadow-2xl border border-stone-200/80 overflow-hidden max-h-[92vh] overflow-y-auto animate-in zoom-in-95 duration-200"
+        className="relative w-full max-w-xl bg-[#FAF8F4] rounded-3xl shadow-2xl border border-stone-200/80 overflow-hidden animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header Vert Téranga */}
-        <div className="relative bg-[#0F3833] text-white px-6 py-6 sm:px-8 sm:py-7">
+        {/* Header Vert Téranga (compact) */}
+        <div className="relative bg-[#0F3833] text-white px-5 py-4 sm:px-6 sm:py-4.5">
           <button
             type="button"
             onClick={() => setIsOpen(false)}
             aria-label="Fermer la fenêtre des tarifs"
-            className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
+            className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
 
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-[#FDB813] text-xs font-bold mb-3">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Pass Téranga S&apos;cool · Terminale</span>
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 text-[#FDB813] text-[11px] font-bold mb-1.5">
+            <Sparkles className="w-3 h-3" />
+            <span>
+              {isReligionPole ? "Pass Téranga S'cool · Pôle Religion" : "Pass Téranga S'cool · Pôle École"}
+            </span>
           </div>
 
           <h2
             id="pricing-modal-title"
-            className="text-xl sm:text-2xl font-extrabold tracking-tight leading-snug pr-8"
+            className="text-lg sm:text-xl font-extrabold tracking-tight leading-snug pr-8"
           >
-            Débloque tous tes cours pour réussir le Bac !
+            {isReligionPole
+              ? 'Débloque tous les cours du Pôle Religion'
+              : 'Débloque tous tes cours en illimité'}
           </h2>
-          <p className="text-xs sm:text-sm text-emerald-50/85 mt-1.5 leading-relaxed">
-            Accède en illimité à toutes les vidéos, fascicules PDF, exercices corrigés et échanges
-            avec nos enseignants.
-          </p>
         </div>
 
-        {/* Contenu */}
-        <div className="p-6 sm:p-8 flex flex-col gap-5">
-          {/* Les 2 formules sélectionnables */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {/* Contenu compact (sans défilement) */}
+        <div className="p-4 sm:p-5 flex flex-col gap-3.5">
+          {/* Les 2 formules côte à côte */}
+          <div className="grid grid-cols-2 gap-3 pt-1">
             {/* Pack Mensuel */}
             <button
               type="button"
               onClick={() => setSelectedPlan('mensuel')}
-              className={`text-left rounded-2xl p-5 transition-all flex flex-col justify-between gap-3 cursor-pointer ${
+              className={`text-left rounded-2xl p-3.5 transition-all flex flex-col justify-between gap-1.5 cursor-pointer ${
                 selectedPlan === 'mensuel'
                   ? 'bg-white border-2 border-[#E75A24] shadow-sm'
                   : 'bg-white border border-stone-200/90 hover:border-stone-300 shadow-xs'
@@ -197,28 +201,28 @@ export function PricingPlanModal() {
             >
               <div>
                 <span
-                  className={`text-xs font-bold uppercase tracking-wider ${
+                  className={`text-[10px] font-bold uppercase tracking-wider ${
                     selectedPlan === 'mensuel' ? 'text-[#E75A24]' : 'text-stone-500'
                   }`}
                 >
                   Mensuel
                 </span>
-                <h3 className="text-base font-extrabold text-stone-900 mt-0.5">
-                  Pack Terminale Mensuel
+                <h3 className="text-xs sm:text-sm font-extrabold text-stone-900 mt-0.5 leading-tight">
+                  {isReligionPole ? 'Pack Religion Mensuel' : 'Pack École Mensuel'}
                 </h3>
-                <div className="mt-3 flex items-baseline gap-1">
+                <div className="mt-2 flex items-baseline gap-1 flex-wrap">
                   <span
-                    className={`text-2xl sm:text-3xl font-black ${
+                    className={`text-lg sm:text-2xl font-black tabular-nums ${
                       selectedPlan === 'mensuel' ? 'text-[#E75A24]' : 'text-stone-900'
                     }`}
                   >
                     1 500 FCFA
                   </span>
-                  <span className="text-xs font-medium text-stone-500">/ mois</span>
+                  <span className="text-[11px] font-medium text-stone-500">/ mois</span>
                 </div>
               </div>
-              <p className="text-xs text-stone-500">
-                Sans engagement · Idéal pour démarrer sereinement.
+              <p className="text-[11px] text-stone-500 leading-snug">
+                Sans engagement
               </p>
             </button>
 
@@ -226,79 +230,76 @@ export function PricingPlanModal() {
             <button
               type="button"
               onClick={() => setSelectedPlan('annuel')}
-              className={`relative text-left rounded-2xl p-5 transition-all flex flex-col justify-between gap-3 cursor-pointer ${
+              className={`relative text-left rounded-2xl p-3.5 transition-all flex flex-col justify-between gap-1.5 cursor-pointer ${
                 selectedPlan === 'annuel'
                   ? 'bg-white border-2 border-[#E75A24] shadow-sm'
                   : 'bg-white border border-stone-200/90 hover:border-stone-300 shadow-xs'
               }`}
             >
-              <span className="absolute -top-3 right-4 px-2.5 py-0.5 rounded-full bg-[#E75A24] text-white text-[11px] font-bold shadow-xs">
-                Recommandé · 2 mois offerts
+              <span className="absolute -top-2.5 right-2.5 px-2 py-0.5 rounded-full bg-[#E75A24] text-white text-[10px] font-bold shadow-xs">
+                2 mois offerts
               </span>
               <div>
                 <span
-                  className={`text-xs font-bold uppercase tracking-wider ${
+                  className={`text-[10px] font-bold uppercase tracking-wider ${
                     selectedPlan === 'annuel' ? 'text-[#E75A24]' : 'text-stone-500'
                   }`}
                 >
                   Annuel
                 </span>
-                <h3 className="text-base font-extrabold text-stone-900 mt-0.5">
-                  Pack Terminale Annuel
+                <h3 className="text-xs sm:text-sm font-extrabold text-stone-900 mt-0.5 leading-tight">
+                  {isReligionPole ? 'Pack Religion Annuel' : 'Pack École Annuel'}
                 </h3>
-                <div className="mt-3 flex items-baseline gap-1">
+                <div className="mt-2 flex items-baseline gap-1 flex-wrap">
                   <span
-                    className={`text-2xl sm:text-3xl font-black ${
+                    className={`text-lg sm:text-2xl font-black tabular-nums ${
                       selectedPlan === 'annuel' ? 'text-[#E75A24]' : 'text-stone-900'
                     }`}
                   >
                     15 000 FCFA
                   </span>
-                  <span className="text-xs font-medium text-stone-500">/ an</span>
+                  <span className="text-[11px] font-medium text-stone-500">/ an</span>
                 </div>
               </div>
-              <p className="text-xs text-stone-500">
-                Couvre toute l&apos;année scolaire jusqu&apos;au Baccalauréat.
+              <p className="text-[11px] text-stone-500 leading-snug">
+                Toute l&apos;année incluse
               </p>
             </button>
           </div>
 
-          {/* Avantages inclus */}
-          <div className="flex flex-col gap-2.5">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-stone-500">
-              Inclus dans chaque formule
-            </h4>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs sm:text-sm text-stone-700">
-              <div className="flex items-center gap-2.5 bg-white p-3 rounded-xl border border-stone-100">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>Tous les cours vidéo en haute définition</span>
-              </div>
-              <div className="flex items-center gap-2.5 bg-white p-3 rounded-xl border border-stone-100">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>Fascicules et fiches PDF téléchargeables</span>
-              </div>
-              <div className="flex items-center gap-2.5 bg-white p-3 rounded-xl border border-stone-100">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>Exercices corrigés et suivi de progression</span>
-              </div>
-              <div className="flex items-center gap-2.5 bg-white p-3 rounded-xl border border-stone-100">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>Forum &amp; explications en Wolof et Français</span>
-              </div>
+          {/* Avantages inclus (compact 2x2) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1.5 bg-white px-3.5 py-2.5 rounded-2xl border border-stone-200/70 text-xs text-stone-700">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span>Toutes les vidéos HD en illimité</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span>Fiches PDF &amp; ressources de cours</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span>
+                {isReligionPole ? 'Parcours Lecture, Fiqh & Coran' : 'Exercices & corrigés officiels'}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span>Échanges directs avec tes profs</span>
             </div>
           </div>
 
           {/* Moyen de paiement */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#F4EFE6] px-4 py-3 rounded-2xl">
-            <div className="flex items-center gap-2 text-xs text-stone-600">
+          <div className="flex items-center justify-between gap-2 bg-[#F4EFE6] px-3.5 py-2.5 rounded-2xl flex-wrap">
+            <div className="flex items-center gap-1.5 text-xs text-stone-700">
               <ShieldCheck className="w-4 h-4 text-[#0F3833] shrink-0" />
-              <span className="font-semibold text-stone-800">Moyen de paiement :</span>
+              <span className="font-semibold">Paiement :</span>
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setSelectedMethod('wave')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                   selectedMethod === 'wave'
                     ? 'bg-sky-600 text-white border-sky-600'
                     : 'bg-white text-stone-700 border-stone-200 hover:border-stone-300'
@@ -309,7 +310,7 @@ export function PricingPlanModal() {
               <button
                 type="button"
                 onClick={() => setSelectedMethod('orange_money')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                   selectedMethod === 'orange_money'
                     ? 'bg-[#E75A24] text-white border-[#E75A24]'
                     : 'bg-white text-stone-700 border-stone-200 hover:border-stone-300'
@@ -324,31 +325,31 @@ export function PricingPlanModal() {
           {errorMsg && (
             <div
               role="alert"
-              className="px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700"
+              className="px-3.5 py-2 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700"
             >
               {errorMsg}
             </div>
           )}
 
           {/* Boutons d'action */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-3 pt-1">
+          <div className="flex items-center justify-between sm:justify-end gap-2 pt-0.5">
             <button
               type="button"
               onClick={() => setIsOpen(false)}
-              className="px-5 py-3 rounded-xl text-xs sm:text-sm font-semibold text-stone-600 hover:text-stone-900 hover:bg-stone-200/60 transition-colors cursor-pointer"
+              className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-stone-600 hover:text-stone-900 hover:bg-stone-200/60 transition-colors cursor-pointer"
             >
-              Continuer en découverte gratuite
+              Plus tard
             </button>
             <button
               type="button"
               onClick={handleCheckout}
               disabled={isSubmitting}
-              className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-xs sm:text-sm font-bold shadow-sm transition-colors cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-xs sm:text-sm font-bold shadow-sm transition-colors cursor-pointer disabled:opacity-60"
             >
               {isSubmitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Redirection vers le paiement...</span>
+                  <span>Redirection...</span>
                 </>
               ) : (
                 <>

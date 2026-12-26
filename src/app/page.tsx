@@ -76,11 +76,11 @@ export default function HomePage() {
       <HomeNavbar />
 
       {/* Contenu principal : 2 cartes Pôles (Religion & École) */}
-      <main className="relative z-10 flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 py-6 sm:py-8 lg:py-10 flex flex-col items-center justify-center gap-6 sm:gap-8">
+      <main className="relative z-10 flex-1 w-full max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-6 flex flex-col items-center justify-center gap-5 sm:gap-6">
         <section
           id="poles"
           aria-label="Choix du pôle"
-          className="w-full grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-7"
+          className="w-full max-w-4xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-5 lg:gap-6"
         >
           {/* CARTE GAUCHE — PÔLE RELIGION */}
           <Link
@@ -102,7 +102,7 @@ export default function HomePage() {
               </div>
 
               {/* Bandeau inférieur courbé Bleu Marine & Or */}
-              <div className="relative bg-gradient-to-b from-[#0D3178] to-[#082258] px-5 sm:px-7 pt-5 pb-6 sm:pb-7 text-center text-white">
+              <div className="relative bg-gradient-to-b from-[#0D3178] to-[#082258] px-4 sm:px-5 pt-3.5 pb-4 sm:pb-5 text-center text-white">
                 {/* Vague dorée en haut du bandeau (sans chevaucher l'image) */}
                 <svg
                   viewBox="0 0 600 32"
@@ -132,18 +132,18 @@ export default function HomePage() {
                   className="pointer-events-none absolute inset-y-0 right-0 w-24 opacity-15 bg-[radial-gradient(circle_at_center,#FDB813_1px,transparent_1px)] [background-size:12px_12px]"
                 />
 
-                <div className="relative z-10 flex flex-col items-center gap-3.5">
-                  <div className="flex items-center justify-center gap-3.5">
-                    <MosqueIcon className="w-10 h-10 sm:w-11 sm:h-11 text-white shrink-0" />
-                    <span className="h-9 w-px bg-white/40" />
-                    <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+                <div className="relative z-10 flex flex-col items-center gap-2.5">
+                  <div className="flex items-center justify-center gap-2.5">
+                    <MosqueIcon className="w-8 h-8 text-white shrink-0" />
+                    <span className="h-7 w-px bg-white/40" />
+                    <h2 className="text-2xl sm:text-[1.75rem] font-extrabold tracking-tight text-white">
                       Religion
                     </h2>
                   </div>
 
-                  <span className="inline-flex items-center justify-center gap-2 px-7 py-2.5 rounded-full bg-[#FFD21E] group-hover:bg-[#FFC400] text-[#0B1E47] text-sm sm:text-base font-extrabold shadow-[0_6px_18px_rgba(253,184,19,0.35)] transition-all">
+                  <span className="inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-full bg-[#FFD21E] group-hover:bg-[#FFC400] text-[#0B1E47] text-xs sm:text-sm font-extrabold shadow-[0_6px_18px_rgba(253,184,19,0.35)] transition-all">
                     <span>Choisir ce pôle</span>
-                    <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-1" />
+                    <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-1" />
                   </span>
                 </div>
               </div>
@@ -170,7 +170,7 @@ export default function HomePage() {
               </div>
 
               {/* Bandeau inférieur courbé Jaune Or & Bleu Marine */}
-              <div className="relative bg-gradient-to-b from-[#FFD726] to-[#F7B500] px-5 sm:px-7 pt-5 pb-6 sm:pb-7 text-center text-[#0B1E47]">
+              <div className="relative bg-gradient-to-b from-[#FFD726] to-[#F7B500] px-4 sm:px-5 pt-3.5 pb-4 sm:pb-5 text-center text-[#0B1E47]">
                 {/* Vague blanche/dorée en haut du bandeau (sans chevaucher les badges) */}
                 <svg
                   viewBox="0 0 600 32"
@@ -190,21 +190,21 @@ export default function HomePage() {
                   />
                 </svg>
 
-                <div className="relative z-10 flex flex-col items-center gap-3.5">
-                  <div className="flex items-center justify-center gap-3.5">
+                <div className="relative z-10 flex flex-col items-center gap-2.5">
+                  <div className="flex items-center justify-center gap-2.5">
                     <GraduationCap
-                      className="w-10 h-10 sm:w-11 sm:h-11 text-[#0B2A6B] shrink-0"
+                      className="w-8 h-8 text-[#0B2A6B] shrink-0"
                       strokeWidth={2.2}
                     />
-                    <span className="h-9 w-px bg-[#0B2A6B]/30" />
-                    <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#0B1E47]">
+                    <span className="h-7 w-px bg-[#0B2A6B]/30" />
+                    <h2 className="text-2xl sm:text-[1.75rem] font-extrabold tracking-tight text-[#0B1E47]">
                       École
                     </h2>
                   </div>
 
-                  <span className="inline-flex items-center justify-center gap-2 px-7 py-2.5 rounded-full bg-[#0B2A6B] group-hover:bg-[#081F52] text-white text-sm sm:text-base font-extrabold shadow-[0_6px_18px_rgba(11,42,107,0.35)] transition-all">
+                  <span className="inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-full bg-[#0B2A6B] group-hover:bg-[#081F52] text-white text-xs sm:text-sm font-extrabold shadow-[0_6px_18px_rgba(11,42,107,0.35)] transition-all">
                     <span>Choisir ce pôle</span>
-                    <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-1" />
+                    <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-1" />
                   </span>
                 </div>
               </div>
