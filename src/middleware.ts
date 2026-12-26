@@ -13,6 +13,7 @@ const PUBLIC_UTILITY_ROUTES = [
   "/reinitialiser-mot-de-passe",
   "/confidentialite",
   "/a-propos",
+  "/nos-enseignants",
 ];
 
 const ELEVE_ECOLE_ROUTES = [

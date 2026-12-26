@@ -27,9 +27,9 @@ export function FreeDiscoveryBanner({ className = '' }: { className?: string }) 
           <Sparkles className="w-4 h-4" />
         </div>
         <p className="text-xs sm:text-sm text-emerald-50/90 leading-snug">
-          <strong className="font-bold text-white">Essai gratuit de 3 jours :</strong> bienvenue !
-          Tu bénéficies de 3 jours d&apos;essai gratuit pour découvrir la plateforme. Active ton
-          abonnement (1 500 FCFA) pour continuer à accéder à tous les cours et corrections.
+          <strong className="font-bold text-white">Découverte gratuite :</strong> la première vidéo
+          de chaque chapitre est accessible gratuitement. Active ton abonnement (1 500 FCFA) pour
+          débloquer tous les cours et corrections.
         </p>
       </div>
 

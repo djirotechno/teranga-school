@@ -7,7 +7,6 @@ import { usePathname } from 'next/navigation';
 import {
   Home,
   Info,
-  Layers,
   LogIn,
   Menu,
   Users,
@@ -18,6 +17,7 @@ export default function HomeNavbar() {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const isHome = pathname === '/';
+  const isTeachers = pathname === '/nos-enseignants';
   const isAbout = pathname === '/a-propos';
 
   const closeMenu = () => setMobileMenuOpen(false);
@@ -70,15 +70,12 @@ export default function HomeNavbar() {
               <span>Accueil</span>
             </Link>
             <Link
-              href="/#poles"
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold text-[#0B1E47]/85 hover:text-[#0B1E47] hover:bg-stone-100/80 transition-colors"
-            >
-              <Layers className="w-4 h-4" />
-              <span>Nos pôles</span>
-            </Link>
-            <Link
-              href="/#poles"
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold text-[#0B1E47]/85 hover:text-[#0B1E47] hover:bg-stone-100/80 transition-colors"
+              href="/nos-enseignants"
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm transition-colors ${
+                isTeachers
+                  ? 'bg-[#FEF0C3] text-[#0B1E47] font-bold'
+                  : 'font-semibold text-[#0B1E47]/85 hover:text-[#0B1E47] hover:bg-stone-100/80'
+              }`}
             >
               <Users className="w-4 h-4" />
               <span>Nos enseignants</span>
@@ -145,17 +142,13 @@ export default function HomeNavbar() {
                 <span>Accueil</span>
               </Link>
               <Link
-                href="/#poles"
+                href="/nos-enseignants"
                 onClick={closeMenu}
-                className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-[#0B1E47] hover:bg-stone-100/80 transition-colors"
-              >
-                <Layers className="w-4 h-4 shrink-0" />
-                <span>Nos pôles</span>
-              </Link>
-              <Link
-                href="/#poles"
-                onClick={closeMenu}
-                className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-[#0B1E47] hover:bg-stone-100/80 transition-colors"
+                className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm transition-colors ${
+                  isTeachers
+                    ? 'bg-[#FEF0C3] text-[#0B1E47] font-bold'
+                    : 'font-semibold text-[#0B1E47] hover:bg-stone-100/80'
+                }`}
               >
                 <Users className="w-4 h-4 shrink-0" />
                 <span>Nos enseignants</span>

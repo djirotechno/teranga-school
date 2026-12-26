@@ -89,7 +89,7 @@ export default function HomePage() {
           >
             <div className="relative flex flex-col overflow-hidden rounded-[22px] bg-[#0B2A6B] flex-1">
               {/* Visuel supérieur : Imam Hamidou LY */}
-              <div className="relative w-full aspect-[16/9.6] bg-white overflow-hidden">
+              <div className="relative w-full aspect-[4/3] bg-[#F5E6D0] overflow-hidden">
                 <Image
                   src="/images/home-pole-religion.jpg"
                   alt="Imam Hamidou LY — Professeur d'Arabe — Pôle Religion"
@@ -97,7 +97,7 @@ export default function HomePage() {
                   priority
                   quality={95}
                   sizes="(max-width: 1024px) 100vw, 50vw"
-                  className="object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
+                  className="object-contain object-center transition-transform duration-500 group-hover:scale-[1.03]"
                 />
               </div>
 
@@ -157,34 +157,16 @@ export default function HomePage() {
           >
             <div className="relative flex flex-col overflow-hidden rounded-[22px] bg-[#FFD21E] flex-1">
               {/* Visuel supérieur : Équipe enseignante École */}
-              <div className="relative w-full aspect-[16/9.6] bg-[#1E3A5F] overflow-hidden">
+              <div className="relative w-full aspect-[4/3] bg-[#0B2A5B] overflow-hidden">
                 <Image
                   src="/images/home-pole-ecole.jpg"
                   alt="Enseignants Téranga S'cool : Seck SVT, Sampil Français, Gueye Math-PC, Cissé Philo-HG"
                   fill
                   priority
-                  quality={95}
+                  unoptimized
                   sizes="(max-width: 1024px) 100vw, 50vw"
-                  className="object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
+                  className="object-cover object-[center_30%] transition-transform duration-500 group-hover:scale-[1.03]"
                 />
-                {/* Badges noms & matières nets au-dessus de la vague */}
-                <div className="absolute inset-x-2 sm:inset-x-3 bottom-7 sm:bottom-8 z-20 grid grid-cols-4 gap-1.5 sm:gap-2 pointer-events-none">
-                  {[
-                    { name: 'Seck', subject: 'SVT' },
-                    { name: 'Sampil', subject: 'Français' },
-                    { name: 'Gueye', subject: 'Math - PC' },
-                    { name: 'Cissé', subject: 'Philo - HG' },
-                  ].map((teacher) => (
-                    <div key={teacher.name} className="flex flex-col items-center">
-                      <span className="w-full text-center px-1.5 py-0.5 rounded-t-xl rounded-b-md bg-[#0B2A6B]/95 border border-white/80 text-white text-[10px] sm:text-xs font-extrabold italic leading-tight shadow-md truncate">
-                        {teacher.name}
-                      </span>
-                      <span className="w-[92%] -mt-0.5 text-center px-1.5 py-0.5 rounded-full bg-[#FFD21E] text-[#0B1E47] text-[9px] sm:text-[11px] font-extrabold leading-tight shadow-sm truncate">
-                        {teacher.subject}
-                      </span>
-                    </div>
-                  ))}
-                </div>
               </div>
 
               {/* Bandeau inférieur courbé Jaune Or & Bleu Marine */}
