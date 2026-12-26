@@ -18,10 +18,12 @@ import {
   Calendar,
   ChevronLeft,
   Eye,
+  Lock,
 } from 'lucide-react';
 import { VideoPlayer, type VideoPlayerHandle } from '@/components/media/VideoPlayer';
 import { PdfViewerModal, type PdfModalFile } from '@/components/media/PdfViewerModal';
 import CourseComments from '@/components/metier/CourseComments';
+import FreeDiscoveryBanner from '@/components/metier/FreeDiscoveryBanner';
 import { formatRelativeTime } from '@/lib/utils/formatters';
 
 interface ReligionContentItem {
@@ -30,7 +32,7 @@ interface ReligionContentItem {
   type: 'video' | 'document';
   categorie: 'islam' | 'ethique';
   description: string;
-  fichier_url: string;
+  fichier_url: string | null;
   thumbnail_url?: string | null;
   taille_octets: number;
   nombre_pages: number | null;
@@ -38,6 +40,8 @@ interface ReligionContentItem {
   vues_count?: number;
   auteur_nom: string | null;
   commentaires_count?: number;
+  is_locked?: boolean;
+  is_free_preview?: boolean;
   created_at: string;
 }
 
@@ -124,6 +128,7 @@ export default function ReligionPage() {
   };
 
   const [contenus, setContenus] = useState<ReligionContentItem[]>([]);
+  const [hasActiveSubscription, setHasActiveSubscription] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
   const [activeCat, setActiveCat] = useState<'tous' | 'islam' | 'ethique'>('tous');
   const [playingVideoId, setPlayingVideoId] = useState<string | null>(null);
@@ -139,10 +144,16 @@ export default function ReligionPage() {
           cache: 'no-store',
         });
         if (res.ok) {
-          const json = (await res.json()) as { contenus?: ReligionContentItem[] };
+          const json = (await res.json()) as {
+            contenus?: ReligionContentItem[];
+            has_active_subscription?: boolean;
+          };
           const items = json.contenus ?? [];
           if (active) {
             setContenus(items);
+            if (typeof json.has_active_subscription === 'boolean') {
+              setHasActiveSubscription(json.has_active_subscription);
+            }
             if (typeof window !== 'undefined') {
               const videoParam = new URLSearchParams(window.location.search).get('video');
               if (
@@ -233,6 +244,9 @@ export default function ReligionPage() {
         </section>
       )}
 
+      {/* Bandeau essai gratuit / activation abonnement */}
+      {!playingVideo && <FreeDiscoveryBanner />}
+
       {/* Lecteur vidéo intégré (mode cinéma + commentaires côte à côte) */}
       {playingVideo && (
         <section ref={theaterRef} className="space-y-4 scroll-mt-4">
@@ -269,19 +283,48 @@ export default function ReligionPage() {
             {/* Colonne principale : Vidéo + détails */}
             <div className="lg:col-span-7 xl:col-span-8 space-y-4">
               <div className="rounded-3xl overflow-hidden bg-stone-950 shadow-lg border border-stone-200/60">
-                <VideoPlayer
-                  ref={playerRef}
-                  key={playingVideo.id}
-                  title={playingVideo.titre}
-                  duration={formatDuration(playingVideo.duree_secondes)}
-                  durationSeconds={playingVideo.duree_secondes}
-                  mediaUrl={playingVideo.fichier_url}
-                  thumbnailUrl={playingVideo.thumbnail_url ?? undefined}
-                  onTimeChange={setCurrentVideoSeconds}
-                  onPlayStart={() => {
-                    void recordReligionView(playingVideo.id);
-                  }}
-                />
+                {playingVideo.is_locked ? (
+                  <div className="relative w-full bg-gradient-to-br from-[#0F3833] via-[#0B2B27] to-stone-950 text-white p-7 sm:p-10 text-center space-y-5">
+                    <div className="w-16 h-16 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center mx-auto">
+                      <Lock className="w-8 h-8 text-[#E75A24]" />
+                    </div>
+                    <div className="space-y-2 max-w-lg mx-auto">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-white/10 text-emerald-200 border border-white/15">
+                        <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                        Accès réservé aux abonnés Religion
+                      </span>
+                      <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight">
+                        Débloque toutes les vidéos du Pôle Religion
+                      </h3>
+                      <p className="text-xs sm:text-sm text-emerald-100/85 leading-relaxed">
+                        Active ton abonnement Pack Religion (1 500 FCFA/mois) pour accéder à
+                        l&apos;ensemble des cours vidéo et accompagnements.
+                      </p>
+                    </div>
+                    <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
+                      <Link
+                        href="/compte?tab=abonnement"
+                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-[#E75A24] hover:bg-[#D04D1B] text-white font-bold text-sm shadow-lg transition-all"
+                      >
+                        <span>Activer mon abonnement (1 500 FCFA)</span>
+                      </Link>
+                    </div>
+                  </div>
+                ) : (
+                  <VideoPlayer
+                    ref={playerRef}
+                    key={playingVideo.id}
+                    title={playingVideo.titre}
+                    duration={formatDuration(playingVideo.duree_secondes)}
+                    durationSeconds={playingVideo.duree_secondes}
+                    mediaUrl={playingVideo.fichier_url}
+                    thumbnailUrl={playingVideo.thumbnail_url ?? undefined}
+                    onTimeChange={setCurrentVideoSeconds}
+                    onPlayStart={() => {
+                      void recordReligionView(playingVideo.id);
+                    }}
+                  />
+                )}
               </div>
 
               <div className="bg-white rounded-3xl p-5 sm:p-6 border border-stone-200/70 shadow-[0_2px_10px_rgba(0,0,0,0.03)] space-y-3">
@@ -492,7 +535,7 @@ export default function ReligionPage() {
                             loading="lazy"
                             className="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                           />
-                        ) : (
+                        ) : vid.fichier_url ? (
                           <video
                             src={`${vid.fichier_url}#t=1`}
                             preload="metadata"
@@ -500,21 +543,34 @@ export default function ReligionPage() {
                             playsInline
                             className="absolute inset-0 w-full h-full object-cover pointer-events-none transition-transform duration-300 group-hover:scale-105"
                           />
-                        )}
+                        ) : null}
                         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-black/30" />
                         <span className="absolute top-3 left-3 z-10 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-black/50 backdrop-blur-xs text-white/95 border border-white/15">
                           <Moon className="w-3 h-3 text-[#9DCAC2]" />
                           {categoryLabel(vid.categorie)}
                         </span>
 
-                        {isActive && (
+                        {isActive ? (
                           <span className="absolute top-3 right-3 z-10 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#E75A24] text-white shadow-sm">
                             En lecture
                           </span>
-                        )}
+                        ) : vid.is_locked ? (
+                          <span className="absolute top-3 right-3 z-10 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-black/70 text-amber-300 border border-white/15">
+                            <Lock className="w-3 h-3" />
+                            Abonnés
+                          </span>
+                        ) : !hasActiveSubscription && vid.is_free_preview ? (
+                          <span className="absolute top-3 right-3 z-10 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-600 text-white shadow-sm">
+                            Gratuit
+                          </span>
+                        ) : null}
 
                         <div className="relative z-10 w-14 h-14 rounded-full bg-white/95 group-hover:bg-[#E75A24] text-[#0F3833] group-hover:text-white flex items-center justify-center shadow-xl ring-4 ring-white/20 transition-all duration-200 group-hover:scale-110">
-                          <Play className="w-6 h-6 fill-current ml-0.5" />
+                          {vid.is_locked ? (
+                            <Lock className="w-6 h-6" />
+                          ) : (
+                            <Play className="w-6 h-6 fill-current ml-0.5" />
+                          )}
                         </div>
 
                         <div className="absolute bottom-2.5 left-3 right-3 z-10 flex items-center justify-between">
@@ -584,15 +640,16 @@ export default function ReligionPage() {
                   <button
                     key={doc.id}
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      if (!doc.fichier_url) return;
                       setViewerPdf({
                         url: doc.fichier_url,
                         title: doc.titre,
                         matiere: categoryLabel(doc.categorie),
                         size: formatFileSize(doc.taille_octets),
                         allowDownload: false,
-                      })
-                    }
+                      });
+                    }}
                     className="text-left flex flex-col justify-between bg-white rounded-2xl p-5 border border-stone-200/70 hover:border-[#E75A24]/40 hover:shadow-sm transition-all cursor-pointer"
                   >
                     <div className="space-y-2">

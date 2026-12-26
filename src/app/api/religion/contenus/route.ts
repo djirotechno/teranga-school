@@ -7,11 +7,15 @@ import {
   ensureReligionSchema,
   hasReligionVuesCountColumn,
 } from "@/lib/religion-schema";
+import {
+  evaluateVideoLockState,
+  hasActiveSubscription,
+} from "@/lib/subscription-access";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const { errorResponse } = await requireApiAuth();
+  const { profile, errorResponse } = await requireApiAuth();
   if (errorResponse) return errorResponse;
 
   await ensureReligionSchema();
@@ -40,36 +44,59 @@ export async function GET() {
 
   const contentIds = rows.map((r) => r.id);
   const commentCountMap = new Map<string, number>();
-  if (contentIds.length > 0) {
-    const counts = await db
-      .select({
-        contenuId: religionCommentaires.contenuId,
-        count: sql<number>`count(*)::int`,
-      })
-      .from(religionCommentaires)
-      .where(inArray(religionCommentaires.contenuId, contentIds))
-      .groupBy(religionCommentaires.contenuId);
-    for (const c of counts) {
-      commentCountMap.set(c.contenuId, c.count);
-    }
-  }
+  const [isSubscribed] = await Promise.all([
+    hasActiveSubscription(profile.id, profile.role),
+    contentIds.length > 0
+      ? db
+          .select({
+            contenuId: religionCommentaires.contenuId,
+            count: sql<number>`count(*)::int`,
+          })
+          .from(religionCommentaires)
+          .where(inArray(religionCommentaires.contenuId, contentIds))
+          .groupBy(religionCommentaires.contenuId)
+          .then((counts) => {
+            for (const c of counts) {
+              commentCountMap.set(c.contenuId, c.count);
+            }
+          })
+      : Promise.resolve(),
+  ]);
+
+  // 1re vidéo publiée gratuite en découverte pour les élèves non abonnés (hors essai global)
+  const firstFreeVideoId =
+    rows.find((r) => r.type === "video")?.id ?? null;
 
   return NextResponse.json({
-    contenus: rows.map((r) => ({
-      id: r.id,
-      titre: r.titre,
-      type: r.type === "video" ? "video" : "document",
-      categorie: r.categorie === "ethique" ? "ethique" : "islam",
-      description: r.description,
-      fichier_url: r.fichierUrl,
-      thumbnail_url: r.thumbnailUrl ?? null,
-      taille_octets: r.tailleOctets,
-      nombre_pages: r.nombrePages,
-      duree_secondes: r.dureeSecondes,
-      vues_count: r.vuesCount ?? 0,
-      auteur_nom: r.auteurNom ?? null,
-      commentaires_count: commentCountMap.get(r.id) ?? 0,
-      created_at: r.createdAt.toISOString(),
-    })),
+    has_active_subscription: isSubscribed,
+    contenus: rows.map((r) => {
+      const normalizedType = r.type === "video" ? "video" : "document";
+      const { isLocked, isFreePreview } = evaluateVideoLockState({
+        role: profile.role,
+        hasActiveSubscription: isSubscribed,
+        coursType: normalizedType,
+        coursId: r.id,
+        allowedFreeVideoId: firstFreeVideoId,
+      });
+
+      return {
+        id: r.id,
+        titre: r.titre,
+        type: normalizedType,
+        categorie: r.categorie === "ethique" ? "ethique" : "islam",
+        description: r.description,
+        fichier_url: isLocked ? null : r.fichierUrl,
+        thumbnail_url: r.thumbnailUrl ?? null,
+        taille_octets: r.tailleOctets,
+        nombre_pages: r.nombrePages,
+        duree_secondes: r.dureeSecondes,
+        vues_count: r.vuesCount ?? 0,
+        auteur_nom: r.auteurNom ?? null,
+        commentaires_count: commentCountMap.get(r.id) ?? 0,
+        is_locked: isLocked,
+        is_free_preview: isFreePreview,
+        created_at: r.createdAt.toISOString(),
+      };
+    }),
   });
 }

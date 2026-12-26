@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { abonnements } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import { getUserPole } from "@/types/user";
 import {
   SUBSCRIPTION_PLANS,
   getPaymentProvider,
@@ -63,6 +64,12 @@ export async function POST(request: Request) {
     }
 
     const planSpec = SUBSCRIPTION_PLANS[parsed.data.plan];
+    const isReligionPole = getUserPole(profile.preferences) === "religion";
+    const resolvedPlanNom = isReligionPole
+      ? parsed.data.plan === "annuel"
+        ? "Pack Religion Annuel"
+        : "Pack Religion Mensuel"
+      : planSpec.planNom;
     const provider = getPaymentProvider(parsed.data.provider as PaymentProviderName | undefined);
     if (!provider) {
       return NextResponse.json(
@@ -90,7 +97,7 @@ export async function POST(request: Request) {
       .insert(abonnements)
       .values({
         eleveId: profile.id,
-        planNom: planSpec.planNom,
+        planNom: resolvedPlanNom,
         statut: "en_attente",
         montantXof: planSpec.montantXof,
         methodePaiement: parsed.data.methode_paiement,
@@ -108,7 +115,7 @@ export async function POST(request: Request) {
         reference,
         abonnementId: created.id,
         planKey: planSpec.key,
-        planNom: planSpec.planNom,
+        planNom: resolvedPlanNom,
         montantXof: planSpec.montantXof,
         methodePaiement: parsed.data.methode_paiement,
         customer: {
