@@ -156,6 +156,25 @@ CREATE UNIQUE INDEX IF NOT EXISTS parrainage_utilisations_eleve_uidx
 CREATE INDEX IF NOT EXISTS idx_parrainage_utilisations_code_created
   ON public.parrainage_utilisations (code_id, created_at DESC);
 
+-- 3f. Avis utilisateurs (soumis par les élèves, consultés en interne par l'admin)
+CREATE TABLE IF NOT EXISTS public.avis_utilisateurs (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  eleve_id    UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  note        SMALLINT NOT NULL CHECK (note >= 1 AND note <= 5),
+  categorie   TEXT NOT NULL DEFAULT 'cours',
+  commentaire TEXT NOT NULL,
+  pole        TEXT NOT NULL DEFAULT 'ecole',
+  statut      TEXT NOT NULL DEFAULT 'nouveau',
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_avis_utilisateurs_statut_created
+  ON public.avis_utilisateurs (statut, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_avis_utilisateurs_eleve_created
+  ON public.avis_utilisateurs (eleve_id, created_at DESC);
+
 -- 4. Donner les droits au rôle applicatif `teranga` (si présent et non propriétaire)
 DO $$
 DECLARE

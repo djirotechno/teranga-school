@@ -663,3 +663,20 @@ export const parrainageUtilisations = pgTable(
   },
   (table) => [uniqueIndex("parrainage_utilisations_eleve_uidx").on(table.eleveId)]
 );
+
+// ----------------------------------------------------------------------------
+// 11. Avis Utilisateurs (soumis par les élèves, consultés en interne par l'admin)
+// ----------------------------------------------------------------------------
+export const avisUtilisateurs = pgTable("avis_utilisateurs", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  eleveId: uuid("eleve_id")
+    .notNull()
+    .references(() => profiles.id, { onDelete: "cascade" }),
+  note: smallint("note").notNull(),
+  categorie: text("categorie").notNull().default("cours"),
+  commentaire: text("commentaire").notNull(),
+  pole: text("pole").notNull().default("ecole"),
+  statut: text("statut").notNull().default("nouveau"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

@@ -11,6 +11,7 @@ import {
   BookOpen,
   ShieldCheck,
   Ticket,
+  Star,
   X,
 } from 'lucide-react';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
@@ -55,6 +56,11 @@ export function SidebarAdmin({ isOpen = false, onClose }: SidebarAdminProps) {
       label: 'Modération',
       href: '/admin/moderation',
       icon: ShieldCheck,
+    },
+    {
+      label: 'Avis élèves',
+      href: '/admin/avis',
+      icon: Star,
     },
   ];
 

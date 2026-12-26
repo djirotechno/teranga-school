@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -10,10 +10,12 @@ import {
   Moon,
   MessageCircle,
   BarChart2,
+  MessageSquareHeart,
   X
 } from 'lucide-react';
 import Avatar from '../ui/Avatar';
 import Logo from '../ui/Logo';
+import FeedbackModal from '@/components/metier/FeedbackModal';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
 import { getUserPole } from '@/types/user';
 
@@ -25,6 +27,7 @@ interface SidebarEleveProps {
 export function SidebarEleve({ isOpen = false, onClose }: SidebarEleveProps) {
   const pathname = usePathname();
   const { profile, initials } = useCurrentProfile();
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const isReligionPole =
     profile?.pole === 'religion' || getUserPole(profile?.preferences) === 'religion';
 
@@ -142,7 +145,19 @@ export function SidebarEleve({ isOpen = false, onClose }: SidebarEleveProps) {
         </div>
 
         {/* User Card at Bottom */}
-        <div className="pt-4 border-t border-white/10">
+        <div className="pt-4 border-t border-white/10 space-y-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              onClose?.();
+              setFeedbackOpen(true);
+            }}
+            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl bg-white/10 hover:bg-white/15 text-white/90 hover:text-white text-xs font-semibold transition-colors cursor-pointer"
+          >
+            <MessageSquareHeart className="w-4 h-4 text-[#FDB813] shrink-0" />
+            <span>Donner mon avis</span>
+          </button>
+
           <Link
             href="/compte"
             onClick={onClose}
@@ -161,6 +176,11 @@ export function SidebarEleve({ isOpen = false, onClose }: SidebarEleveProps) {
           </Link>
         </div>
       </aside>
+
+      <FeedbackModal
+        isOpen={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+      />
     </>
   );
 }

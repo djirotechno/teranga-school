@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import ServiceWorkerRegister from '@/components/pwa/ServiceWorkerRegister';
+import SiteConstructionBanner from '@/components/layout/SiteConstructionBanner';
 import './globals.css';
 
 export const viewport: Viewport = {
@@ -38,6 +39,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-full bg-[#F8F5EE] text-stone-900 antialiased font-sans overflow-x-clip">
         <ServiceWorkerRegister />
+        <SiteConstructionBanner />
         {children}
       </body>
     </html>
