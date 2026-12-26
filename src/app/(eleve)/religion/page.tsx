@@ -213,37 +213,6 @@ export default function ReligionPage() {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 pb-12">
-      {/* Hero Banner (compact quand une vidéo est ouverte) */}
-      {!playingVideo && (
-        <section className="relative overflow-hidden rounded-3xl bg-[#0F3833] text-white p-6 sm:p-8 shadow-sm">
-          <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-            <div className="space-y-3 max-w-2xl">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-[#9DCAC2] text-xs font-semibold">
-                <Moon className="w-3.5 h-3.5" />
-                <span>Espace Religion &amp; Valeurs</span>
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-                Éducation islamique &amp; vivre-ensemble
-              </h1>
-              <p className="text-sm sm:text-base text-white/80 leading-relaxed">
-                Cours vidéo, fiches PDF et échanges dédiés autour de l&apos;éducation islamique,
-                des textes fondamentaux et des valeurs de Téranga.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap gap-3 shrink-0">
-              <Link
-                href="/religion/bibliotheque"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-sm font-semibold transition-colors shadow-sm"
-              >
-                <Library className="w-4 h-4" />
-                <span>Bibliothèque Religion</span>
-              </Link>
-            </div>
-          </div>
-        </section>
-      )}
-
       {/* Bandeau essai gratuit / activation abonnement */}
       {!playingVideo && <FreeDiscoveryBanner />}
 

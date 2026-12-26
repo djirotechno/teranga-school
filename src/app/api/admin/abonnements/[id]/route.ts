@@ -24,6 +24,10 @@ const patchActionSchema = z.discriminatedUnion("action", [
     reason: z.string().trim().max(300).optional(),
   }),
   z.object({
+    action: z.literal("cancel"),
+    reason: z.string().trim().max(300).optional(),
+  }),
+  z.object({
     action: z.literal("remind"),
   }),
 ]);
@@ -217,6 +221,42 @@ export async function PATCH(
       return NextResponse.json({
         ok: true,
         message: "Abonnement révoqué et marqué comme expiré.",
+      });
+    }
+
+    // 3b. Annulation d'une demande d'abonnement en attente
+    if (data.action === "cancel") {
+      if (abo.statut !== "en_attente") {
+        return NextResponse.json(
+          { error: "Seule une demande en attente peut être annulée." },
+          { status: 400 }
+        );
+      }
+
+      const now = new Date();
+      await db
+        .update(abonnements)
+        .set({
+          statut: "expire",
+          dateFin: now,
+          updatedAt: now,
+        })
+        .where(eq(abonnements.id, abo.id));
+
+      await createNotification({
+        userId: abo.eleveId,
+        type: "system",
+        title: "Demande d'abonnement annulée",
+        body:
+          data.reason && data.reason.length > 0
+            ? `Votre demande (${abo.planNom}) a été annulée : ${data.reason}`
+            : `Votre demande d'abonnement (${abo.planNom}) en attente a été annulée par l'administration. Vous pouvez initier un nouveau paiement à tout moment.`,
+        linkUrl: "/compte?tab=abonnement",
+      });
+
+      return NextResponse.json({
+        ok: true,
+        message: "Demande d'abonnement en attente annulée.",
       });
     }
 

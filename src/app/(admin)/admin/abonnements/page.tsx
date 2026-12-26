@@ -104,6 +104,8 @@ export default function AdminAbonnementsPage() {
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [showRevokeConfirm, setShowRevokeConfirm] = useState(false);
   const [revokeReason, setRevokeReason] = useState('');
+  const [showCancelPendingConfirm, setShowCancelPendingConfirm] = useState(false);
+  const [cancelPendingReason, setCancelPendingReason] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   // Modale accès manuel exceptionnel
@@ -229,6 +231,8 @@ export default function AdminAbonnementsPage() {
     setSelectedDetailModal(item);
     setShowRevokeConfirm(false);
     setRevokeReason('');
+    setShowCancelPendingConfirm(false);
+    setCancelPendingReason('');
     setShowDeleteConfirm(false);
   };
 
@@ -238,6 +242,7 @@ export default function AdminAbonnementsPage() {
       | { action: 'sync_paydunya' }
       | { action: 'activate'; duration_days?: number }
       | { action: 'revoke'; reason?: string }
+      | { action: 'cancel'; reason?: string }
       | { action: 'remind' },
     busyKey: string
   ) => {
@@ -874,25 +879,40 @@ export default function AdminAbonnementsPage() {
                       </button>
                     </>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        runSubscriptionAction(
-                          selectedDetailModal.id,
-                          { action: 'activate' },
-                          'activate'
-                        )
-                      }
-                      disabled={Boolean(actionBusy)}
-                      className="sm:col-span-2 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-sm font-semibold cursor-pointer disabled:opacity-60"
-                    >
-                      {actionBusy === 'activate' ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <Check className="w-4 h-4" />
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          runSubscriptionAction(
+                            selectedDetailModal.id,
+                            { action: 'activate' },
+                            'activate'
+                          )
+                        }
+                        disabled={Boolean(actionBusy)}
+                        className={`${
+                          selectedDetailModal.statut === 'en_attente' ? '' : 'sm:col-span-2'
+                        } inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-sm font-semibold cursor-pointer disabled:opacity-60`}
+                      >
+                        {actionBusy === 'activate' ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Check className="w-4 h-4" />
+                        )}
+                        <span>Valider manuellement</span>
+                      </button>
+                      {selectedDetailModal.statut === 'en_attente' && (
+                        <button
+                          type="button"
+                          onClick={() => setShowCancelPendingConfirm((prev) => !prev)}
+                          disabled={Boolean(actionBusy)}
+                          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-sm font-semibold cursor-pointer disabled:opacity-60"
+                        >
+                          <Ban className="w-4 h-4" />
+                          <span>Annuler la demande</span>
+                        </button>
                       )}
-                      <span>Valider manuellement (dépannage)</span>
-                    </button>
+                    </>
                   )}
                 </div>
 
@@ -938,6 +958,47 @@ export default function AdminAbonnementsPage() {
                     </button>
                   )}
                 </div>
+
+                {showCancelPendingConfirm && selectedDetailModal.statut === 'en_attente' && (
+                  <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-2xl space-y-2.5 text-xs text-rose-900">
+                    <p className="font-semibold">
+                      Confirmer l&apos;annulation de cette demande en attente ?
+                    </p>
+                    <input
+                      type="text"
+                      value={cancelPendingReason}
+                      onChange={(e) => setCancelPendingReason(e.target.value)}
+                      placeholder="Motif optionnel (ex : paiement non reçu, doublon...)"
+                      className="w-full px-3 py-2 rounded-xl border border-rose-200 bg-white text-xs text-stone-800 focus:outline-none focus:border-rose-400"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowCancelPendingConfirm(false)}
+                        className="px-3 py-1.5 text-stone-600 font-medium cursor-pointer"
+                      >
+                        Fermer
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          runSubscriptionAction(
+                            selectedDetailModal.id,
+                            {
+                              action: 'cancel',
+                              reason: cancelPendingReason.trim() || undefined,
+                            },
+                            'cancel'
+                          )
+                        }
+                        disabled={Boolean(actionBusy)}
+                        className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold cursor-pointer disabled:opacity-60"
+                      >
+                        {actionBusy === 'cancel' ? 'Annulation...' : 'Oui, annuler'}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {showRevokeConfirm && (
                   <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-2xl space-y-2.5 text-xs text-rose-900">
