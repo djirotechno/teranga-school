@@ -22,6 +22,11 @@ import {
 } from 'lucide-react';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
 import { VideoPlayer } from '@/components/media/VideoPlayer';
+import {
+  RELIGION_PARCOURS_OPTIONS,
+  formatReligionCategoryLabel,
+  type ReligionCategorie,
+} from '@/lib/constants/religion';
 import PdfViewer from '@/components/media/PdfViewer';
 import CourseComments from '@/components/metier/CourseComments';
 import { uploadMediaFile, type UploadProgressInfo } from '@/lib/upload-client';
@@ -76,7 +81,7 @@ interface ReligionCourseItem {
   id: string;
   titre: string;
   type: 'video' | 'document';
-  categorie: 'islam' | 'ethique';
+  categorie: ReligionCategorie;
   description: string;
   fichier_url: string;
   taille_octets: number;
@@ -88,8 +93,8 @@ interface ReligionCourseItem {
   created_at: string;
 }
 
-function religionCategoryLabel(cat: 'islam' | 'ethique'): string {
-  return cat === 'ethique' ? 'Valeurs & Vivre-ensemble' : 'Éducation islamique';
+function religionCategoryLabel(cat: ReligionCategorie): string {
+  return formatReligionCategoryLabel(cat);
 }
 
 export default function MesCoursPage() {
@@ -113,7 +118,7 @@ export default function MesCoursPage() {
   const [editingReligion, setEditingReligion] = useState<ReligionCourseItem | null>(null);
   const [editRelTitre, setEditRelTitre] = useState('');
   const [editRelDesc, setEditRelDesc] = useState('');
-  const [editRelCategorie, setEditRelCategorie] = useState<'islam' | 'ethique'>('islam');
+  const [editRelCategorie, setEditRelCategorie] = useState<ReligionCategorie>('lecture');
   const [editRelMinutes, setEditRelMinutes] = useState(15);
   const [editRelStatut, setEditRelStatut] = useState<PublicationStatus>('publie');
   const [editRelFile, setEditRelFile] = useState<File | null>(null);
@@ -1269,11 +1274,14 @@ export default function MesCoursPage() {
                   <select
                     value={editRelCategorie}
                     disabled={savingRelEdit}
-                    onChange={(e) => setEditRelCategorie(e.target.value as 'islam' | 'ethique')}
+                    onChange={(e) => setEditRelCategorie(e.target.value as ReligionCategorie)}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm bg-white focus:outline-none focus:border-[#E75A24]"
                   >
-                    <option value="islam">Éducation islamique</option>
-                    <option value="ethique">Valeurs &amp; Vivre-ensemble</option>
+                    {RELIGION_PARCOURS_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>

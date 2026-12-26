@@ -3,6 +3,7 @@ import { desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { profiles, religionCommentaires, religionDocuments } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import { normalizeReligionCategory } from "@/lib/constants/religion";
 import {
   ensureReligionSchema,
   hasReligionVuesCountColumn,
@@ -83,7 +84,7 @@ export async function GET() {
         id: r.id,
         titre: r.titre,
         type: normalizedType,
-        categorie: r.categorie === "ethique" ? "ethique" : "islam",
+        categorie: normalizeReligionCategory(r.categorie),
         description: r.description,
         fichier_url: isLocked ? null : r.fichierUrl,
         thumbnail_url: r.thumbnailUrl ?? null,

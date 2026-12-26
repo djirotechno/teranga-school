@@ -8,6 +8,10 @@ import {
   profiles,
 } from "@/db/schema";
 import { publishUserNotification } from "@/lib/realtime";
+import {
+  formatReligionCategoryLabel,
+  type ReligionCategorie,
+} from "@/lib/constants/religion";
 import { getUserPole, type UserRole } from "@/types/user";
 
 export type NotificationKind =
@@ -260,7 +264,7 @@ export async function notifyCoursePublished(params: {
 export async function notifyReligionContentPublished(params: {
   titre: string;
   type: "video" | "document";
-  categorie: "islam" | "ethique";
+  categorie: ReligionCategorie;
   authorId: string;
   authorName: string;
 }): Promise<void> {
@@ -281,8 +285,7 @@ export async function notifyReligionContentPublished(params: {
       );
 
     const kindLabel = params.type === "video" ? "vidéo" : "document PDF";
-    const catLabel =
-      params.categorie === "ethique" ? "Valeurs & Vivre-ensemble" : "Éducation islamique";
+    const catLabel = formatReligionCategoryLabel(params.categorie);
     const eleveLink = params.type === "document" ? "/religion/bibliotheque" : "/religion";
 
     const inputs: CreateNotificationInput[] = [];

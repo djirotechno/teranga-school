@@ -18,7 +18,11 @@ import {
   Image as ImageIcon,
 } from 'lucide-react';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
-import { isReligionMatiere } from '@/lib/constants/religion';
+import {
+  RELIGION_PARCOURS_OPTIONS,
+  isReligionMatiere,
+  type ReligionCategorie,
+} from '@/lib/constants/religion';
 import { uploadMediaFile, type UploadProgressInfo } from '@/lib/upload-client';
 import { captureVideoThumbnail } from '@/lib/utils/video-thumbnail';
 import { PdfViewerModal, type PdfModalFile } from '@/components/media/PdfViewerModal';
@@ -73,7 +77,7 @@ export default function PublierCoursPage() {
   const [scheduledDateTime, setScheduledDateTime] = useState('');
   const [ajouterBibliotheque, setAjouterBibliotheque] = useState(false);
   const [categorieDoc, setCategorieDoc] = useState<DocumentCategory>('fiche');
-  const [religionCategorie, setReligionCategorie] = useState<'islam' | 'ethique'>('islam');
+  const [religionCategorie, setReligionCategorie] = useState<ReligionCategorie>('lecture');
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewObjectUrl, setPreviewObjectUrl] = useState<string | null>(null);
@@ -609,12 +613,15 @@ export default function PublierCoursPage() {
                 <label className="text-sm font-bold text-stone-900">Parcours Religion *</label>
                 <select
                   value={religionCategorie}
-                  onChange={(e) => setReligionCategorie(e.target.value as 'islam' | 'ethique')}
+                  onChange={(e) => setReligionCategorie(e.target.value as ReligionCategorie)}
                   disabled={loadingOptions || isSubmitting}
                   className="w-full px-4 py-3 rounded-xl border border-stone-200 focus:outline-none focus:border-[#E75A24] text-stone-900 text-sm bg-white disabled:bg-stone-50"
                 >
-                  <option value="islam">Éducation islamique</option>
-                  <option value="ethique">Valeurs &amp; Vivre-ensemble</option>
+                  {RELIGION_PARCOURS_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
                 </select>
               </div>
             ) : (

@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import Avatar from '@/components/ui/Avatar';
 import { useCurrentProfile, getInitials } from '@/hooks/useCurrentProfile';
+import { clearSubscriptionStatusCache } from '@/hooks/useSubscriptionStatus';
 import { signOut } from '@/lib/auth-client';
 import { isIosNativeWrapper } from '@/lib/ios-app';
 import {
@@ -198,6 +199,7 @@ function CompteContent() {
           }
 
           if (json.activated) {
+            clearSubscriptionStatusCache();
             showToast('Paiement confirmé ! Votre abonnement est maintenant actif.');
           } else {
             showToast(
@@ -522,6 +524,7 @@ function CompteContent() {
         setAbonnement(json.abonnement);
       }
       if (json.activated) {
+        clearSubscriptionStatusCache();
         showToast('Paiement validé ! Votre abonnement est maintenant actif.');
       } else if (json.status === 'cancelled') {
         showToast('Ce paiement a été annulé ou a échoué. Vous pouvez réessayer.', true);

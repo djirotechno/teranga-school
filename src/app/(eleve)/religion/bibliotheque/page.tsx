@@ -11,11 +11,16 @@ import {
   Moon,
 } from 'lucide-react';
 import { PdfViewerModal, type PdfModalFile } from '@/components/media/PdfViewerModal';
+import {
+  RELIGION_PARCOURS_OPTIONS,
+  formatReligionCategoryLabel,
+  type ReligionCategorie,
+} from '@/lib/constants/religion';
 
 interface ReligionDocumentItem {
   id: string;
   titre: string;
-  categorie: 'islam' | 'ethique';
+  categorie: ReligionCategorie;
   description: string;
   fichier_url: string;
   taille_octets: number;
@@ -32,14 +37,14 @@ function formatFileSize(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} Ko`;
 }
 
-function categoryLabel(cat: 'islam' | 'ethique'): string {
-  return cat === 'ethique' ? 'Valeurs & Vivre-ensemble' : 'Éducation islamique';
+function categoryLabel(cat: ReligionCategorie): string {
+  return formatReligionCategoryLabel(cat);
 }
 
 export default function ReligionBibliothequePage() {
   const [documents, setDocuments] = useState<ReligionDocumentItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeCat, setActiveCat] = useState<'tous' | 'islam' | 'ethique'>('tous');
+  const [activeCat, setActiveCat] = useState<'tous' | ReligionCategorie>('tous');
   const [searchQuery, setSearchQuery] = useState('');
   const [viewerFile, setViewerFile] = useState<PdfModalFile | null>(null);
 
@@ -133,10 +138,12 @@ export default function ReligionBibliothequePage() {
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         {(
           [
-            { id: 'tous', label: 'Tout' },
-            { id: 'islam', label: 'Éducation islamique' },
-            { id: 'ethique', label: 'Valeurs & Vivre-ensemble' },
-          ] as const
+            { id: 'tous' as const, label: 'Tout' },
+            ...RELIGION_PARCOURS_OPTIONS.map((opt) => ({
+              id: opt.value,
+              label: opt.label,
+            })),
+          ]
         ).map((cat) => (
           <button
             key={cat.id}

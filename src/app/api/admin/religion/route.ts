@@ -4,6 +4,10 @@ import { z } from "zod";
 import { db } from "@/db";
 import { profiles, religionDocuments } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import {
+  RELIGION_CATEGORY_VALUES,
+  normalizeReligionCategory,
+} from "@/lib/constants/religion";
 import { notifyReligionContentPublished } from "@/lib/notifications";
 import { ensureReligionSchema } from "@/lib/religion-schema";
 import { deleteUploadedFile, parseStoredFileUrl } from "@/lib/storage";
@@ -13,7 +17,7 @@ export const dynamic = "force-dynamic";
 const createReligionContentSchema = z.object({
   titre: z.string().trim().min(3, "Le titre doit contenir au moins 3 caractères.").max(200),
   type: z.enum(["video", "document"]).default("video"),
-  categorie: z.enum(["islam", "ethique"]).default("islam"),
+  categorie: z.enum(RELIGION_CATEGORY_VALUES).default("lecture"),
   description: z.string().trim().max(3000).optional().default(""),
   fichier_url: z.string().trim().min(1, "Veuillez importer un fichier vidéo ou PDF.").max(500),
   thumbnail_url: z.string().trim().max(500).nullable().optional(),
@@ -26,7 +30,7 @@ const createReligionContentSchema = z.object({
 const updateReligionContentSchema = z.object({
   id: z.string().uuid("Identifiant invalide."),
   titre: z.string().trim().min(3).max(200).optional(),
-  categorie: z.enum(["islam", "ethique"]).optional(),
+  categorie: z.enum(RELIGION_CATEGORY_VALUES).optional(),
   description: z.string().trim().max(3000).optional(),
   thumbnail_url: z.string().trim().max(500).nullable().optional(),
   statut: z.enum(["brouillon", "publie", "archive"]).optional(),
@@ -67,7 +71,7 @@ export async function GET() {
       id: r.id,
       titre: r.titre,
       type: r.type === "video" ? "video" : "document",
-      categorie: r.categorie === "ethique" ? "ethique" : "islam",
+      categorie: normalizeReligionCategory(r.categorie),
       description: r.description,
       fichier_url: r.fichierUrl,
       thumbnail_url: r.thumbnailUrl ?? null,

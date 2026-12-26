@@ -4,13 +4,17 @@ import { z } from "zod";
 import { db } from "@/db";
 import { profiles, religionDocuments } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import {
+  RELIGION_CATEGORY_VALUES,
+  normalizeReligionCategory,
+} from "@/lib/constants/religion";
 import { ensureReligionSchema } from "@/lib/religion-schema";
 
 export const dynamic = "force-dynamic";
 
 const createReligionDocSchema = z.object({
   titre: z.string().trim().min(3, "Le titre doit contenir au moins 3 caractères.").max(200),
-  categorie: z.enum(["islam", "ethique"]).default("islam"),
+  categorie: z.enum(RELIGION_CATEGORY_VALUES).default("lecture"),
   description: z.string().trim().max(2000).optional().default(""),
   fichier_url: z.string().trim().min(1, "Fichier PDF requis.").max(500),
   taille_octets: z.number().int().min(0).optional().default(0),
@@ -53,7 +57,7 @@ export async function GET() {
     documents: rows.map((r) => ({
       id: r.id,
       titre: r.titre,
-      categorie: r.categorie === "ethique" ? "ethique" : "islam",
+      categorie: normalizeReligionCategory(r.categorie),
       description: r.description,
       fichier_url: r.fichierUrl,
       taille_octets: r.tailleOctets,

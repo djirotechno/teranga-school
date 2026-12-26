@@ -14,6 +14,11 @@ import {
 } from 'lucide-react';
 import type { PublicationStatus } from '@/types/pedagogie';
 import { uploadMediaFile, type UploadProgressInfo } from '@/lib/upload-client';
+import {
+  RELIGION_PARCOURS_OPTIONS,
+  formatReligionCategoryLabel,
+  type ReligionCategorie,
+} from '@/lib/constants/religion';
 import { captureVideoThumbnail } from '@/lib/utils/video-thumbnail';
 import { VideoPlayer } from '@/components/media/VideoPlayer';
 import PdfViewer from '@/components/media/PdfViewer';
@@ -22,7 +27,7 @@ interface AdminReligionContent {
   id: string;
   titre: string;
   type: 'video' | 'document';
-  categorie: 'islam' | 'ethique';
+  categorie: ReligionCategorie;
   description: string;
   fichier_url: string;
   thumbnail_url?: string | null;
@@ -65,8 +70,8 @@ function formatFileSize(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} Ko`;
 }
 
-function categoryLabel(cat: 'islam' | 'ethique'): string {
-  return cat === 'ethique' ? 'Valeurs & Vivre-ensemble' : 'Éducation islamique';
+function categoryLabel(cat: ReligionCategorie): string {
+  return formatReligionCategoryLabel(cat);
 }
 
 interface AdminReligionTabProps {
@@ -85,7 +90,7 @@ export function AdminReligionTab({ onNotify }: AdminReligionTabProps) {
   // Create modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [type, setType] = useState<'video' | 'document'>('video');
-  const [categorie, setCategorie] = useState<'islam' | 'ethique'>('islam');
+  const [categorie, setCategorie] = useState<ReligionCategorie>('lecture');
   const [titre, setTitre] = useState('');
   const [description, setDescription] = useState('');
   const [statut, setStatut] = useState<PublicationStatus>('publie');
@@ -477,11 +482,14 @@ export function AdminReligionTab({ onNotify }: AdminReligionTabProps) {
                   <select
                     value={categorie}
                     disabled={saving}
-                    onChange={(e) => setCategorie(e.target.value as 'islam' | 'ethique')}
+                    onChange={(e) => setCategorie(e.target.value as ReligionCategorie)}
                     className="w-full px-3 py-2.5 rounded-xl border border-stone-200 bg-white text-sm focus:outline-none focus:border-[#E75A24]"
                   >
-                    <option value="islam">Éducation islamique</option>
-                    <option value="ethique">Valeurs &amp; Vivre-ensemble</option>
+                    {RELIGION_PARCOURS_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>

@@ -24,13 +24,18 @@ import { VideoPlayer, type VideoPlayerHandle } from '@/components/media/VideoPla
 import { PdfViewerModal, type PdfModalFile } from '@/components/media/PdfViewerModal';
 import CourseComments from '@/components/metier/CourseComments';
 import FreeDiscoveryBanner from '@/components/metier/FreeDiscoveryBanner';
+import {
+  RELIGION_PARCOURS_OPTIONS,
+  formatReligionCategoryLabel,
+  type ReligionCategorie,
+} from '@/lib/constants/religion';
 import { formatRelativeTime } from '@/lib/utils/formatters';
 
 interface ReligionContentItem {
   id: string;
   titre: string;
   type: 'video' | 'document';
-  categorie: 'islam' | 'ethique';
+  categorie: ReligionCategorie;
   description: string;
   fichier_url: string | null;
   thumbnail_url?: string | null;
@@ -89,8 +94,8 @@ function formatFileSize(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} Ko`;
 }
 
-function categoryLabel(cat: 'islam' | 'ethique'): string {
-  return cat === 'ethique' ? 'Valeurs & Vivre-ensemble' : 'Éducation islamique';
+function categoryLabel(cat: ReligionCategorie): string {
+  return formatReligionCategoryLabel(cat);
 }
 
 export default function ReligionPage() {
@@ -130,7 +135,7 @@ export default function ReligionPage() {
   const [contenus, setContenus] = useState<ReligionContentItem[]>([]);
   const [hasActiveSubscription, setHasActiveSubscription] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeCat, setActiveCat] = useState<'tous' | 'islam' | 'ethique'>('tous');
+  const [activeCat, setActiveCat] = useState<'tous' | ReligionCategorie>('tous');
   const [playingVideoId, setPlayingVideoId] = useState<string | null>(null);
   const [currentVideoSeconds, setCurrentVideoSeconds] = useState<number>(0);
   const [viewerPdf, setViewerPdf] = useState<PdfModalFile | null>(null);
@@ -378,10 +383,12 @@ export default function ReligionPage() {
       <div className="flex flex-wrap items-center gap-2">
         {(
           [
-            { id: 'tous', label: 'Tous les parcours' },
-            { id: 'islam', label: 'Éducation islamique' },
-            { id: 'ethique', label: 'Valeurs & Vivre-ensemble' },
-          ] as const
+            { id: 'tous' as const, label: 'Tous les parcours' },
+            ...RELIGION_PARCOURS_OPTIONS.map((opt) => ({
+              id: opt.value,
+              label: opt.label,
+            })),
+          ]
         ).map((filter) => (
           <button
             key={filter.id}
