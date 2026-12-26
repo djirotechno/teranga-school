@@ -120,23 +120,26 @@ function ConnexionForm() {
         return;
       }
 
-      // Redirection vers le paramètre ?next= s'il est compatible avec le pôle de l'élève
+      // Redirection vers le paramètre ?next= s'il est présent et compatible avec le pôle de l'élève
       const nextIsSafe =
         Boolean(nextParam) &&
-        nextParam!.startsWith('/') &&
-        !nextParam!.startsWith('//') &&
-        !nextParam!.startsWith('/admin');
+        nextParam !== null &&
+        nextParam.startsWith('/') &&
+        !nextParam.startsWith('//') &&
+        !nextParam.startsWith('/admin');
       const nextMatchesPole =
-        userRole !== 'eleve'
+        !nextParam
+          ? false
+          : userRole !== 'eleve'
           ? true
           : userPole === 'religion'
-          ? nextParam!.startsWith('/religion') ||
-            nextParam!.startsWith('/messages') ||
-            nextParam!.startsWith('/compte')
-          : !nextParam!.startsWith('/religion');
+          ? nextParam.startsWith('/religion') ||
+            nextParam.startsWith('/messages') ||
+            nextParam.startsWith('/compte')
+          : !nextParam.startsWith('/religion');
 
-      if (nextIsSafe && nextMatchesPole) {
-        router.push(nextParam!);
+      if (nextIsSafe && nextMatchesPole && nextParam) {
+        router.push(nextParam);
         router.refresh();
         return;
       }
