@@ -19,7 +19,10 @@ import {
   ShieldCheck,
   Sparkles,
   CalendarClock,
+  Lock,
 } from 'lucide-react';
+import { useCurrentProfile } from '@/hooks/useCurrentProfile';
+import { hasAdminPermission } from '@/lib/admin-permissions';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import type {
   AdminSubscriptionRow,
@@ -89,6 +92,13 @@ function escapeCsvCell(value: string | number | null | undefined): string {
 }
 
 export default function AdminAbonnementsPage() {
+  const { profile: currentProfile } = useCurrentProfile();
+  const canWriteAbonnements = hasAdminPermission(
+    currentProfile?.role,
+    currentProfile?.admin_permissions,
+    'abonnements',
+    'write'
+  );
   const [subscriptions, setSubscriptions] = useState<AdminSubscriptionRow[]>([]);
   const [students, setStudents] = useState<StudentOption[]>([]);
   const [paydunyaConfigured, setPaydunyaConfigured] = useState(false);
@@ -489,16 +499,27 @@ export default function AdminAbonnementsPage() {
             <Download className="w-4 h-4" />
             <span>Exporter CSV</span>
           </button>
-          <button
-            type="button"
-            onClick={handleOpenManualModal}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-sm font-bold shadow-xs hover:shadow-md transition-all cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Accès manuel</span>
-          </button>
+          {canWriteAbonnements && (
+            <button
+              type="button"
+              onClick={handleOpenManualModal}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-sm font-bold shadow-xs hover:shadow-md transition-all cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Accès manuel</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {!canWriteAbonnements && currentProfile && (
+        <div className="flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-amber-50 border border-amber-200/80 text-amber-900 text-xs sm:text-sm font-medium">
+          <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+          <span>
+            Mode lecture seule : vous pouvez consulter et exporter les abonnements, mais pas valider, prolonger ou révoquer d&apos;accès.
+          </span>
+        </div>
+      )}
 
       {/* KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">

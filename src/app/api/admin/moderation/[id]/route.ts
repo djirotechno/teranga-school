@@ -10,7 +10,7 @@ import {
   messages,
   signalements,
 } from "@/db/schema";
-import { requireApiAuth } from "@/lib/auth-guard";
+import { requireAdminPermission } from "@/lib/auth-guard";
 import { deleteUploadedFile, parseStoredFileUrl } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +32,7 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const { profile, errorResponse } = await requireApiAuth(["admin"]);
+  const { profile, errorResponse } = await requireAdminPermission("moderation", "write");
   if (errorResponse) return errorResponse;
 
   const { id } = await context.params;

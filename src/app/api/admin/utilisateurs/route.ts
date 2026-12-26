@@ -3,8 +3,13 @@ import { desc, eq, inArray, or, sql } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
 import { z } from "zod";
 import { db } from "@/db";
-import { account, enseignantMatieres, matieres, profiles, user } from "@/db/schema";
-import { requireApiAuth } from "@/lib/auth-guard";
+import { account, adminPermissions, enseignantMatieres, matieres, profiles, user } from "@/db/schema";
+import { ensureAdminPermissionsTable, requireAdminPermission } from "@/lib/auth-guard";
+import {
+  adminPermissionsSchema,
+  READ_ONLY_ADMIN_PERMISSIONS,
+  resolveAdminPermissions,
+} from "@/lib/admin-permissions";
 import { getUserPole } from "@/types/user";
 import {
   extractSenegalLocalDigits,
@@ -15,7 +20,7 @@ import {
 export const dynamic = "force-dynamic";
 
 const createUserSchema = z.object({
-  role: z.enum(["eleve", "enseignant"]).optional().default("enseignant"),
+  role: z.enum(["eleve", "enseignant", "admin"]).optional().default("enseignant"),
   full_name: z
     .string()
     .trim()
@@ -48,29 +53,48 @@ const createUserSchema = z.object({
     .optional(),
   pole: z.enum(["ecole", "religion"]).optional().default("ecole"),
   matiere_ids: z.array(z.string().uuid()).optional().default([]),
+  admin_permissions: adminPermissionsSchema.optional(),
 });
 
 export async function GET() {
-  const { errorResponse } = await requireApiAuth(["admin"]);
+  const { errorResponse } = await requireAdminPermission("utilisateurs", "read");
   if (errorResponse) return errorResponse;
 
-  const rows = await db
-    .select({
-      id: profiles.id,
-      full_name: profiles.fullName,
-      email: profiles.email,
-      phone: profiles.phone,
-      role: profiles.role,
-      niveau: profiles.niveau,
-      serie: profiles.serie,
-      statut: profiles.statut,
-      ville: profiles.ville,
-      etablissement: profiles.etablissement,
-      preferences: profiles.preferences,
-      created_at: profiles.createdAt,
-    })
-    .from(profiles)
-    .orderBy(desc(profiles.createdAt));
+  await ensureAdminPermissionsTable();
+
+  const [rows, permRows] = await Promise.all([
+    db
+      .select({
+        id: profiles.id,
+        full_name: profiles.fullName,
+        email: profiles.email,
+        phone: profiles.phone,
+        role: profiles.role,
+        niveau: profiles.niveau,
+        serie: profiles.serie,
+        statut: profiles.statut,
+        ville: profiles.ville,
+        etablissement: profiles.etablissement,
+        preferences: profiles.preferences,
+        created_at: profiles.createdAt,
+      })
+      .from(profiles)
+      .orderBy(desc(profiles.createdAt)),
+    db
+      .select({
+        userId: adminPermissions.userId,
+        isSuperAdmin: adminPermissions.isSuperAdmin,
+        modules: adminPermissions.modules,
+      })
+      .from(adminPermissions),
+  ]);
+
+  const permMap = new Map(
+    permRows.map((p) => [
+      p.userId,
+      { is_super_admin: p.isSuperAdmin, modules: p.modules },
+    ])
+  );
 
   return NextResponse.json({
     users: rows.map((r) => ({
@@ -85,13 +109,20 @@ export async function GET() {
       statut: r.statut,
       ville: r.ville,
       etablissement: r.etablissement,
+      admin_permissions:
+        r.role === "admin"
+          ? resolveAdminPermissions("admin", permMap.get(r.id) ?? null)
+          : null,
       created_at: r.created_at,
     })),
   });
 }
 
 export async function POST(request: Request) {
-  const { errorResponse } = await requireApiAuth(["admin"]);
+  const { permissions: actorPermissions, errorResponse } = await requireAdminPermission(
+    "utilisateurs",
+    "write"
+  );
   if (errorResponse) return errorResponse;
 
   try {
@@ -104,7 +135,31 @@ export async function POST(request: Request) {
       );
     }
 
-    const { role, full_name, password, email: optionalEmail, matiere_ids, pole } = parsed.data;
+    const {
+      role,
+      full_name,
+      password,
+      email: optionalEmail,
+      matiere_ids,
+      pole,
+      admin_permissions: requestedAdminPerms,
+    } = parsed.data;
+
+    if (role === "admin" && !actorPermissions.is_super_admin) {
+      return NextResponse.json(
+        { error: "Seul un Super Administrateur peut créer un compte administrateur." },
+        { status: 403 }
+      );
+    }
+
+    const resolvedAdminPerms =
+      role === "admin"
+        ? resolveAdminPermissions("admin", requestedAdminPerms ?? READ_ONLY_ADMIN_PERMISSIONS)
+        : null;
+
+    if (role === "admin") {
+      await ensureAdminPermissionsTable();
+    }
     const normalizedPhone = normalizeSenegalPhone(parsed.data.phone);
     const localDigits = extractSenegalLocalDigits(parsed.data.phone);
 
@@ -269,6 +324,26 @@ export async function POST(request: Request) {
           )
           .onConflictDoNothing();
       }
+
+      // 5. Permissions administrateur granulaires (si rôle admin)
+      if (role === "admin" && resolvedAdminPerms) {
+        await tx
+          .insert(adminPermissions)
+          .values({
+            userId,
+            isSuperAdmin: resolvedAdminPerms.is_super_admin,
+            modules: resolvedAdminPerms.modules,
+            updatedAt: new Date(),
+          })
+          .onConflictDoUpdate({
+            target: adminPermissions.userId,
+            set: {
+              isSuperAdmin: resolvedAdminPerms.is_super_admin,
+              modules: resolvedAdminPerms.modules,
+              updatedAt: new Date(),
+            },
+          });
+      }
     });
 
     return NextResponse.json(
@@ -283,6 +358,7 @@ export async function POST(request: Request) {
           serie: resolvedSerie,
           statut: "actif",
           matiere_ids: validMatiereIds,
+          admin_permissions: resolvedAdminPerms,
         },
       },
       { status: 201 }

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { desc, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { profiles, session as sessionTable } from "@/db/schema";
-import { getServerSession, requireApiAuth } from "@/lib/auth-guard";
+import { getServerSession, requireAdminPermission } from "@/lib/auth-guard";
 import {
   getLastSeenTimestamp,
   isTimestampOnline,
@@ -13,7 +13,7 @@ import { getUserPole } from "@/types/user";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const { errorResponse } = await requireApiAuth(["admin"]);
+  const { errorResponse } = await requireAdminPermission("utilisateurs", "read");
   if (errorResponse) return errorResponse;
 
   try {

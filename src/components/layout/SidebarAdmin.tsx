@@ -15,6 +15,8 @@ import {
   X,
 } from 'lucide-react';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
+import { hasAdminPermission, isSuperAdmin } from '@/lib/admin-permissions';
+import type { AdminModule } from '@/types/user';
 
 interface SidebarAdminProps {
   isOpen?: boolean;
@@ -24,8 +26,15 @@ interface SidebarAdminProps {
 export function SidebarAdmin({ isOpen = false, onClose }: SidebarAdminProps) {
   const pathname = usePathname();
   const { profile, initials } = useCurrentProfile();
+  const superAdmin = isSuperAdmin(profile?.role, profile?.admin_permissions);
 
-  const navItems = [
+  const allNavItems: {
+    label: string;
+    href: string;
+    icon: typeof Home;
+    exact?: boolean;
+    module?: AdminModule;
+  }[] = [
     {
       label: 'Tableau de bord',
       href: '/admin',
@@ -36,33 +45,46 @@ export function SidebarAdmin({ isOpen = false, onClose }: SidebarAdminProps) {
       label: 'Utilisateurs',
       href: '/admin/utilisateurs',
       icon: User,
+      module: 'utilisateurs',
     },
     {
       label: 'Abonnements',
       href: '/admin/abonnements',
       icon: CreditCard,
+      module: 'abonnements',
     },
     {
       label: 'Parrainage',
       href: '/admin/parrainage',
       icon: Ticket,
+      module: 'abonnements',
     },
     {
       label: 'Contenus',
       href: '/admin/contenus',
       icon: BookOpen,
+      module: 'contenus',
     },
     {
       label: 'Modération',
       href: '/admin/moderation',
       icon: ShieldCheck,
+      module: 'moderation',
     },
     {
       label: 'Avis élèves',
       href: '/admin/avis',
       icon: Star,
+      module: 'moderation',
     },
   ];
+
+  const navItems = allNavItems.filter(
+    (item) =>
+      !item.module ||
+      !profile ||
+      hasAdminPermission(profile.role, profile.admin_permissions, item.module, 'read')
+  );
 
   return (
     <>
@@ -168,7 +190,7 @@ export function SidebarAdmin({ isOpen = false, onClose }: SidebarAdminProps) {
                   pathname === '/admin/compte' ? 'text-white/85' : 'text-[#9DCAC2]'
                 }`}
               >
-                Mon compte &amp; sécurité
+                {superAdmin ? 'Super Admin · Compte' : 'Admin · Compte'}
               </span>
             </div>
           </Link>

@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { chapitres, sousChapitres } from "@/db/schema";
-import { requireApiAuth } from "@/lib/auth-guard";
+import { requireAdminPermission } from "@/lib/auth-guard";
 import { ensureSousChapitresSchema } from "@/lib/sous-chapitres-schema";
 
 export const dynamic = "force-dynamic";
@@ -47,7 +47,7 @@ const deleteSousChapitreSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const { errorResponse } = await requireApiAuth(["admin"]);
+  const { errorResponse } = await requireAdminPermission("contenus", "write");
   if (errorResponse) return errorResponse;
 
   try {
@@ -109,7 +109,7 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const { errorResponse } = await requireApiAuth(["admin"]);
+  const { errorResponse } = await requireAdminPermission("contenus", "write");
   if (errorResponse) return errorResponse;
 
   try {
@@ -154,7 +154,7 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const { errorResponse } = await requireApiAuth(["admin"]);
+  const { errorResponse } = await requireAdminPermission("contenus", "write");
   if (errorResponse) return errorResponse;
 
   try {

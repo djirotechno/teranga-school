@@ -10,7 +10,7 @@ import {
   matieres,
   profiles,
 } from "@/db/schema";
-import { requireApiAuth } from "@/lib/auth-guard";
+import { requireAdminPermission } from "@/lib/auth-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +26,7 @@ const deleteContentSchema = z.object({
 });
 
 export async function GET() {
-  const { errorResponse } = await requireApiAuth(["admin"]);
+  const { errorResponse } = await requireAdminPermission("contenus", "read");
   if (errorResponse) return errorResponse;
 
   const [coursRows, docRows, exoRows] = await Promise.all([
@@ -153,7 +153,7 @@ export async function GET() {
 }
 
 export async function PATCH(request: Request) {
-  const { errorResponse } = await requireApiAuth(["admin"]);
+  const { errorResponse } = await requireAdminPermission("contenus", "write");
   if (errorResponse) return errorResponse;
 
   try {
@@ -209,7 +209,7 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const { errorResponse } = await requireApiAuth(["admin"]);
+  const { errorResponse } = await requireAdminPermission("contenus", "write");
   if (errorResponse) return errorResponse;
 
   try {

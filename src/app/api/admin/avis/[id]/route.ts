@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { avisUtilisateurs } from "@/db/schema";
-import { requireApiAuth } from "@/lib/auth-guard";
+import { requireAdminPermission } from "@/lib/auth-guard";
 import { AVIS_STATUTS, ensureAvisSchema } from "@/lib/avis-schema";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +16,7 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const { errorResponse } = await requireApiAuth(["admin"]);
+  const { errorResponse } = await requireAdminPermission("moderation", "write");
   if (errorResponse) return errorResponse;
 
   const { id } = await context.params;
@@ -62,7 +62,7 @@ export async function DELETE(
   _request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const { errorResponse } = await requireApiAuth(["admin"]);
+  const { errorResponse } = await requireAdminPermission("moderation", "write");
   if (errorResponse) return errorResponse;
 
   const { id } = await context.params;

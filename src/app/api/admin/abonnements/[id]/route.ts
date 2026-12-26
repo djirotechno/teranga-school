@@ -3,7 +3,7 @@ import { and, desc, eq, gt, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { abonnements } from "@/db/schema";
-import { requireApiAuth } from "@/lib/auth-guard";
+import { requireAdminPermission } from "@/lib/auth-guard";
 import { createNotification } from "@/lib/notifications";
 import {
   getDefaultPaymentProvider,
@@ -44,7 +44,7 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const { profile, errorResponse } = await requireApiAuth(["admin"]);
+  const { profile, errorResponse } = await requireAdminPermission("abonnements", "write");
   if (errorResponse) return errorResponse;
 
   const { id } = await context.params;
@@ -305,7 +305,7 @@ export async function DELETE(
   _request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const { errorResponse } = await requireApiAuth(["admin"]);
+  const { errorResponse } = await requireAdminPermission("abonnements", "write");
   if (errorResponse) return errorResponse;
 
   const { id } = await context.params;

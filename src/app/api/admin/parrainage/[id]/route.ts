@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { codesParrainage } from "@/db/schema";
-import { requireApiAuth } from "@/lib/auth-guard";
+import { requireAdminPermission } from "@/lib/auth-guard";
 import { ensureParrainageSchema } from "@/lib/parrainage-schema";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +22,7 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const { errorResponse } = await requireApiAuth(["admin"]);
+  const { errorResponse } = await requireAdminPermission("abonnements", "write");
   if (errorResponse) return errorResponse;
 
   const { id } = await context.params;
@@ -105,7 +105,7 @@ export async function DELETE(
   _request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const { errorResponse } = await requireApiAuth(["admin"]);
+  const { errorResponse } = await requireAdminPermission("abonnements", "write");
   if (errorResponse) return errorResponse;
 
   const { id } = await context.params;

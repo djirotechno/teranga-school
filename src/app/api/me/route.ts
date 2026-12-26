@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireApiAuth } from "@/lib/auth-guard";
+import { getAdminPermissionsForUser, requireApiAuth } from "@/lib/auth-guard";
 import { getUserPole } from "@/types/user";
 
 export const dynamic = "force-dynamic";
@@ -7,6 +7,8 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const { profile, errorResponse } = await requireApiAuth();
   if (errorResponse) return errorResponse;
+
+  const adminPerms = await getAdminPermissionsForUser(profile.id, profile.role);
 
   return NextResponse.json({
     profile: {
@@ -23,6 +25,7 @@ export async function GET() {
       avatar_url: profile.avatarUrl,
       statut: profile.statut,
       preferences: profile.preferences,
+      admin_permissions: adminPerms,
       created_at: profile.createdAt,
       updated_at: profile.updatedAt,
     },

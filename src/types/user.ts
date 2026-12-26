@@ -1,4 +1,11 @@
 export type UserRole = 'eleve' | 'enseignant' | 'admin';
+export type AdminModule = 'utilisateurs' | 'abonnements' | 'contenus' | 'moderation';
+export type AdminPermissionLevel = 'none' | 'read' | 'write';
+
+export interface AdminPermissions {
+  is_super_admin: boolean;
+  modules: Record<AdminModule, AdminPermissionLevel>;
+}
 export type UserPole = 'ecole' | 'religion';
 export type AccountStatus = 'actif' | 'en_attente' | 'suspendu';
 export type NiveauScolaire =
@@ -38,6 +45,7 @@ export interface Profile {
   avatar_url: string | null;
   statut: AccountStatus;
   preferences: UserPreferences;
+  admin_permissions?: AdminPermissions | null;
   created_at: string;
   updated_at: string;
 }
@@ -70,6 +78,7 @@ export interface AdminUserRow {
   statut: AccountStatus;
   ville?: string | null;
   etablissement?: string | null;
+  admin_permissions?: AdminPermissions | null;
   created_at?: string;
 }
 

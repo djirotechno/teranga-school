@@ -3,7 +3,7 @@ import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { profiles, religionDocuments } from "@/db/schema";
-import { requireApiAuth } from "@/lib/auth-guard";
+import { requireAdminPermission } from "@/lib/auth-guard";
 import {
   RELIGION_CATEGORY_VALUES,
   normalizeReligionCategory,
@@ -41,7 +41,7 @@ const deleteReligionContentSchema = z.object({
 });
 
 export async function GET() {
-  const { errorResponse } = await requireApiAuth(["admin"]);
+  const { errorResponse } = await requireAdminPermission("contenus", "read");
   if (errorResponse) return errorResponse;
 
   await ensureReligionSchema();
@@ -86,7 +86,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const { profile, errorResponse } = await requireApiAuth(["admin"]);
+  const { profile, errorResponse } = await requireAdminPermission("contenus", "write");
   if (errorResponse) return errorResponse;
 
   try {
@@ -140,7 +140,7 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const { errorResponse } = await requireApiAuth(["admin"]);
+  const { errorResponse } = await requireAdminPermission("contenus", "write");
   if (errorResponse) return errorResponse;
 
   try {
@@ -186,7 +186,7 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const { errorResponse } = await requireApiAuth(["admin"]);
+  const { errorResponse } = await requireAdminPermission("contenus", "write");
   if (errorResponse) return errorResponse;
 
   try {

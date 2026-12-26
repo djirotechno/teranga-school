@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gt, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { abonnements, profiles } from "@/db/schema";
-import { requireApiAuth } from "@/lib/auth-guard";
+import { requireAdminPermission } from "@/lib/auth-guard";
 import { createNotification } from "@/lib/notifications";
 import { getDefaultPaymentProvider, SUBSCRIPTION_PLANS } from "@/lib/payments";
 
@@ -20,7 +20,7 @@ const manualAbonnementSchema = z.object({
 });
 
 export async function GET() {
-  const { errorResponse } = await requireApiAuth(["admin"]);
+  const { errorResponse } = await requireAdminPermission("abonnements", "read");
   if (errorResponse) return errorResponse;
 
   const [aboRows, studentRows] = await Promise.all([
@@ -100,7 +100,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const { profile, errorResponse } = await requireApiAuth(["admin"]);
+  const { profile, errorResponse } = await requireAdminPermission("abonnements", "write");
   if (errorResponse) return errorResponse;
 
   try {

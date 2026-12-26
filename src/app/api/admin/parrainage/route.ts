@@ -3,7 +3,7 @@ import { desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { codesParrainage, parrainageUtilisations, profiles } from "@/db/schema";
-import { requireApiAuth } from "@/lib/auth-guard";
+import { requireAdminPermission } from "@/lib/auth-guard";
 import {
   ensureParrainageSchema,
   normalizeReferralCode,
@@ -38,7 +38,7 @@ const createCodeSchema = z.object({
 });
 
 export async function GET() {
-  const { errorResponse } = await requireApiAuth(["admin"]);
+  const { errorResponse } = await requireAdminPermission("abonnements", "read");
   if (errorResponse) return errorResponse;
 
   try {
@@ -159,7 +159,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const { profile, errorResponse } = await requireApiAuth(["admin"]);
+  const { profile, errorResponse } = await requireAdminPermission("abonnements", "write");
   if (errorResponse) return errorResponse;
 
   try {

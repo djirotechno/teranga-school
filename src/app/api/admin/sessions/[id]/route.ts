@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { session as sessionTable } from "@/db/schema";
-import { getServerSession, requireApiAuth } from "@/lib/auth-guard";
+import { getServerSession, requireAdminPermission } from "@/lib/auth-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +11,7 @@ export async function DELETE(
   _request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const { errorResponse } = await requireApiAuth(["admin"]);
+  const { errorResponse } = await requireAdminPermission("utilisateurs", "write");
   if (errorResponse) return errorResponse;
 
   const { id } = await context.params;

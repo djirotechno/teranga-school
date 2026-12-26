@@ -17,11 +17,22 @@ import {
   Copy,
   User,
   Moon,
+  ShieldCheck,
+  Lock,
 } from 'lucide-react';
-import { getInitials } from '@/hooks/useCurrentProfile';
+import { getInitials, useCurrentProfile } from '@/hooks/useCurrentProfile';
+import AdminPermissionsMatrix from '@/components/metier/AdminPermissionsMatrix';
+import {
+  ADMIN_MODULES,
+  hasAdminPermission,
+  isSuperAdmin,
+  READ_ONLY_ADMIN_PERMISSIONS,
+  resolveAdminPermissions,
+} from '@/lib/admin-permissions';
 import { isReligionMatiere } from '@/lib/constants/religion';
 import { normalizeSenegalPhone } from '@/lib/utils/phone';
 import type {
+  AdminPermissions,
   AdminUserRow,
   UserRole,
   UserPole,
@@ -79,6 +90,18 @@ function generateSecurePassword(length = 12): string {
 }
 
 export default function AdminUtilisateursPage() {
+  const { profile: currentProfile } = useCurrentProfile();
+  const actorIsSuperAdmin = isSuperAdmin(
+    currentProfile?.role,
+    currentProfile?.admin_permissions
+  );
+  const canWriteUsers = hasAdminPermission(
+    currentProfile?.role,
+    currentProfile?.admin_permissions,
+    'utilisateurs',
+    'write'
+  );
+
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -92,13 +115,19 @@ export default function AdminUtilisateursPage() {
   const [editPole, setEditPole] = useState<UserPole>('ecole');
   const [editStatus, setEditStatus] = useState<AccountStatus>('actif');
   const [editNiveau, setEditNiveau] = useState<NiveauScolaire>('Terminale');
+  const [editAdminPerms, setEditAdminPerms] = useState<AdminPermissions>(
+    READ_ONLY_ADMIN_PERMISSIONS
+  );
   const [saving, setSaving] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [copiedUserId, setCopiedUserId] = useState(false);
 
-  // Create user modal state (élève ou enseignant)
+  // Create user modal state (élève, enseignant ou admin si Super Admin)
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [createRole, setCreateRole] = useState<'eleve' | 'enseignant'>('enseignant');
+  const [createRole, setCreateRole] = useState<UserRole>('enseignant');
+  const [createAdminPerms, setCreateAdminPerms] = useState<AdminPermissions>(
+    READ_ONLY_ADMIN_PERMISSIONS
+  );
   const [createPole, setCreatePole] = useState<UserPole>('ecole');
   const [teacherName, setTeacherName] = useState('');
   const [teacherEmail, setTeacherEmail] = useState('');
@@ -164,6 +193,10 @@ export default function AdminUtilisateursPage() {
   const handleOpenCreateModal = () => {
     setCreateRole('enseignant');
     setCreatePole('ecole');
+    setCreateAdminPerms({
+      is_super_admin: false,
+      modules: { ...READ_ONLY_ADMIN_PERMISSIONS.modules },
+    });
     setTeacherName('');
     setTeacherEmail('');
     setTeacherPhone('');
@@ -242,6 +275,7 @@ export default function AdminUtilisateursPage() {
           niveau: createRole === 'eleve' && createPole === 'ecole' ? createNiveau : undefined,
           serie: createRole === 'eleve' && createPole === 'ecole' ? createSerie : undefined,
           matiere_ids: createRole === 'enseignant' ? selectedMatiereIds : [],
+          admin_permissions: createRole === 'admin' ? createAdminPerms : undefined,
         }),
       });
 
@@ -252,7 +286,12 @@ export default function AdminUtilisateursPage() {
       }
 
       const createdName = teacherName.trim();
-      const roleLabel = createRole === 'eleve' ? 'élève' : 'enseignant';
+      const roleLabel =
+        createRole === 'eleve'
+          ? 'élève'
+          : createRole === 'admin'
+          ? 'administrateur'
+          : 'enseignant';
       setIsCreateOpen(false);
       await loadUsers();
       showToast(`Compte ${roleLabel} « ${createdName} » créé avec succès !`);
@@ -286,6 +325,17 @@ export default function AdminUtilisateursPage() {
     setEditPole(user.pole === 'religion' ? 'religion' : 'ecole');
     setEditStatus(user.statut);
     setEditNiveau(user.niveau ?? 'Terminale');
+    setEditAdminPerms(
+      user.role === 'admin'
+        ? resolveAdminPermissions('admin', user.admin_permissions) ?? {
+            is_super_admin: false,
+            modules: { ...READ_ONLY_ADMIN_PERMISSIONS.modules },
+          }
+        : {
+            is_super_admin: false,
+            modules: { ...READ_ONLY_ADMIN_PERMISSIONS.modules },
+          }
+    );
     setShowDeleteConfirm(false);
     setCopiedUserId(false);
   };
@@ -316,6 +366,8 @@ export default function AdminUtilisateursPage() {
           statut: editStatus,
           niveau: editRole === 'eleve' && editPole === 'religion' ? 'Autre' : editNiveau,
           pole: editRole === 'eleve' ? editPole : undefined,
+          admin_permissions:
+            actorIsSuperAdmin && editRole === 'admin' ? editAdminPerms : undefined,
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -389,15 +441,26 @@ export default function AdminUtilisateursPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleOpenCreateModal}
-          className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#E75A24] hover:bg-[#D04D1B] active:bg-[#B83E12] text-white text-sm font-bold shadow-xs hover:shadow-md transition-all cursor-pointer shrink-0"
-        >
-          <UserPlus className="w-4 h-4" />
-          <span>+ Créer un utilisateur</span>
-        </button>
+        {canWriteUsers && (
+          <button
+            type="button"
+            onClick={handleOpenCreateModal}
+            className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-[#E75A24] hover:bg-[#D04D1B] active:bg-[#B83E12] text-white text-sm font-bold shadow-xs hover:shadow-md transition-all cursor-pointer shrink-0"
+          >
+            <UserPlus className="w-4 h-4" />
+            <span>+ Créer un utilisateur</span>
+          </button>
+        )}
       </div>
+
+      {!canWriteUsers && currentProfile && (
+        <div className="flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-amber-50 border border-amber-200/80 text-amber-900 text-xs sm:text-sm font-medium">
+          <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+          <span>
+            Mode lecture seule : vous pouvez consulter les utilisateurs, mais pas créer, modifier ou supprimer de comptes.
+          </span>
+        </div>
+      )}
 
       {/* Filter Dropdown */}
       <div className="flex flex-wrap items-center gap-3">
@@ -493,9 +556,39 @@ export default function AdminUtilisateursPage() {
                         </>
                       ) : (
                         <>
-                          <span className="font-bold text-[#111827] text-base truncate">
-                            {user.full_name}
-                          </span>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-[#111827] text-base truncate">
+                              {user.full_name}
+                            </span>
+                            {user.role === 'admin' && (() => {
+                              const perms = resolveAdminPermissions('admin', user.admin_permissions);
+                              if (perms?.is_super_admin) {
+                                return (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#0F3833] text-white">
+                                    <ShieldCheck className="w-3 h-3" />
+                                    Super Admin
+                                  </span>
+                                );
+                              }
+                              const writeCount = perms
+                                ? ADMIN_MODULES.filter((m) => perms.modules[m] === 'write').length
+                                : 0;
+                              const readCount = perms
+                                ? ADMIN_MODULES.filter((m) => perms.modules[m] === 'read').length
+                                : 0;
+                              const label =
+                                writeCount === 0 && readCount > 0
+                                  ? `Lecture seule (${readCount}/${ADMIN_MODULES.length})`
+                                  : writeCount > 0
+                                  ? `${writeCount} modif. · ${readCount} lect.`
+                                  : 'Aucun accès module';
+                              return (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#ECE5D8] text-stone-700">
+                                  {label}
+                                </span>
+                              );
+                            })()}
+                          </div>
                           <span className="text-sm text-stone-500 mt-0.5 truncate">
                             {ROLE_LABELS[user.role]}
                             {user.phone ? ` · ${user.phone}` : ''}
@@ -546,7 +639,9 @@ export default function AdminUtilisateursPage() {
                   Créer un compte utilisateur
                 </h3>
                 <p className="text-xs text-stone-500 mt-0.5">
-                  L&apos;utilisateur pourra se connecter sur /connexion avec son téléphone ou son e-mail.
+                  {createRole === 'admin'
+                    ? "L'administrateur pourra se connecter sur /admin/connexion."
+                    : "L'utilisateur pourra se connecter sur /connexion avec son téléphone ou son e-mail."}
                 </p>
               </div>
               <button
@@ -570,11 +665,14 @@ export default function AdminUtilisateursPage() {
                 <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
                   Rôle du compte *
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className={`grid gap-2 ${actorIsSuperAdmin ? 'grid-cols-3' : 'grid-cols-2'}`}>
                   {(
                     [
                       { value: 'eleve', label: 'Élève' },
                       { value: 'enseignant', label: 'Enseignant' },
+                      ...(actorIsSuperAdmin
+                        ? [{ value: 'admin' as const, label: 'Admin' }]
+                        : []),
                     ] as const
                   ).map((opt) => (
                     <button
@@ -764,6 +862,13 @@ export default function AdminUtilisateursPage() {
                 </p>
               </div>
 
+              {createRole === 'admin' && actorIsSuperAdmin && (
+                <AdminPermissionsMatrix
+                  value={createAdminPerms}
+                  onChange={setCreateAdminPerms}
+                />
+              )}
+
               {createRole === 'enseignant' && matieresList.length > 0 && (
                 <div>
                   <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-2">
@@ -824,7 +929,14 @@ export default function AdminUtilisateursPage() {
       )}
 
       {/* Edit Modal */}
-      {editingUser && (
+      {editingUser && (() => {
+        const isEditingAdminAccount =
+          editingUser.role === 'admin' || editRole === 'admin';
+        const canModifyThisUser =
+          canWriteUsers && (!isEditingAdminAccount || actorIsSuperAdmin);
+        const isSelf = editingUser.id === currentProfile?.id;
+
+        return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
           <div className="fixed inset-0" onClick={() => setEditingUser(null)} />
           <div className="relative bg-white rounded-3xl p-6 sm:p-8 max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-stone-200 z-10">
@@ -922,9 +1034,10 @@ export default function AdminUtilisateursPage() {
                 <input
                   type="text"
                   required
+                  disabled={!canModifyThisUser}
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-stone-200 focus:outline-none focus:border-[#0F3833] text-sm"
+                  className="w-full px-4 py-2.5 rounded-xl border border-stone-200 focus:outline-none focus:border-[#0F3833] text-sm disabled:bg-stone-50 disabled:text-stone-500"
                 />
               </div>
 
@@ -935,12 +1048,15 @@ export default function AdminUtilisateursPage() {
                   </label>
                   <select
                     value={editRole}
+                    disabled={!canModifyThisUser || isSelf}
                     onChange={(e) => setEditRole(e.target.value as UserRole)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-sm bg-white"
+                    className="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-sm bg-white disabled:bg-stone-50 disabled:text-stone-500"
                   >
                     <option value="eleve">Élève</option>
                     <option value="enseignant">Enseignant</option>
-                    <option value="admin">Administrateur</option>
+                    {(actorIsSuperAdmin || editingUser.role === 'admin') && (
+                      <option value="admin">Administrateur</option>
+                    )}
                   </select>
                 </div>
 
@@ -950,8 +1066,9 @@ export default function AdminUtilisateursPage() {
                   </label>
                   <select
                     value={editStatus}
+                    disabled={!canModifyThisUser || isSelf}
                     onChange={(e) => setEditStatus(e.target.value as AccountStatus)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-sm bg-white"
+                    className="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-sm bg-white disabled:bg-stone-50 disabled:text-stone-500"
                   >
                     <option value="actif">Actif</option>
                     <option value="en_attente">En attente</option>
@@ -959,6 +1076,15 @@ export default function AdminUtilisateursPage() {
                   </select>
                 </div>
               </div>
+
+              {editRole === 'admin' && (
+                <AdminPermissionsMatrix
+                  value={editAdminPerms}
+                  onChange={setEditAdminPerms}
+                  disabled={!actorIsSuperAdmin}
+                  disableSuperAdminToggle={isSelf}
+                />
+              )}
 
               {editRole === 'eleve' && (
                 <div>
@@ -1019,7 +1145,7 @@ export default function AdminUtilisateursPage() {
               )}
 
               <div className="flex items-center justify-between pt-4 border-t border-stone-100">
-                {!showDeleteConfirm ? (
+                {canModifyThisUser && !isSelf && !showDeleteConfirm ? (
                   <button
                     type="button"
                     onClick={() => setShowDeleteConfirm(true)}
@@ -1038,22 +1164,25 @@ export default function AdminUtilisateursPage() {
                     onClick={() => setEditingUser(null)}
                     className="px-4 py-2.5 rounded-xl text-sm font-medium text-stone-600 hover:bg-stone-100 cursor-pointer"
                   >
-                    Annuler
+                    {canModifyThisUser ? 'Annuler' : 'Fermer'}
                   </button>
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-sm font-semibold shadow-xs cursor-pointer disabled:opacity-60"
-                  >
-                    {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-                    <span>Enregistrer</span>
-                  </button>
+                  {canModifyThisUser && (
+                    <button
+                      type="submit"
+                      disabled={saving}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#E75A24] hover:bg-[#D04D1B] text-white text-sm font-semibold shadow-xs cursor-pointer disabled:opacity-60"
+                    >
+                      {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+                      <span>Enregistrer</span>
+                    </button>
+                  )}
                 </div>
               </div>
             </form>
           </div>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

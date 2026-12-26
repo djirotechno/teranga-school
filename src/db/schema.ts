@@ -15,6 +15,8 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
+import type { AdminModule, AdminPermissionLevel } from "@/types/user";
+
 // ----------------------------------------------------------------------------
 // 1. Enums PostgreSQL
 // ----------------------------------------------------------------------------
@@ -165,6 +167,17 @@ export const profiles = pgTable("profiles", {
       notif_rappels: true,
     }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const adminPermissions = pgTable("admin_permissions", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => profiles.id, { onDelete: "cascade" }),
+  isSuperAdmin: boolean("is_super_admin").notNull().default(false),
+  modules: jsonb("modules")
+    .$type<Record<AdminModule, AdminPermissionLevel>>()
+    .notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
