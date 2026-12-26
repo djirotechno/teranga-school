@@ -6,6 +6,7 @@ import { abonnements, profiles } from "@/db/schema";
 import { requireAdminPermission } from "@/lib/auth-guard";
 import { createNotification } from "@/lib/notifications";
 import { getDefaultPaymentProvider, SUBSCRIPTION_PLANS } from "@/lib/payments";
+import { getUserPole } from "@/types/user";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,7 @@ export async function GET() {
         validatedAt: abonnements.validatedAt,
         createdAt: abonnements.createdAt,
         eleveName: profiles.fullName,
+        elevePreferences: profiles.preferences,
         elevePhone: profiles.phone,
         eleveEmail: profiles.email,
       })
@@ -80,6 +82,11 @@ export async function GET() {
       id: a.id,
       eleve_id: a.eleveId,
       eleveName: a.eleveName ?? "Élève",
+      elevePole: a.elevePreferences
+        ? getUserPole(a.elevePreferences)
+        : a.planNom.toLowerCase().includes("religion")
+        ? "religion"
+        : "ecole",
       elevePhone: a.elevePhone ?? null,
       eleveEmail: a.eleveEmail ?? null,
       plan_nom: a.planNom,

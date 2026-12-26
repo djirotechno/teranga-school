@@ -67,6 +67,8 @@ export default function AdminDashboardPage() {
     elevesCount: 0,
     enseignantsCount: 0,
     abonnementsActifsCount: 0,
+    abonnementsActifsEcoleCount: 0,
+    abonnementsActifsReligionCount: 0,
     signalementsEnAttenteCount: 0,
   });
 
@@ -129,6 +131,8 @@ export default function AdminDashboardPage() {
             elevesCount: data.elevesCount ?? 0,
             enseignantsCount: data.enseignantsCount ?? 0,
             abonnementsActifsCount: data.abonnementsActifsCount ?? 0,
+            abonnementsActifsEcoleCount: data.abonnementsActifsEcoleCount ?? 0,
+            abonnementsActifsReligionCount: data.abonnementsActifsReligionCount ?? 0,
             signalementsEnAttenteCount: data.signalementsEnAttenteCount ?? 0,
           });
         }
@@ -203,7 +207,8 @@ export default function AdminDashboardPage() {
     },
     {
       value: String(kpis.abonnementsActifsCount),
-      label: 'Accès actifs',
+      label: 'Abonnés actifs',
+      sublabel: `École : ${kpis.abonnementsActifsEcoleCount} · Religion : ${kpis.abonnementsActifsReligionCount}`,
     },
   ];
 

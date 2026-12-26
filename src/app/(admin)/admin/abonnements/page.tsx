@@ -173,6 +173,8 @@ export default function AdminAbonnementsPage() {
     const currentYear = now.getFullYear();
 
     let activeCount = 0;
+    const activeEcoleIds = new Set<string>();
+    const activeReligionIds = new Set<string>();
     let pendingCount = 0;
     let expiringSoonCount = 0;
     let totalRevenue = 0;
@@ -180,7 +182,17 @@ export default function AdminAbonnementsPage() {
 
     for (const s of subscriptions) {
       const eff = getEffectiveStatus(s, nowMs);
-      if (eff === 'actif' || eff === 'expire_bientot') activeCount++;
+      if (eff === 'actif' || eff === 'expire_bientot') {
+        activeCount++;
+        const pole =
+          s.elevePole ??
+          (s.plan_nom.toLowerCase().includes('religion') ? 'religion' : 'ecole');
+        if (pole === 'religion') {
+          activeReligionIds.add(s.eleve_id);
+        } else {
+          activeEcoleIds.add(s.eleve_id);
+        }
+      }
       if (eff === 'expire_bientot') expiringSoonCount++;
       if (eff === 'en_attente') pendingCount++;
 
@@ -199,6 +211,8 @@ export default function AdminAbonnementsPage() {
 
     return {
       activeCount,
+      activeEcoleCount: activeEcoleIds.size,
+      activeReligionCount: activeReligionIds.size,
       pendingCount,
       expiringSoonCount,
       totalRevenue,
@@ -529,6 +543,14 @@ export default function AdminAbonnementsPage() {
           </div>
           <div className="text-stone-500 text-xs sm:text-sm font-medium mt-1">
             Abonnements actifs
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 mt-2">
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#FBECE2] text-[#C85A2B]">
+              École : {kpis.activeEcoleCount}
+            </span>
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#EBF4EE] text-[#236B48]">
+              Religion : {kpis.activeReligionCount}
+            </span>
           </div>
         </div>
 

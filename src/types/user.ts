@@ -86,6 +86,7 @@ export interface AdminSubscriptionRow {
   id: string;
   eleve_id: string;
   eleveName: string;
+  elevePole?: UserPole;
   elevePhone?: string | null;
   eleveEmail?: string | null;
   plan_nom: string;
