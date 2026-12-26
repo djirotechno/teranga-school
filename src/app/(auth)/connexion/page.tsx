@@ -307,20 +307,24 @@ function ConnexionForm() {
         </button>
       </form>
 
-      {/* Séparateur "ou" */}
-      <div className="flex items-center gap-3 my-5">
-        <div className="flex-1 h-px bg-[#E5E7EB]" />
-        <span className="text-xs sm:text-sm font-semibold italic text-[#0B1E47]">ou</span>
-        <div className="flex-1 h-px bg-[#E5E7EB]" />
-      </div>
+      {isPoleLocked && (
+        <>
+          {/* Séparateur "ou" */}
+          <div className="flex items-center gap-3 my-5">
+            <div className="flex-1 h-px bg-[#E5E7EB]" />
+            <span className="text-xs sm:text-sm font-semibold italic text-[#0B1E47]">ou</span>
+            <div className="flex-1 h-px bg-[#E5E7EB]" />
+          </div>
 
-      {/* Bouton secondaire : Créer un compte */}
-      <Link
-        href={`/inscription?pole=${selectedPole}`}
-        className="w-full py-3.5 px-6 rounded-full font-extrabold text-[15px] bg-white hover:bg-[#0B1E47]/[0.04] active:bg-[#0B1E47]/[0.08] text-[#0B1E47] border-2 border-[#0B1E47] text-center block transition-all duration-200"
-      >
-        Créer un compte
-      </Link>
+          {/* Bouton secondaire : Créer un compte */}
+          <Link
+            href={`/inscription?pole=${selectedPole}`}
+            className="w-full py-3.5 px-6 rounded-full font-extrabold text-[15px] bg-white hover:bg-[#0B1E47]/[0.04] active:bg-[#0B1E47]/[0.08] text-[#0B1E47] border-2 border-[#0B1E47] text-center block transition-all duration-200"
+          >
+            Créer un compte
+          </Link>
+        </>
+      )}
 
       <div className="mt-5 text-center">
         <Link
