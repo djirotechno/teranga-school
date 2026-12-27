@@ -3,10 +3,9 @@ import Image from 'next/image';
 import Link from 'next/link';
 import {
   ArrowRight,
-  FileText,
   GraduationCap,
-  MessageCircleQuestion,
-  PlaySquare,
+  Mail,
+  Phone,
 } from 'lucide-react';
 import HomeNavbar from '@/components/layout/HomeNavbar';
 
@@ -212,37 +211,27 @@ export default function HomePage() {
           </Link>
         </section>
 
-        {/* Bandeau inférieur des 4 atouts */}
+        {/* Bandeau inférieur des contacts */}
         <section
-          id="avantages"
-          aria-label="Atouts de la plateforme"
-          className="w-full max-w-4xl"
+          id="contacts"
+          aria-label="Contacts Téranga S'cool"
+          className="w-full max-w-2xl"
         >
-          <div className="bg-white/95 backdrop-blur-sm rounded-2xl sm:rounded-full px-3 sm:px-7 py-2.5 sm:py-4 shadow-[0_12px_32px_-12px_rgba(11,30,71,0.18)] border border-stone-200/80 grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-0 md:divide-x md:divide-stone-200">
-            <div className="flex items-center justify-center gap-1.5 sm:gap-2.5 px-1 sm:px-2">
-              <PlaySquare className="w-4 h-4 sm:w-5 sm:h-5 text-[#0B2A6B] shrink-0" />
-              <span className="text-[11px] sm:text-sm font-bold text-[#0B1E47]">
-                Cours en vidéo
-              </span>
-            </div>
-            <div className="flex items-center justify-center gap-1.5 sm:gap-2.5 px-1 sm:px-2">
-              <FileText className="w-4 h-4 sm:w-5 sm:h-5 text-[#0B2A6B] shrink-0" />
-              <span className="text-[11px] sm:text-sm font-bold text-[#0B1E47]">
-                Exercices &amp; corrigés
-              </span>
-            </div>
-            <div className="flex items-center justify-center gap-1.5 sm:gap-2.5 px-1 sm:px-2">
-              <MessageCircleQuestion className="w-4 h-4 sm:w-5 sm:h-5 text-[#0B2A6B] shrink-0" />
-              <span className="text-[11px] sm:text-sm font-bold text-[#0B1E47]">
-                Accompagnement
-              </span>
-            </div>
-            <div className="flex items-center justify-center gap-1.5 sm:gap-2.5 px-1 sm:px-2">
-              <GraduationCap className="w-4 h-4 sm:w-5 sm:h-5 text-[#0B2A6B] shrink-0" />
-              <span className="text-[11px] sm:text-sm font-bold text-[#0B1E47]">
-                Préparation au Bac
-              </span>
-            </div>
+          <div className="bg-white/95 backdrop-blur-sm rounded-2xl sm:rounded-full px-4 sm:px-8 py-2.5 sm:py-3.5 shadow-[0_12px_32px_-12px_rgba(11,30,71,0.18)] border border-stone-200/80 flex flex-col sm:flex-row items-center justify-center gap-2.5 sm:gap-0 sm:divide-x sm:divide-stone-200">
+            <a
+              href="tel:+221788260101"
+              className="inline-flex items-center justify-center gap-2 sm:px-6 text-xs sm:text-sm font-bold text-[#0B1E47] hover:text-[#E75A24] transition-colors"
+            >
+              <Phone className="w-4 h-4 sm:w-5 sm:h-5 text-[#0B2A6B] shrink-0" />
+              <span>Téléphone : +221 78 826 01 01</span>
+            </a>
+            <a
+              href="mailto:contact@terangascool.com"
+              className="inline-flex items-center justify-center gap-2 sm:px-6 text-xs sm:text-sm font-bold text-[#0B1E47] hover:text-[#E75A24] transition-colors"
+            >
+              <Mail className="w-4 h-4 sm:w-5 sm:h-5 text-[#0B2A6B] shrink-0" />
+              <span>Email : contact@terangascool.com</span>
+            </a>
           </div>
         </section>
 
