@@ -30,7 +30,13 @@ import {
   resolveAdminPermissions,
 } from '@/lib/admin-permissions';
 import { isReligionMatiere } from '@/lib/constants/religion';
-import { normalizeSenegalPhone } from '@/lib/utils/phone';
+import type { CountryCode } from 'libphonenumber-js';
+import {
+  DEFAULT_PHONE_COUNTRY,
+  getPhoneCountryByCode,
+  normalizePhoneNumber,
+  PHONE_COUNTRIES,
+} from '@/lib/utils/phone';
 import type {
   AdminPermissions,
   AdminUserRow,
@@ -131,7 +137,9 @@ export default function AdminUtilisateursPage() {
   const [createPole, setCreatePole] = useState<UserPole>('ecole');
   const [teacherName, setTeacherName] = useState('');
   const [teacherEmail, setTeacherEmail] = useState('');
+  const [teacherPhoneCountry, setTeacherPhoneCountry] = useState<CountryCode>(DEFAULT_PHONE_COUNTRY);
   const [teacherPhone, setTeacherPhone] = useState('');
+  const selectedTeacherCountry = getPhoneCountryByCode(teacherPhoneCountry);
   const [createNiveau, setCreateNiveau] = useState<NiveauScolaire>('Terminale');
   const [createSerie, setCreateSerie] = useState<SerieScolaire>('L');
   const [teacherPassword, setTeacherPassword] = useState('');
@@ -240,10 +248,10 @@ export default function AdminUtilisateursPage() {
     e.preventDefault();
     setCreateError(null);
 
-    const normalizedPhone = normalizeSenegalPhone(teacherPhone);
+    const normalizedPhone = normalizePhoneNumber(teacherPhone, teacherPhoneCountry);
     if (!normalizedPhone) {
       setCreateError(
-        'Veuillez saisir un numéro de téléphone sénégalais valide (9 chiffres, ex : 77 123 45 67).'
+        `Veuillez saisir un numéro de téléphone valide pour ${selectedTeacherCountry.name} (ex : ${selectedTeacherCountry.dialCode} ${selectedTeacherCountry.placeholder}).`
       );
       return;
     }
@@ -708,18 +716,31 @@ export default function AdminUtilisateursPage() {
 
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5">
-                  Téléphone (Sénégal) *
+                  Téléphone *
                 </label>
                 <div className="flex items-center rounded-xl border border-stone-200 focus-within:border-[#0F3833] overflow-hidden bg-white">
-                  <span className="px-3 py-2.5 text-xs sm:text-sm font-bold text-[#0F3833] bg-[#F8F5EE] border-r border-stone-200 shrink-0">
-                    +221
-                  </span>
+                  <select
+                    aria-label="Indicatif pays"
+                    value={teacherPhoneCountry}
+                    onChange={(e) => setTeacherPhoneCountry(e.target.value as CountryCode)}
+                    className="px-2.5 py-2.5 text-xs sm:text-sm font-bold text-[#0F3833] bg-[#F8F5EE] border-r border-stone-200 shrink-0 focus:outline-none cursor-pointer max-w-[130px]"
+                  >
+                    {(['Afrique', 'Europe', 'Amérique'] as const).map((region) => (
+                      <optgroup key={region} label={region}>
+                        {PHONE_COUNTRIES.filter((c) => c.region === region).map((c) => (
+                          <option key={c.code} value={c.code}>
+                            {c.code} {c.dialCode} ({c.name})
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
                   <input
                     type="tel"
                     required
                     value={teacherPhone}
                     onChange={(e) => setTeacherPhone(e.target.value)}
-                    placeholder="77 123 45 67"
+                    placeholder={selectedTeacherCountry.placeholder}
                     className="w-full px-3.5 py-2.5 focus:outline-none text-sm"
                   />
                 </div>

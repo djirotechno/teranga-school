@@ -55,7 +55,7 @@ function ConnexionForm() {
         if (!resolveRes.ok || !resolveJson.email) {
           setErrorMsg(
             resolveJson.error ??
-              'Merci de saisir une adresse e-mail ou un numéro de téléphone sénégalais valide.'
+              'Merci de saisir une adresse e-mail ou un numéro de téléphone valide (ex : 77 123 45 67 ou +33 6 12 34 56 78).'
           );
           return;
         }

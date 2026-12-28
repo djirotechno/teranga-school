@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { abonnements, profiles, user } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
 import { isFreeTrialPeriodActive } from "@/lib/subscription-access";
+import { normalizePhoneNumber } from "@/lib/utils/phone";
 
 export const dynamic = "force-dynamic";
 
@@ -131,8 +132,23 @@ export async function PATCH(request: Request) {
       userPatch.name = d.full_name;
     }
     if (d.phone !== undefined) {
-      profilePatch.phone = d.phone || null;
-      userPatch.phone = d.phone || null;
+      if (d.phone && d.phone.trim().length > 0) {
+        const normalized = normalizePhoneNumber(d.phone);
+        if (!normalized) {
+          return NextResponse.json(
+            {
+              error:
+                "Numéro de téléphone invalide (ex : +221 77 123 45 67, +33 6 12 34 56 78, +1 514 555 0199).",
+            },
+            { status: 400 }
+          );
+        }
+        profilePatch.phone = normalized;
+        userPatch.phone = normalized;
+      } else {
+        profilePatch.phone = null;
+        userPatch.phone = null;
+      }
     }
     if (d.ville !== undefined) profilePatch.ville = d.ville || null;
     if (d.etablissement !== undefined) profilePatch.etablissement = d.etablissement || null;

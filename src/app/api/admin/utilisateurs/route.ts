@@ -12,8 +12,8 @@ import {
 } from "@/lib/admin-permissions";
 import { getUserPole } from "@/types/user";
 import {
-  extractSenegalLocalDigits,
-  normalizeSenegalPhone,
+  getPhoneLookupCandidates,
+  normalizePhoneNumber,
   phoneToInternalEmail,
 } from "@/lib/utils/phone";
 
@@ -29,7 +29,7 @@ const createUserSchema = z.object({
   phone: z
     .string()
     .trim()
-    .min(9, "Le numéro de téléphone est obligatoire.")
+    .min(6, "Le numéro de téléphone est obligatoire.")
     .max(30),
   email: z
     .string()
@@ -160,14 +160,14 @@ export async function POST(request: Request) {
     if (role === "admin") {
       await ensureAdminPermissionsTable();
     }
-    const normalizedPhone = normalizeSenegalPhone(parsed.data.phone);
-    const localDigits = extractSenegalLocalDigits(parsed.data.phone);
+    const normalizedPhone = normalizePhoneNumber(parsed.data.phone);
+    const phoneCandidates = getPhoneLookupCandidates(parsed.data.phone);
 
-    if (!normalizedPhone || !localDigits) {
+    if (!normalizedPhone || phoneCandidates.length === 0) {
       return NextResponse.json(
         {
           error:
-            "Veuillez saisir un numéro de téléphone sénégalais valide (9 chiffres, ex : 77 123 45 67).",
+            "Veuillez saisir un numéro de téléphone valide (ex : +221 77 123 45 67, +33 6 12 34 56 78, +1 514 555 0199).",
         },
         { status: 400 }
       );
@@ -180,7 +180,10 @@ export async function POST(request: Request) {
       .where(
         or(
           eq(user.phone, normalizedPhone),
-          sql`regexp_replace(coalesce(${user.phone}, ''), '\\D', '', 'g') IN (${localDigits}, ${`221${localDigits}`})`
+          sql`regexp_replace(coalesce(${user.phone}, ''), '\\D', '', 'g') IN (${sql.join(
+            phoneCandidates.map((c) => sql`${c}`),
+            sql`, `
+          )})`
         )
       )
       .limit(1);
@@ -198,7 +201,10 @@ export async function POST(request: Request) {
       .where(
         or(
           eq(profiles.phone, normalizedPhone),
-          sql`regexp_replace(coalesce(${profiles.phone}, ''), '\\D', '', 'g') IN (${localDigits}, ${`221${localDigits}`})`
+          sql`regexp_replace(coalesce(${profiles.phone}, ''), '\\D', '', 'g') IN (${sql.join(
+            phoneCandidates.map((c) => sql`${c}`),
+            sql`, `
+          )})`
         )
       )
       .limit(1);

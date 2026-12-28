@@ -16,7 +16,13 @@ import {
   Building2,
   Ticket,
 } from 'lucide-react';
-import { normalizeSenegalPhone } from '@/lib/utils/phone';
+import type { CountryCode } from 'libphonenumber-js';
+import {
+  DEFAULT_PHONE_COUNTRY,
+  getPhoneCountryByCode,
+  normalizePhoneNumber,
+  PHONE_COUNTRIES,
+} from '@/lib/utils/phone';
 import type { UserPole } from '@/types/user';
 
 export default function InscriptionPage() {
@@ -33,7 +39,9 @@ export default function InscriptionPage() {
   }, []);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [phoneCountry, setPhoneCountry] = useState<CountryCode>(DEFAULT_PHONE_COUNTRY);
   const [phone, setPhone] = useState('');
+  const selectedPhoneCountry = getPhoneCountryByCode(phoneCountry);
   const [etablissement, setEtablissement] = useState('');
   const [niveau, setNiveau] = useState('Terminale');
   const [codeParrainage, setCodeParrainage] = useState(() => {
@@ -77,10 +85,10 @@ export default function InscriptionPage() {
       return;
     }
 
-    const normalizedPhone = normalizeSenegalPhone(phone);
+    const normalizedPhone = normalizePhoneNumber(phone, phoneCountry);
     if (!normalizedPhone) {
       setErrorMsg(
-        'Merci de saisir un numéro de téléphone sénégalais valide (9 chiffres, ex : 77 123 45 67).'
+        `Merci de saisir un numéro de téléphone valide pour ${selectedPhoneCountry.name} (ex : ${selectedPhoneCountry.dialCode} ${selectedPhoneCountry.placeholder}) ou avec son indicatif international (+...).`
       );
       return;
     }
@@ -245,18 +253,37 @@ export default function InscriptionPage() {
             Téléphone (obligatoire)
           </label>
           <div className="relative flex items-center rounded-full bg-[#F7F8FA] border border-[#D4D8E1] focus-within:bg-white focus-within:border-[#0B1E47] focus-within:ring-2 focus-within:ring-[#FDB813]/40 transition-all overflow-hidden">
-            <span className="inline-flex items-center gap-1.5 pl-4 pr-2.5 py-3 text-xs sm:text-sm font-bold text-[#0B1E47] border-r border-[#D4D8E1] shrink-0">
-              <Phone className="w-4 h-4 text-[#0B1E47]" strokeWidth={1.75} />
-              +221
-            </span>
+            <div className="relative flex items-center gap-1 pl-3.5 pr-2 py-3 border-r border-[#D4D8E1] shrink-0 text-[#0B1E47] hover:bg-stone-100/70 transition-colors">
+              <Phone className="w-3.5 h-3.5 text-[#0B1E47] shrink-0" strokeWidth={1.75} />
+              <span className="text-xs sm:text-sm font-bold whitespace-nowrap">
+                {selectedPhoneCountry.dialCode}
+              </span>
+              <ChevronDown className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />
+              <select
+                aria-label="Indicatif pays"
+                value={phoneCountry}
+                onChange={(e) => setPhoneCountry(e.target.value as CountryCode)}
+                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+              >
+                {(['Afrique', 'Europe', 'Amérique'] as const).map((region) => (
+                  <optgroup key={region} label={region}>
+                    {PHONE_COUNTRIES.filter((c) => c.region === region).map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.code} {c.dialCode} — {c.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </div>
             <input
               id="inscription-phone"
               type="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="77 123 45 67 (obligatoire)"
+              placeholder={`${selectedPhoneCountry.placeholder} (obligatoire)`}
               required
-              autoComplete="tel-national"
+              autoComplete="tel"
               className="w-full px-3.5 py-3 text-sm bg-transparent text-[#0B1E47] placeholder:text-[#6B7280] focus:outline-none"
             />
           </div>

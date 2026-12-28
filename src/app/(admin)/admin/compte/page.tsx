@@ -13,7 +13,7 @@ import {
   Mail,
 } from 'lucide-react';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
-import { normalizeSenegalPhone } from '@/lib/utils/phone';
+import { normalizePhoneNumber } from '@/lib/utils/phone';
 
 export default function AdminComptePage() {
   const { profile, initials, isLoading, refreshProfile } = useCurrentProfile();
@@ -57,10 +57,10 @@ export default function AdminComptePage() {
 
     let resolvedPhone: string | null = null;
     if (phone.trim()) {
-      const normalized = normalizeSenegalPhone(phone);
+      const normalized = normalizePhoneNumber(phone);
       if (!normalized) {
         showToast(
-          'Numéro de téléphone sénégalais invalide (ex : +221 77 123 45 67 ou 77 123 45 67).',
+          'Numéro de téléphone invalide (ex : +221 77 123 45 67, +33 6 12 34 56 78, +1 514 555 0199).',
           true
         );
         return;
@@ -231,14 +231,14 @@ export default function AdminComptePage() {
                 htmlFor="admin-phone"
                 className="block text-xs font-semibold uppercase tracking-wider text-stone-600 mb-1.5"
               >
-                Téléphone (Sénégal)
+                Téléphone
               </label>
               <input
                 id="admin-phone"
                 type="tel"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="+221 77 123 45 67"
+                placeholder="+221 77 123 45 67 ou +33 6 12 34 56 78"
                 className="w-full px-4 py-2.5 rounded-xl border border-stone-200 focus:outline-none focus:border-[#0F3833] text-sm text-stone-900"
               />
             </div>
