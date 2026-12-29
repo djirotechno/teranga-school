@@ -90,17 +90,16 @@ export async function GET() {
       dureeSecondes: religionDocuments.dureeSecondes,
       statut: religionDocuments.statut,
       createdAt: religionDocuments.createdAt,
+      auteurId: religionDocuments.auteurId,
       auteurNom: profiles.fullName,
     })
     .from(religionDocuments)
     .leftJoin(profiles, eq(religionDocuments.auteurId, profiles.id));
 
-  const rows =
-    profile.role === "admin"
-      ? await baseQuery.orderBy(desc(religionDocuments.createdAt))
-      : await baseQuery
-          .where(eq(religionDocuments.auteurId, profile.id))
-          .orderBy(desc(religionDocuments.createdAt));
+  // Tout enseignant affecté à Religion/Arabe (et tout admin) peut voir tous les contenus
+  // Religion pour les consulter et répondre aux commentaires. Modifier/Supprimer reste
+  // strictement réservé à l'auteur du contenu (ou à un admin).
+  const rows = await baseQuery.orderBy(desc(religionDocuments.createdAt));
 
   const contentIds = rows.map((r) => r.id);
   const commentCountMap = new Map<string, number>();
@@ -132,7 +131,8 @@ export async function GET() {
       nombre_pages: r.nombrePages,
       duree_secondes: r.dureeSecondes,
       statut: r.statut,
-      auteur_nom: r.auteurNom ?? profile.fullName,
+      auteur_nom: r.auteurNom ?? "Administration",
+      can_edit: profile.role === "admin" || r.auteurId === profile.id,
       commentaires_count: commentCountMap.get(r.id) ?? 0,
       created_at: r.createdAt.toISOString(),
     })),

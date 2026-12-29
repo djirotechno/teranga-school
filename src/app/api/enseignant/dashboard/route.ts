@@ -8,9 +8,11 @@ import {
   forumDiscussions,
   messages,
   profiles,
+  religionDocuments,
   soumissionsExercices,
 } from "@/db/schema";
 import { requireApiAuth } from "@/lib/auth-guard";
+import { ensureReligionSchema, isTeacherAssignedToReligion } from "@/lib/religion-schema";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +28,13 @@ export async function GET() {
           eq(exercices.enseignantId, profile.id)
         );
 
-  const [forumRows, forumCountRes, soumRows, soumCountRes, coursCountRes, convRows] =
+  const canSeeReligion =
+    profile.role === "admin" || (await isTeacherAssignedToReligion(profile.id));
+  if (canSeeReligion) {
+    await ensureReligionSchema();
+  }
+
+  const [forumRows, forumCountRes, soumRows, soumCountRes, coursCountRes, religionCountRes, convRows] =
     await Promise.all([
       db
         .select({
@@ -73,6 +81,9 @@ export async function GET() {
             .select({ value: count() })
             .from(cours)
             .where(eq(cours.enseignantId, profile.id)),
+      canSeeReligion
+        ? db.select({ value: count() }).from(religionDocuments)
+        : Promise.resolve([{ value: 0 }]),
       db
         .select({
           id: conversations.id,
@@ -116,7 +127,8 @@ export async function GET() {
     kpi: {
       questions: Number(forumCountRes[0]?.value ?? forumRows.length),
       exercices: Number(soumCountRes[0]?.value ?? soumRows.length),
-      cours: Number(coursCountRes[0]?.value ?? 0),
+      cours:
+        Number(coursCountRes[0]?.value ?? 0) + Number(religionCountRes[0]?.value ?? 0),
     },
     soumissions: soumRows.map((s) => ({
       id: s.id,

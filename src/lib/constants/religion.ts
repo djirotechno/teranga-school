@@ -4,6 +4,7 @@ const RELIGION_SLUGS = new Set([
   'education-islamique',
   'islam',
   'ethique-religion',
+  'arabe',
 ]);
 
 const RELIGION_KEYWORDS = [
@@ -11,6 +12,7 @@ const RELIGION_KEYWORDS = [
   'islam',
   'coran',
   'spiritual',
+  'arabe',
 ];
 
 function normalizeText(value: string): string {

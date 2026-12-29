@@ -89,6 +89,7 @@ interface ReligionCourseItem {
   duree_secondes: number;
   statut: PublicationStatus;
   auteur_nom: string;
+  can_edit?: boolean;
   commentaires_count?: number;
   created_at: string;
 }
@@ -808,29 +809,33 @@ export default function MesCoursPage() {
                           <span>{item.commentaires_count ?? 0}</span>
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() => openEditReligionModal(item)}
-                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF7F2] hover:bg-stone-200/70 text-stone-700 text-xs font-semibold transition-colors cursor-pointer"
-                          title="Modifier ce contenu Religion"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                          <span>Modifier</span>
-                        </button>
+                        {item.can_edit && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openEditReligionModal(item)}
+                              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF7F2] hover:bg-stone-200/70 text-stone-700 text-xs font-semibold transition-colors cursor-pointer"
+                              title="Modifier ce contenu Religion"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              <span>Modifier</span>
+                            </button>
 
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteReligion(item)}
-                          disabled={deletingRelId === item.id}
-                          className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                          title="Supprimer ce contenu Religion"
-                        >
-                          {deletingRelId === item.id ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <Trash2 className="w-3.5 h-3.5" />
-                          )}
-                        </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteReligion(item)}
+                              disabled={deletingRelId === item.id}
+                              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                              title="Supprimer ce contenu Religion"
+                            >
+                              {deletingRelId === item.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>
