@@ -20,15 +20,24 @@ const PROVIDERS: Record<PaymentProviderName, PaymentProvider> = {
   naboopay: new NabooPayProvider(),
 };
 
+const PROVIDER_LABELS: Record<PaymentProviderName, string> = {
+  naboopay: "NabooPay",
+  paydunya: "PayDunya",
+};
+
+export function getPaymentProviderLabel(name: PaymentProviderName): string {
+  return PROVIDER_LABELS[name] ?? "NabooPay";
+}
+
 export function getPaymentProvider(name?: string | null): PaymentProvider | null {
-  const key = (name ?? process.env.PAYMENT_PROVIDER ?? "paydunya")
+  const key = (name ?? process.env.PAYMENT_PROVIDER ?? "naboopay")
     .trim()
     .toLowerCase() as PaymentProviderName;
   return PROVIDERS[key] ?? null;
 }
 
 export function getDefaultPaymentProvider(): PaymentProvider {
-  return getPaymentProvider(process.env.PAYMENT_PROVIDER) ?? PROVIDERS.paydunya;
+  return getPaymentProvider(process.env.PAYMENT_PROVIDER) ?? PROVIDERS.naboopay;
 }
 
 function getDurationDaysForPlan(planNom: string, montantXof: number): number {

@@ -9,6 +9,7 @@ import { getUserPole } from "@/types/user";
 import {
   SUBSCRIPTION_PLANS,
   getPaymentProvider,
+  getPaymentProviderLabel,
   type PaymentProviderName,
 } from "@/lib/payments";
 
@@ -88,7 +89,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const reference = `PD-SN-${Date.now().toString(36).toUpperCase()}-${crypto
+    const refPrefix = provider.name === "naboopay" ? "NB-SN" : "PD-SN";
+    const reference = `${refPrefix}-${Date.now().toString(36).toUpperCase()}-${crypto
       .randomBytes(3)
       .toString("hex")
       .toUpperCase()}`;
@@ -162,7 +164,7 @@ export async function POST(request: Request) {
           error:
             providerErr instanceof Error
               ? providerErr.message
-              : "Impossible d'initier le paiement PayDunya.",
+              : `Impossible d'initier le paiement ${getPaymentProviderLabel(provider.name)}.`,
         },
         { status: 502 }
       );

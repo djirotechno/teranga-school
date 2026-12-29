@@ -7,6 +7,7 @@ import { requireAdminPermission } from "@/lib/auth-guard";
 import { createNotification } from "@/lib/notifications";
 import {
   getDefaultPaymentProvider,
+  getPaymentProviderLabel,
   processVerifiedPayment,
   SUBSCRIPTION_PLANS,
 } from "@/lib/payments";
@@ -14,6 +15,7 @@ import {
 export const dynamic = "force-dynamic";
 
 const patchActionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("sync_provider") }),
   z.object({ action: z.literal("sync_paydunya") }),
   z.object({
     action: z.literal("activate"),
@@ -74,8 +76,11 @@ export async function PATCH(
 
     const data = parsed.data;
 
-    // 1. Resynchronisation active avec PayDunya (en cas de webhook IPN manqué)
-    if (data.action === "sync_paydunya") {
+    // 1. Resynchronisation active avec le prestataire (en cas de webhook IPN manqué)
+    if (data.action === "sync_provider" || data.action === "sync_paydunya") {
+      const provider = getDefaultPaymentProvider();
+      const providerLabel = getPaymentProviderLabel(provider.name);
+
       if (abo.statut === "actif") {
         return NextResponse.json({
           ok: true,
@@ -87,17 +92,15 @@ export async function PATCH(
       if (!abo.paytechToken) {
         return NextResponse.json(
           {
-            error:
-              "Aucun token PayDunya associé à cet abonnement (paiement manuel ou facture non initialisée).",
+            error: `Aucun token ${providerLabel} associé à cet abonnement (paiement manuel ou facture non initialisée).`,
           },
           { status: 400 }
         );
       }
 
-      const provider = getDefaultPaymentProvider();
       if (!provider.isConfigured() || !provider.confirmTransaction) {
         return NextResponse.json(
-          { error: "PayDunya n'est pas configuré sur cet environnement." },
+          { error: `${providerLabel} n'est pas configuré sur cet environnement.` },
           { status: 503 }
         );
       }
@@ -108,7 +111,8 @@ export async function PATCH(
           {
             ok: false,
             status: "pending",
-            message: verification.reason ?? "Impossible de vérifier la transaction PayDunya.",
+            message:
+              verification.reason ?? `Impossible de vérifier la transaction ${providerLabel}.`,
           },
           { status: 200 }
         );
@@ -122,10 +126,10 @@ export async function PATCH(
       });
 
       const statusMessages: Record<string, string> = {
-        activated: "Paiement confirmé par PayDunya : abonnement activé automatiquement !",
-        cancelled: "Transaction annulée ou échouée sur PayDunya : demande marquée comme expirée.",
+        activated: `Paiement confirmé par ${providerLabel} : abonnement activé automatiquement !`,
+        cancelled: `Transaction annulée ou échouée sur ${providerLabel} : demande marquée comme expirée.`,
         amount_mismatch: "Montant reçu inférieur au montant attendu — vérification manuelle requise.",
-        ignored: "Paiement toujours en attente sur PayDunya.",
+        ignored: `Paiement toujours en attente sur ${providerLabel}.`,
       };
 
       return NextResponse.json({
@@ -281,7 +285,7 @@ export async function PATCH(
           : "Renouvelez votre abonnement Téranga S'cool",
         body: isStillActive && dateStr
           ? `Votre ${abo.planNom} arrive à échéance le ${dateStr}. Renouvelez facilement via Wave ou Orange Money pour garder un accès continu.`
-          : `Votre accès complet est arrivé à échéance. Renouvelez en quelques secondes via Wave ou Orange Money (PayDunya).`,
+          : `Votre accès complet est arrivé à échéance. Renouvelez en quelques secondes via Wave ou Orange Money (${getPaymentProviderLabel(getDefaultPaymentProvider().name)}).`,
         linkUrl: "/compte?tab=abonnement",
       });
 

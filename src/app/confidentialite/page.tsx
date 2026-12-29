@@ -45,7 +45,7 @@ export default function ConfidentialitePage() {
               <li>Identité et contact : nom complet, numéro de téléphone (+221), adresse e-mail (optionnelle).</li>
               <li>Informations scolaires : niveau, série, ville et établissement (facultatifs).</li>
               <li>Activité pédagogique : progression dans les cours, exercices rendus, notes, messages sur le forum et messagerie directe avec les enseignants (texte, notes vocales, pièces jointes).</li>
-              <li>Abonnement : formule choisie, statut d&apos;accès et référence de transaction (Wave / Orange Money via PayDunya). Aucune donnée bancaire ou code secret mobile money n&apos;est stocké sur nos serveurs.</li>
+              <li>Abonnement : formule choisie, statut d&apos;accès et référence de transaction (Wave / Orange Money via NabooPay). Aucune donnée bancaire ou code secret mobile money n&apos;est stocké sur nos serveurs.</li>
             </ul>
           </section>
 

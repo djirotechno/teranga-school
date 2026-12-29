@@ -25,7 +25,7 @@ function createTransporter() {
 
 export async function sendEmail({ to, subject, html, text }: SendEmailParams) {
   const transporter = createTransporter();
-  const from = process.env.SMTP_FROM ?? "Téranga S'cool <no-reply@teranga-scool.sn>";
+  const from = process.env.SMTP_FROM ?? "Téranga S'cool <no-reply@terangascool.com>";
 
   if (!transporter) {
     console.warn("[SMTP non configuré] Email simulé :", { from, to, subject, text });

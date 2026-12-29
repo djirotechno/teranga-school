@@ -101,7 +101,8 @@ export default function AdminAbonnementsPage() {
   );
   const [subscriptions, setSubscriptions] = useState<AdminSubscriptionRow[]>([]);
   const [students, setStudents] = useState<StudentOption[]>([]);
-  const [paydunyaConfigured, setPaydunyaConfigured] = useState(false);
+  const [providerLabel, setProviderLabel] = useState('NabooPay');
+  const [providerConfigured, setProviderConfigured] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   // Filtres & recherche
@@ -150,7 +151,14 @@ export default function AdminAbonnementsPage() {
 
       setSubscriptions(mapped);
       setStudents(stuList);
-      setPaydunyaConfigured(Boolean(json.paydunyaConfigured));
+      setProviderLabel(
+        typeof json.paymentProviderLabel === 'string' && json.paymentProviderLabel.trim()
+          ? json.paymentProviderLabel
+          : 'NabooPay'
+      );
+      setProviderConfigured(
+        Boolean(json.paymentProviderConfigured ?? json.paydunyaConfigured)
+      );
 
       // Mettre à jour la modale ouverte si elle correspond à une ligne actualisée
       setSelectedDetailModal((prev) =>
@@ -263,7 +271,7 @@ export default function AdminAbonnementsPage() {
   const runSubscriptionAction = async (
     abonnementId: string,
     payload:
-      | { action: 'sync_paydunya' }
+      | { action: 'sync_provider' }
       | { action: 'activate'; duration_days?: number }
       | { action: 'revoke'; reason?: string }
       | { action: 'cancel'; reason?: string }
@@ -428,7 +436,7 @@ export default function AdminAbonnementsPage() {
           item.validated_by
             ? `Manuel (${item.validated_by_name ?? 'Admin'})`
             : item.paytech_token
-            ? 'Automatique PayDunya'
+            ? `Automatique ${providerLabel}`
             : 'Standard';
 
         return [
@@ -490,17 +498,19 @@ export default function AdminAbonnementsPage() {
             </h1>
             <span
               className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full ${
-                paydunyaConfigured
+                providerConfigured
                   ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
                   : 'bg-amber-50 text-amber-700 border border-amber-200/70'
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              {paydunyaConfigured ? 'PayDunya actif (auto)' : 'PayDunya non configuré'}
+              {providerConfigured
+                ? `${providerLabel} actif (auto)`
+                : `${providerLabel} non configuré`}
             </span>
           </div>
           <p className="text-stone-500 text-sm sm:text-base mt-1.5">
-            Paiements et renouvellements automatiques via PayDunya (Wave / Orange Money), synchronisation et accès manuels exceptionnels.
+            Paiements et renouvellements automatiques via {providerLabel} (Wave / Orange Money), synchronisation et accès manuels exceptionnels.
           </p>
         </div>
 
@@ -559,7 +569,7 @@ export default function AdminAbonnementsPage() {
             {kpis.pendingCount}
           </div>
           <div className="text-stone-500 text-xs sm:text-sm font-medium mt-1">
-            En attente PayDunya
+            En attente {providerLabel}
           </div>
         </div>
 
@@ -591,7 +601,7 @@ export default function AdminAbonnementsPage() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Rechercher par nom, ID élève, téléphone, référence ou token PayDunya..."
+              placeholder={`Rechercher par nom, ID élève, téléphone, référence ou token ${providerLabel}...`}
               className="w-full bg-white border border-stone-200/80 rounded-2xl pl-11 pr-9 py-3 text-sm text-stone-800 placeholder-stone-400 focus:outline-none focus:border-stone-400 shadow-xs"
             />
             {searchQuery && (
@@ -659,7 +669,7 @@ export default function AdminAbonnementsPage() {
           {filteredSubscriptions.map((item) => {
             const eff = getEffectiveStatus(item, nowMs);
             const remainingDays = getRemainingDays(item.date_fin);
-            const isAutoPaydunya = Boolean(item.paytech_token && !item.validated_by);
+            const isAutoProvider = Boolean(item.paytech_token && !item.validated_by);
             const canSync = eff === 'en_attente' && Boolean(item.paytech_token);
 
             const Icon =
@@ -715,10 +725,10 @@ export default function AdminAbonnementsPage() {
                       <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-stone-100 text-stone-600">
                         {METHOD_LABELS[item.methode_paiement]}
                       </span>
-                      {isAutoPaydunya && (
+                      {isAutoProvider && (
                         <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
                           <Sparkles className="w-3 h-3" />
-                          PayDunya
+                          {providerLabel}
                         </span>
                       )}
                     </div>
@@ -736,10 +746,10 @@ export default function AdminAbonnementsPage() {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        runSubscriptionAction(item.id, { action: 'sync_paydunya' }, `sync-${item.id}`);
+                        runSubscriptionAction(item.id, { action: 'sync_provider' }, `sync-${item.id}`);
                       }}
                       disabled={actionBusy === `sync-${item.id}`}
-                      title="Vérifier le paiement auprès de PayDunya"
+                      title={`Vérifier le paiement auprès de ${providerLabel}`}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0F3833] hover:bg-[#0B2B27] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
                     >
                       <RefreshCw
@@ -781,7 +791,7 @@ export default function AdminAbonnementsPage() {
                     {selectedDetailModal.validated_by
                       ? `Validé manuellement par ${selectedDetailModal.validated_by_name ?? 'Admin'}`
                       : selectedDetailModal.paytech_token
-                      ? 'Paiement automatique PayDunya (Wave / Orange Money)'
+                      ? `Paiement automatique ${providerLabel} (Wave / Orange Money)`
                       : 'Demande en attente'}
                   </p>
                 </div>
@@ -841,7 +851,7 @@ export default function AdminAbonnementsPage() {
                 </div>
                 {selectedDetailModal.paytech_token && (
                   <div className="flex justify-between gap-4 py-1.5 border-b border-stone-100">
-                    <span className="text-stone-500 shrink-0">Token PayDunya</span>
+                    <span className="text-stone-500 shrink-0">Token {providerLabel}</span>
                     <span className="font-mono text-xs text-stone-700 truncate max-w-[220px]">
                       {selectedDetailModal.paytech_token}
                     </span>
@@ -865,7 +875,7 @@ export default function AdminAbonnementsPage() {
                     onClick={() =>
                       runSubscriptionAction(
                         selectedDetailModal.id,
-                        { action: 'sync_paydunya' },
+                        { action: 'sync_provider' },
                         'modal-sync'
                       )
                     }
@@ -875,7 +885,7 @@ export default function AdminAbonnementsPage() {
                     <RefreshCw
                       className={`w-4 h-4 ${actionBusy === 'modal-sync' ? 'animate-spin' : ''}`}
                     />
-                    <span>Vérifier le paiement sur PayDunya</span>
+                    <span>Vérifier le paiement sur {providerLabel}</span>
                   </button>
                 )}
 
@@ -1236,8 +1246,8 @@ export default function AdminAbonnementsPage() {
                     className="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-sm bg-white"
                   >
                     <option value="manuel">Manuel / Espèces</option>
-                    <option value="wave">Wave (hors PayDunya)</option>
-                    <option value="orange_money">Orange Money (hors PayDunya)</option>
+                    <option value="wave">Wave (hors {providerLabel})</option>
+                    <option value="orange_money">Orange Money (hors {providerLabel})</option>
                   </select>
                 </div>
 

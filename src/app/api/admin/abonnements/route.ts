@@ -5,7 +5,11 @@ import { db } from "@/db";
 import { abonnements, profiles } from "@/db/schema";
 import { requireAdminPermission } from "@/lib/auth-guard";
 import { createNotification } from "@/lib/notifications";
-import { getDefaultPaymentProvider, SUBSCRIPTION_PLANS } from "@/lib/payments";
+import {
+  getDefaultPaymentProvider,
+  getPaymentProviderLabel,
+  SUBSCRIPTION_PLANS,
+} from "@/lib/payments";
 import { getUserPole } from "@/types/user";
 
 export const dynamic = "force-dynamic";
@@ -76,8 +80,14 @@ export async function GET() {
     }
   }
 
+  const defaultProvider = getDefaultPaymentProvider();
+  const providerConfigured = defaultProvider.isConfigured();
+
   return NextResponse.json({
-    paydunyaConfigured: getDefaultPaymentProvider().isConfigured(),
+    paymentProvider: defaultProvider.name,
+    paymentProviderLabel: getPaymentProviderLabel(defaultProvider.name),
+    paymentProviderConfigured: providerConfigured,
+    paydunyaConfigured: providerConfigured,
     abonnements: aboRows.map((a) => ({
       id: a.id,
       eleve_id: a.eleveId,
