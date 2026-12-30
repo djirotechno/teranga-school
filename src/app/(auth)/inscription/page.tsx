@@ -14,7 +14,6 @@ import {
   GraduationCap,
   MoonStar,
   Building2,
-  Ticket,
 } from 'lucide-react';
 import type { CountryCode } from 'libphonenumber-js';
 import {
@@ -44,7 +43,7 @@ export default function InscriptionPage() {
   const selectedPhoneCountry = getPhoneCountryByCode(phoneCountry);
   const [etablissement, setEtablissement] = useState('');
   const [niveau, setNiveau] = useState('Terminale');
-  const [codeParrainage, setCodeParrainage] = useState(() => {
+  const [codeParrainage] = useState(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const fromUrl = params.get('code') || params.get('parrainage') || '';
@@ -359,29 +358,6 @@ export default function InscriptionPage() {
                 <option value="Autre">Niveau : Autre</option>
               </select>
               <ChevronDown className="w-4 h-4 text-[#1F2937] absolute right-4 pointer-events-none" />
-            </div>
-          </div>
-        )}
-
-        {pole === 'ecole' && (
-          <div>
-            <label htmlFor="inscription-parrainage" className="sr-only">
-              Code de parrainage (facultatif)
-            </label>
-            <div className="relative flex items-center">
-              <span className="absolute left-4 text-[#1F2937] pointer-events-none">
-                <Ticket className="w-[18px] h-[18px]" strokeWidth={1.75} />
-              </span>
-              <input
-                id="inscription-parrainage"
-                type="text"
-                value={codeParrainage}
-                onChange={(e) => setCodeParrainage(e.target.value.toUpperCase().replace(/\s+/g, ''))}
-                placeholder="Code de parrainage (facultatif)"
-                maxLength={32}
-                autoCapitalize="characters"
-                className="w-full pl-11 pr-4 py-3 text-sm bg-[#F7F8FA] rounded-full border border-[#D4D8E1] text-[#0B1E47] placeholder:text-[#6B7280] font-medium tracking-wide focus:outline-none focus:bg-white focus:border-[#0B1E47] focus:ring-2 focus:ring-[#FDB813]/40 transition-all"
-              />
             </div>
           </div>
         )}
