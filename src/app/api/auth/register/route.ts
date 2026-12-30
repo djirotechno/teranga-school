@@ -47,8 +47,10 @@ const registerSchema = z.object({
   etablissement: z
     .string()
     .trim()
-    .min(2, "Le nom de ton établissement est obligatoire.")
-    .max(160, "Le nom de l'établissement est trop long."),
+    .max(160, "Le nom de l'établissement est trop long.")
+    .optional()
+    .nullable()
+    .transform((v) => (v && v.length > 0 ? v : null)),
   niveau: z
     .enum(["Terminale", "Première", "Seconde", "Troisième", "Autre"])
     .optional()
@@ -65,6 +67,14 @@ const registerSchema = z.object({
     .optional()
     .nullable()
     .transform((v) => (v && v.length > 0 ? v : null)),
+}).superRefine((data, ctx) => {
+  if (data.pole !== "religion" && (!data.etablissement || data.etablissement.length < 2)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["etablissement"],
+      message: "Le nom de ton établissement est obligatoire.",
+    });
+  }
 });
 
 export async function POST(request: Request) {
@@ -88,6 +98,7 @@ export async function POST(request: Request) {
     } = parsed.data;
     const niveau = pole === "religion" ? "Autre" : parsed.data.niveau;
     const serie = pole === "religion" ? "Autre" : parsed.data.serie;
+    const resolvedEtablissement = pole === "religion" ? null : etablissement;
     const normalizedPhone = normalizePhoneNumber(parsed.data.phone);
     const phoneCandidates = getPhoneLookupCandidates(parsed.data.phone);
 
@@ -249,7 +260,7 @@ export async function POST(request: Request) {
       .update(profiles)
       .set({
         ...(optionalEmail ? {} : { email: null }),
-        etablissement,
+        etablissement: resolvedEtablissement,
         preferences: {
           wolof_support: false,
           notif_forum: true,

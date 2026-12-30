@@ -80,7 +80,7 @@ export default function InscriptionPage() {
     }
 
     const trimmedEtablissement = etablissement.trim();
-    if (trimmedEtablissement.length < 2) {
+    if (pole === 'ecole' && trimmedEtablissement.length < 2) {
       setErrorMsg("Merci d'indiquer le nom de ton établissement.");
       return;
     }
@@ -103,12 +103,15 @@ export default function InscriptionPage() {
           full_name: fullName.trim(),
           phone: normalizedPhone,
           email: trimmedEmail ? trimmedEmail.toLowerCase() : null,
-          etablissement: trimmedEtablissement,
+          etablissement: pole === 'religion' ? null : trimmedEtablissement,
           password,
           pole,
           niveau: pole === 'religion' ? 'Autre' : niveau,
           serie: pole === 'religion' ? 'Autre' : 'L',
-          code_parrainage: codeParrainage.trim() ? codeParrainage.trim().toUpperCase() : null,
+          code_parrainage:
+            pole === 'ecole' && codeParrainage.trim()
+              ? codeParrainage.trim().toUpperCase()
+              : null,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -309,32 +312,30 @@ export default function InscriptionPage() {
           </div>
         </div>
 
-        <div>
-          <label htmlFor="inscription-etablissement" className="sr-only">
-            Établissement (obligatoire)
-          </label>
-          <div className="relative flex items-center">
-            <span className="absolute left-4 text-[#1F2937] pointer-events-none">
-              <Building2 className="w-[18px] h-[18px]" strokeWidth={1.75} />
-            </span>
-            <input
-              id="inscription-etablissement"
-              type="text"
-              value={etablissement}
-              onChange={(e) => setEtablissement(e.target.value)}
-              placeholder={
-                pole === 'religion'
-                  ? 'Établissement / Daara / École (obligatoire)'
-                  : 'Établissement / Lycée (obligatoire)'
-              }
-              required
-              minLength={2}
-              maxLength={160}
-              autoComplete="organization"
-              className="w-full pl-11 pr-4 py-3 text-sm bg-[#F7F8FA] rounded-full border border-[#D4D8E1] text-[#0B1E47] placeholder:text-[#6B7280] focus:outline-none focus:bg-white focus:border-[#0B1E47] focus:ring-2 focus:ring-[#FDB813]/40 transition-all"
-            />
+        {pole === 'ecole' && (
+          <div>
+            <label htmlFor="inscription-etablissement" className="sr-only">
+              Établissement (obligatoire)
+            </label>
+            <div className="relative flex items-center">
+              <span className="absolute left-4 text-[#1F2937] pointer-events-none">
+                <Building2 className="w-[18px] h-[18px]" strokeWidth={1.75} />
+              </span>
+              <input
+                id="inscription-etablissement"
+                type="text"
+                value={etablissement}
+                onChange={(e) => setEtablissement(e.target.value)}
+                placeholder="Établissement / Lycée (obligatoire)"
+                required
+                minLength={2}
+                maxLength={160}
+                autoComplete="organization"
+                className="w-full pl-11 pr-4 py-3 text-sm bg-[#F7F8FA] rounded-full border border-[#D4D8E1] text-[#0B1E47] placeholder:text-[#6B7280] focus:outline-none focus:bg-white focus:border-[#0B1E47] focus:ring-2 focus:ring-[#FDB813]/40 transition-all"
+              />
+            </div>
           </div>
-        </div>
+        )}
 
         {pole === 'ecole' && (
           <div>
@@ -362,26 +363,28 @@ export default function InscriptionPage() {
           </div>
         )}
 
-        <div>
-          <label htmlFor="inscription-parrainage" className="sr-only">
-            Code de parrainage (facultatif)
-          </label>
-          <div className="relative flex items-center">
-            <span className="absolute left-4 text-[#1F2937] pointer-events-none">
-              <Ticket className="w-[18px] h-[18px]" strokeWidth={1.75} />
-            </span>
-            <input
-              id="inscription-parrainage"
-              type="text"
-              value={codeParrainage}
-              onChange={(e) => setCodeParrainage(e.target.value.toUpperCase().replace(/\s+/g, ''))}
-              placeholder="Code de parrainage (facultatif)"
-              maxLength={32}
-              autoCapitalize="characters"
-              className="w-full pl-11 pr-4 py-3 text-sm bg-[#F7F8FA] rounded-full border border-[#D4D8E1] text-[#0B1E47] placeholder:text-[#6B7280] font-medium tracking-wide focus:outline-none focus:bg-white focus:border-[#0B1E47] focus:ring-2 focus:ring-[#FDB813]/40 transition-all"
-            />
+        {pole === 'ecole' && (
+          <div>
+            <label htmlFor="inscription-parrainage" className="sr-only">
+              Code de parrainage (facultatif)
+            </label>
+            <div className="relative flex items-center">
+              <span className="absolute left-4 text-[#1F2937] pointer-events-none">
+                <Ticket className="w-[18px] h-[18px]" strokeWidth={1.75} />
+              </span>
+              <input
+                id="inscription-parrainage"
+                type="text"
+                value={codeParrainage}
+                onChange={(e) => setCodeParrainage(e.target.value.toUpperCase().replace(/\s+/g, ''))}
+                placeholder="Code de parrainage (facultatif)"
+                maxLength={32}
+                autoCapitalize="characters"
+                className="w-full pl-11 pr-4 py-3 text-sm bg-[#F7F8FA] rounded-full border border-[#D4D8E1] text-[#0B1E47] placeholder:text-[#6B7280] font-medium tracking-wide focus:outline-none focus:bg-white focus:border-[#0B1E47] focus:ring-2 focus:ring-[#FDB813]/40 transition-all"
+              />
+            </div>
           </div>
-        </div>
+        )}
 
         <div>
           <label htmlFor="inscription-password" className="sr-only">
