@@ -82,11 +82,19 @@ export async function GET() {
       mapped.filter((s) => s.is_online).map((s) => s.user_id)
     );
     const activeUserIds = new Set(mapped.map((s) => s.user_id));
+    const activeSessionsEcoleCount = mapped.filter(
+      (s) => s.role === "eleve" && s.pole === "ecole"
+    ).length;
+    const activeSessionsReligionCount = mapped.filter(
+      (s) => s.role === "eleve" && s.pole === "religion"
+    ).length;
 
     return NextResponse.json({
       online_users_count: onlineUserIds.size,
       active_users_count: activeUserIds.size,
       active_sessions_count: mapped.length,
+      active_sessions_ecole_count: activeSessionsEcoleCount,
+      active_sessions_religion_count: activeSessionsReligionCount,
       server_time: now.toISOString(),
       sessions: mapped,
     });

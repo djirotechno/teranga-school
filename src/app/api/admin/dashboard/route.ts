@@ -13,8 +13,11 @@ export async function GET() {
 
   const now = new Date();
 
-  const [elevesRes, profsRes, activeAboRows, sigsRes] = await Promise.all([
-    db.select({ value: count() }).from(profiles).where(eq(profiles.role, "eleve")),
+  const [eleveRows, profsRes, activeAboRows, sigsRes] = await Promise.all([
+    db
+      .select({ preferences: profiles.preferences })
+      .from(profiles)
+      .where(eq(profiles.role, "eleve")),
     db.select({ value: count() }).from(profiles).where(eq(profiles.role, "enseignant")),
     db
       .select({
@@ -48,8 +51,20 @@ export async function GET() {
     }
   }
 
+  let elevesEcoleCount = 0;
+  let elevesReligionCount = 0;
+  for (const row of eleveRows) {
+    if (getUserPole(row.preferences) === "religion") {
+      elevesReligionCount += 1;
+    } else {
+      elevesEcoleCount += 1;
+    }
+  }
+
   return NextResponse.json({
-    elevesCount: Number(elevesRes[0]?.value ?? 0),
+    elevesCount: eleveRows.length,
+    elevesEcoleCount,
+    elevesReligionCount,
     enseignantsCount: Number(profsRes[0]?.value ?? 0),
     abonnementsActifsCount: activeEcoleIds.size + activeReligionIds.size,
     abonnementsActifsEcoleCount: activeEcoleIds.size,

@@ -35,7 +35,7 @@ interface LiveSessionItem {
   expires_at: string;
 }
 
-type SessionFilter = 'all' | 'online' | 'eleve' | 'enseignant' | 'admin';
+type SessionFilter = 'all' | 'online' | 'eleve' | 'ecole' | 'religion' | 'enseignant' | 'admin';
 
 function roleBadge(role: LiveSessionItem['role'], pole: LiveSessionItem['pole']) {
   if (role === 'admin') {
@@ -65,6 +65,8 @@ function roleBadge(role: LiveSessionItem['role'], pole: LiveSessionItem['pole'])
 export default function AdminDashboardPage() {
   const [kpis, setKpis] = useState({
     elevesCount: 0,
+    elevesEcoleCount: 0,
+    elevesReligionCount: 0,
     enseignantsCount: 0,
     abonnementsActifsCount: 0,
     abonnementsActifsEcoleCount: 0,
@@ -75,6 +77,8 @@ export default function AdminDashboardPage() {
   const [sessions, setSessions] = useState<LiveSessionItem[]>([]);
   const [onlineUsersCount, setOnlineUsersCount] = useState(0);
   const [activeSessionsCount, setActiveSessionsCount] = useState(0);
+  const [activeSessionsEcoleCount, setActiveSessionsEcoleCount] = useState(0);
+  const [activeSessionsReligionCount, setActiveSessionsReligionCount] = useState(0);
   const [sessionsLoading, setSessionsLoading] = useState(true);
   const [sessionsRefreshing, setSessionsRefreshing] = useState(false);
   const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string>('');
@@ -105,6 +109,8 @@ export default function AdminDashboardPage() {
       setSessions((data.sessions as LiveSessionItem[]) ?? []);
       setOnlineUsersCount(Number(data.online_users_count ?? 0));
       setActiveSessionsCount(Number(data.active_sessions_count ?? 0));
+      setActiveSessionsEcoleCount(Number(data.active_sessions_ecole_count ?? 0));
+      setActiveSessionsReligionCount(Number(data.active_sessions_religion_count ?? 0));
       setLastUpdatedLabel(
         new Date().toLocaleTimeString('fr-FR', {
           hour: '2-digit',
@@ -129,6 +135,8 @@ export default function AdminDashboardPage() {
           const data = await res.json();
           setKpis({
             elevesCount: data.elevesCount ?? 0,
+            elevesEcoleCount: data.elevesEcoleCount ?? 0,
+            elevesReligionCount: data.elevesReligionCount ?? 0,
             enseignantsCount: data.enseignantsCount ?? 0,
             abonnementsActifsCount: data.abonnementsActifsCount ?? 0,
             abonnementsActifsEcoleCount: data.abonnementsActifsEcoleCount ?? 0,
@@ -184,6 +192,10 @@ export default function AdminDashboardPage() {
   const filteredSessions = useMemo(() => {
     if (sessionFilter === 'online') return sessions.filter((s) => s.is_online);
     if (sessionFilter === 'eleve') return sessions.filter((s) => s.role === 'eleve');
+    if (sessionFilter === 'ecole')
+      return sessions.filter((s) => s.role === 'eleve' && s.pole === 'ecole');
+    if (sessionFilter === 'religion')
+      return sessions.filter((s) => s.role === 'eleve' && s.pole === 'religion');
     if (sessionFilter === 'enseignant')
       return sessions.filter((s) => s.role === 'enseignant');
     if (sessionFilter === 'admin') return sessions.filter((s) => s.role === 'admin');
@@ -194,12 +206,13 @@ export default function AdminDashboardPage() {
     {
       value: String(onlineUsersCount),
       label: 'En ligne maintenant',
-      sublabel: `${activeSessionsCount} session${activeSessionsCount > 1 ? 's' : ''} active${activeSessionsCount > 1 ? 's' : ''}`,
+      sublabel: `${activeSessionsCount} session${activeSessionsCount > 1 ? 's' : ''} active${activeSessionsCount > 1 ? 's' : ''} · École : ${activeSessionsEcoleCount} · Religion : ${activeSessionsReligionCount}`,
       live: true,
     },
     {
       value: String(kpis.elevesCount),
       label: 'Élèves inscrits',
+      sublabel: `École : ${kpis.elevesEcoleCount} · Religion : ${kpis.elevesReligionCount}`,
     },
     {
       value: String(kpis.enseignantsCount),
@@ -331,7 +344,9 @@ export default function AdminDashboardPage() {
             [
               { id: 'online', label: `En ligne (${onlineUsersCount})` },
               { id: 'all', label: `Toutes les sessions (${activeSessionsCount})` },
-              { id: 'eleve', label: 'Élèves' },
+              { id: 'ecole', label: `Pôle École (${activeSessionsEcoleCount})` },
+              { id: 'religion', label: `Pôle Religion (${activeSessionsReligionCount})` },
+              { id: 'eleve', label: 'Tous les élèves' },
               { id: 'enseignant', label: 'Enseignants' },
               { id: 'admin', label: 'Admins' },
             ] as Array<{ id: SessionFilter; label: string }>

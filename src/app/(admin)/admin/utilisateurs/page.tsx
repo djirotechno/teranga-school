@@ -449,6 +449,17 @@ export default function AdminUtilisateursPage() {
     }
   };
 
+  const poleCounts = useMemo(() => {
+    let ecole = 0;
+    let religion = 0;
+    for (const u of users) {
+      if (u.role !== 'eleve') continue;
+      if (u.pole === 'religion') religion += 1;
+      else ecole += 1;
+    }
+    return { ecole, religion };
+  }, [users]);
+
   const roleFilterLabels: Record<'all' | UserRole, string> = {
     all: 'Tous les rôles',
     eleve: 'Élèves',
@@ -481,6 +492,14 @@ export default function AdminUtilisateursPage() {
           <p className="text-stone-500 text-sm sm:text-base mt-1.5">
             Gérer les comptes, rôles et statuts ({users.length} inscrits).
           </p>
+          <div className="flex flex-wrap items-center gap-2 mt-2.5">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#FBECE2] text-[#C85A2B] border border-[#F4DACB]">
+              Pôle École : {poleCounts.ecole} inscrit{poleCounts.ecole > 1 ? 's' : ''}
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#EBF4EE] text-[#236B48] border border-[#D9EADB]">
+              Pôle Religion : {poleCounts.religion} inscrit{poleCounts.religion > 1 ? 's' : ''}
+            </span>
+          </div>
         </div>
 
         {canWriteUsers && (
