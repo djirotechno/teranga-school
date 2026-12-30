@@ -79,6 +79,7 @@ export default function AdminDashboardPage() {
   const [activeSessionsCount, setActiveSessionsCount] = useState(0);
   const [activeSessionsEcoleCount, setActiveSessionsEcoleCount] = useState(0);
   const [activeSessionsReligionCount, setActiveSessionsReligionCount] = useState(0);
+  const [activeSessionsStaffCount, setActiveSessionsStaffCount] = useState(0);
   const [sessionsLoading, setSessionsLoading] = useState(true);
   const [sessionsRefreshing, setSessionsRefreshing] = useState(false);
   const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string>('');
@@ -111,6 +112,7 @@ export default function AdminDashboardPage() {
       setActiveSessionsCount(Number(data.active_sessions_count ?? 0));
       setActiveSessionsEcoleCount(Number(data.active_sessions_ecole_count ?? 0));
       setActiveSessionsReligionCount(Number(data.active_sessions_religion_count ?? 0));
+      setActiveSessionsStaffCount(Number(data.active_sessions_staff_count ?? 0));
       setLastUpdatedLabel(
         new Date().toLocaleTimeString('fr-FR', {
           hour: '2-digit',
@@ -206,7 +208,7 @@ export default function AdminDashboardPage() {
     {
       value: String(onlineUsersCount),
       label: 'En ligne maintenant',
-      sublabel: `${activeSessionsCount} session${activeSessionsCount > 1 ? 's' : ''} active${activeSessionsCount > 1 ? 's' : ''} · École : ${activeSessionsEcoleCount} · Religion : ${activeSessionsReligionCount}`,
+      sublabel: `${activeSessionsCount} session${activeSessionsCount > 1 ? 's' : ''} active${activeSessionsCount > 1 ? 's' : ''} · École : ${activeSessionsEcoleCount} · Religion : ${activeSessionsReligionCount}${activeSessionsStaffCount > 0 ? ` · Staff : ${activeSessionsStaffCount}` : ''}`,
       live: true,
     },
     {

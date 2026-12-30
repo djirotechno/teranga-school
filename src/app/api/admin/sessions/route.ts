@@ -41,8 +41,7 @@ export async function GET() {
       .from(sessionTable)
       .innerJoin(profiles, eq(sessionTable.userId, profiles.id))
       .where(gt(sessionTable.expiresAt, now))
-      .orderBy(desc(sessionTable.updatedAt))
-      .limit(200);
+      .orderBy(desc(sessionTable.updatedAt));
 
     const mapped = rows.map((r) => {
       const dbUpdatedMs = r.updatedAt.getTime();
@@ -88,6 +87,8 @@ export async function GET() {
     const activeSessionsReligionCount = mapped.filter(
       (s) => s.role === "eleve" && s.pole === "religion"
     ).length;
+    const activeSessionsStaffCount =
+      mapped.length - activeSessionsEcoleCount - activeSessionsReligionCount;
 
     return NextResponse.json({
       online_users_count: onlineUserIds.size,
@@ -95,8 +96,9 @@ export async function GET() {
       active_sessions_count: mapped.length,
       active_sessions_ecole_count: activeSessionsEcoleCount,
       active_sessions_religion_count: activeSessionsReligionCount,
+      active_sessions_staff_count: activeSessionsStaffCount,
       server_time: now.toISOString(),
-      sessions: mapped,
+      sessions: mapped.slice(0, 200),
     });
   } catch (err) {
     console.error("[GET /api/admin/sessions]", err);
