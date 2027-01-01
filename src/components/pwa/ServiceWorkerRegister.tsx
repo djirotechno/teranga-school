@@ -1,9 +1,12 @@
 'use client';
 
 import { useEffect } from 'react';
+import { initPwaInstallListeners } from '@/hooks/usePwaInstall';
 
 export function ServiceWorkerRegister() {
   useEffect(() => {
+    initPwaInstallListeners();
+
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
       return;
     }

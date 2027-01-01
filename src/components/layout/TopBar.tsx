@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Menu, Search, X } from 'lucide-react';
 import GlobalSearch from './GlobalSearch';
 import NotificationBell from './NotificationBell';
+import PwaInstallButton from '../pwa/PwaInstallButton';
 import Logo from '../ui/Logo';
 import ProfileDropdown from './ProfileDropdown';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
@@ -70,6 +71,8 @@ export function TopBar({
           >
             {mobileSearchOpen ? <X className="w-5 h-5" /> : <Search className="w-5 h-5" />}
           </button>
+
+          <PwaInstallButton variant="topbar" />
 
           <NotificationBell />
 

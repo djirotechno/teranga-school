@@ -12,6 +12,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import PwaInstallButton from '@/components/pwa/PwaInstallButton';
 
 export default function HomeNavbar() {
   const pathname = usePathname();
@@ -93,8 +94,9 @@ export default function HomeNavbar() {
             </Link>
           </div>
 
-          {/* Bouton Desktop (lg+) */}
-          <div className="hidden lg:flex items-center shrink-0">
+          {/* Boutons Desktop (lg+) */}
+          <div className="hidden lg:flex items-center gap-2 shrink-0">
+            <PwaInstallButton variant="home" />
             <Link
               href="/connexion"
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0B2358] hover:bg-[#081A42] text-white text-sm font-bold shadow-xs transition-colors"
@@ -106,6 +108,7 @@ export default function HomeNavbar() {
 
           {/* Actions Mobile / Tablette (< lg) */}
           <div className="flex lg:hidden items-center gap-1.5 sm:gap-2 shrink-0">
+            <PwaInstallButton variant="home-compact" />
             <Link
               href="/connexion"
               className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-[#0B2358] hover:bg-[#081A42] text-white text-xs sm:text-sm font-bold shadow-xs transition-colors"
@@ -167,7 +170,8 @@ export default function HomeNavbar() {
               </Link>
             </div>
 
-            <div className="pt-2 border-t border-stone-100">
+            <div className="pt-2 border-t border-stone-100 space-y-2">
+              <PwaInstallButton variant="home-menu" onAction={closeMenu} />
               <Link
                 href="/connexion"
                 onClick={closeMenu}
