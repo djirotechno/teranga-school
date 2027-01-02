@@ -12,6 +12,9 @@ import {
 } from 'lucide-react';
 import AudioRecorder from '../media/AudioRecorder';
 import AudioPlayer from '../media/AudioPlayer';
+import FormulaButton from '../sciences/FormulaButton';
+import ScientificText from '../sciences/ScientificText';
+import { hasScientificMarkup } from '@/lib/sciences/scientific-parser';
 import { getMatiereTagClasses, normalizeMatiereTag } from '@/lib/utils/formatters';
 
 export interface ForumMatiereOption {
@@ -297,18 +300,25 @@ export function NewQuestionModal({
 
           {/* 4. Détails / Message textuel */}
           <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="q-content"
-              className="text-xs font-bold uppercase tracking-wider text-stone-700"
-            >
-              Détaille ta question{' '}
-              {!recordedAudio && <span className="text-[#E75A24]">*</span>}
-              {recordedAudio && (
-                <span className="text-stone-400 font-normal lowercase">
-                  (optionnel avec note vocale)
-                </span>
-              )}
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="q-content"
+                className="text-xs font-bold uppercase tracking-wider text-stone-700"
+              >
+                Détaille ta question{' '}
+                {!recordedAudio && <span className="text-[#E75A24]">*</span>}
+                {recordedAudio && (
+                  <span className="text-stone-400 font-normal lowercase">
+                    (optionnel avec note vocale)
+                  </span>
+                )}
+              </label>
+              <FormulaButton
+                onInsert={(latex) =>
+                  setContent((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}${latex}`)
+                }
+              />
+            </div>
             <textarea
               id="q-content"
               rows={4}
@@ -317,6 +327,14 @@ export function NewQuestionModal({
               placeholder="Explique précisément ce que tu n'as pas compris, la phrase du texte qui te bloque ou la méthode sur laquelle tu as un doute..."
               className="w-full p-4 bg-[#F8F5EE] focus:bg-white text-stone-900 placeholder-stone-400 text-sm rounded-xl border border-stone-200 focus:border-[#E75A24] focus:ring-2 focus:ring-[#E75A24]/10 focus:outline-none resize-none transition-all leading-relaxed"
             />
+            {hasScientificMarkup(content) && (
+              <div className="px-3.5 py-2.5 rounded-xl bg-[#FAF8F4] border border-stone-200/80 text-sm text-stone-800 whitespace-pre-wrap">
+                <span className="block text-[10px] font-bold uppercase tracking-wide text-stone-400 mb-1">
+                  Aperçu scientifique
+                </span>
+                <ScientificText text={content} as="div" />
+              </div>
+            )}
           </div>
 
           {/* 5. Option Note Vocale */}

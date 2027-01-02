@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import AudioPlayer from '../media/AudioPlayer';
 import AudioRecorder from '../media/AudioRecorder';
+import ScientificText from '../sciences/ScientificText';
 import ReportModal, { type ReportTarget } from './ReportModal';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
 import {
@@ -108,7 +109,7 @@ function renderContentWithTimestamps(
   onSeekToTimestamp?: (seconds: number) => void,
   videoDurationSeconds?: number | null
 ): React.ReactNode {
-  if (!onSeekToTimestamp) return content;
+  if (!onSeekToTimestamp) return <ScientificText text={content} />;
 
   const parts: React.ReactNode[] = [];
   let lastIndex = 0;
@@ -123,7 +124,9 @@ function renderContentWithTimestamps(
       (!videoDurationSeconds || videoDurationSeconds <= 0 || parsed <= videoDurationSeconds);
 
     if (match.index > lastIndex) {
-      parts.push(content.slice(lastIndex, match.index));
+      parts.push(
+        <ScientificText key={`txt-${lastIndex}`} text={content.slice(lastIndex, match.index)} />
+      );
     }
 
     if (parsed !== null && withinDuration) {
@@ -146,9 +149,9 @@ function renderContentWithTimestamps(
     lastIndex = match.index + raw.length;
   }
 
-  if (lastIndex === 0) return content;
+  if (lastIndex === 0) return <ScientificText text={content} />;
   if (lastIndex < content.length) {
-    parts.push(content.slice(lastIndex));
+    parts.push(<ScientificText key={`txt-end-${lastIndex}`} text={content.slice(lastIndex)} />);
   }
   return parts;
 }

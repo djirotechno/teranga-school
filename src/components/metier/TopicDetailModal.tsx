@@ -19,6 +19,8 @@ import {
 import type { ForumTopic } from '@/types/communication';
 import AudioPlayer from '../media/AudioPlayer';
 import AudioRecorder from '../media/AudioRecorder';
+import FormulaButton from '../sciences/FormulaButton';
+import ScientificText from '../sciences/ScientificText';
 import ReportModal, { type ReportTarget } from './ReportModal';
 import { getMatiereTagClasses } from '@/lib/utils/formatters';
 
@@ -291,9 +293,11 @@ export function TopicDetailModal({
             </h1>
 
             {topic.content && (
-              <p className="text-sm text-stone-700 leading-relaxed whitespace-pre-wrap">
-                {topic.content}
-              </p>
+              <ScientificText
+                text={topic.content}
+                as="div"
+                className="text-sm text-stone-700 leading-relaxed whitespace-pre-wrap"
+              />
             )}
 
             {/* Audio player if question has audio */}
@@ -434,9 +438,11 @@ export function TopicDetailModal({
                       </div>
 
                       {reply.content && (
-                        <p className="text-xs sm:text-sm text-stone-700 leading-relaxed whitespace-pre-wrap pl-1">
-                          {reply.content}
-                        </p>
+                        <ScientificText
+                          text={reply.content}
+                          as="div"
+                          className="text-xs sm:text-sm text-stone-700 leading-relaxed whitespace-pre-wrap pl-1"
+                        />
                       )}
 
                       {(reply.hasAudio || reply.audioUrl) && (
@@ -503,6 +509,14 @@ export function TopicDetailModal({
             >
               <Mic className="w-5 h-5" />
             </button>
+
+            <FormulaButton
+              label="fx"
+              size="sm"
+              onInsert={(latex) =>
+                setReplyText((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}${latex}`)
+              }
+            />
 
             <input
               type="text"

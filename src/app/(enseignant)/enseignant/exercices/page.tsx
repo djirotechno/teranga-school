@@ -32,6 +32,9 @@ import {
   sanitizeQuizQuestions,
 } from '@/lib/utils/exercices';
 import QuizBuilder from '@/components/metier/QuizBuilder';
+import FormulaButton from '@/components/sciences/FormulaButton';
+import ScientificText from '@/components/sciences/ScientificText';
+import { hasScientificMarkup } from '@/lib/sciences/scientific-parser';
 import { PdfViewerModal, isPdfFile, type PdfModalFile } from '@/components/media/PdfViewerModal';
 import type { QuizData, QuizQuestion } from '@/types/pedagogie';
 
@@ -1296,10 +1299,17 @@ export default function EnseignantExercicesPage() {
                 />
               )}
 
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Consignes détaillées *
-                </label>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-bold text-stone-700">
+                    Consignes détaillées *
+                  </label>
+                  <FormulaButton
+                    onInsert={(latex) =>
+                      setConsignes((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}${latex}`)
+                    }
+                  />
+                </div>
                 <textarea
                   required
                   minLength={5}
@@ -1309,6 +1319,14 @@ export default function EnseignantExercicesPage() {
                   placeholder="Rédigez le sujet, les attentes méthodologiques et le barème..."
                   className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm text-stone-900 focus:outline-none focus:border-[#E75A24] resize-none"
                 />
+                {hasScientificMarkup(consignes) && (
+                  <div className="px-3.5 py-2 rounded-xl bg-[#FAF8F4] border border-stone-200/80 text-xs sm:text-sm text-stone-800 whitespace-pre-line">
+                    <span className="block text-[10px] font-bold uppercase tracking-wide text-stone-400 mb-1">
+                      Aperçu élève
+                    </span>
+                    <ScientificText text={consignes} as="div" />
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
@@ -1396,14 +1414,23 @@ export default function EnseignantExercicesPage() {
                   </div>
                 </div>
 
-                <div>
-                  <div className="flex items-center justify-between mb-1">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 mb-1">
                     <label className="block text-xs font-bold text-stone-700">
                       Corrigé type / raisonnement détaillé
                     </label>
-                    <span className="text-[10px] text-stone-400">
-                      {correctionTexte.length} / 12 000
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <FormulaButton
+                        onInsert={(latex) =>
+                          setCorrectionTexte(
+                            (prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}${latex}`
+                          )
+                        }
+                      />
+                      <span className="text-[10px] text-stone-400">
+                        {correctionTexte.length} / 12 000
+                      </span>
+                    </div>
                   </div>
                   <textarea
                     rows={4}
@@ -1413,6 +1440,14 @@ export default function EnseignantExercicesPage() {
                     placeholder="Rédigez le corrigé détaillé, les étapes du raisonnement attendu ou le barème..."
                     className="w-full px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-white text-sm text-stone-900 focus:outline-none focus:border-[#0F3833] resize-y"
                   />
+                  {hasScientificMarkup(correctionTexte) && (
+                    <div className="px-3.5 py-2 rounded-xl bg-white border border-emerald-200/80 text-xs sm:text-sm text-stone-800 whitespace-pre-line">
+                      <span className="block text-[10px] font-bold uppercase tracking-wide text-emerald-700/70 mb-1">
+                        Aperçu du corrigé
+                      </span>
+                      <ScientificText text={correctionTexte} as="div" />
+                    </div>
+                  )}
                 </div>
 
                 <div>

@@ -25,6 +25,7 @@ import {
 import { normalizeMatiereTag } from '@/lib/utils/formatters';
 import { formatStudentSubmissionComment } from '@/lib/utils/exercices';
 import { PdfViewerModal, isPdfFile, type PdfModalFile } from '@/components/media/PdfViewerModal';
+import ScientificText from '@/components/sciences/ScientificText';
 
 interface StudentQuizQuestion {
   id: string;
@@ -622,19 +623,25 @@ export default function MonSuiviExercicesPage() {
                         }`}
                       >
                         <p className="text-sm font-bold text-stone-900">
-                          {idx + 1}. {q.question}
+                          {idx + 1}. <ScientificText text={q.question} />
                         </p>
                         <p className="text-xs text-stone-700">
                           Ta réponse :{' '}
-                          <span className="font-bold">{q.options[chosen] ?? '—'}</span>
+                          <span className="font-bold">
+                            <ScientificText text={q.options[chosen] ?? '—'} />
+                          </span>
                         </p>
                         {!isGood && typeof q.correctIndex === 'number' && (
                           <p className="text-xs font-bold text-emerald-700">
-                            Bonne réponse : {q.options[q.correctIndex]}
+                            Bonne réponse : <ScientificText text={q.options[q.correctIndex]} />
                           </p>
                         )}
                         {q.explanation && (
-                          <p className="text-xs text-stone-600">{q.explanation}</p>
+                          <ScientificText
+                            text={q.explanation}
+                            as="p"
+                            className="text-xs text-stone-600"
+                          />
                         )}
                       </div>
                     );
@@ -659,7 +666,7 @@ export default function MonSuiviExercicesPage() {
                     className="p-4 rounded-2xl bg-[#FAF8F4] border border-stone-200 space-y-2.5"
                   >
                     <p className="text-sm font-bold text-stone-900">
-                      {idx + 1}. {q.question}
+                      {idx + 1}. <ScientificText text={q.question} />
                     </p>
                     <div className="space-y-2">
                       {q.options.map((opt, optIdx) => {
@@ -680,7 +687,7 @@ export default function MonSuiviExercicesPage() {
                             <span className="font-bold mr-2">
                               {String.fromCharCode(65 + optIdx)}.
                             </span>
-                            {opt}
+                            <ScientificText text={opt} />
                           </button>
                         );
                       })}
@@ -741,9 +748,11 @@ export default function MonSuiviExercicesPage() {
               <p className="text-xs font-bold text-stone-700 uppercase tracking-wide">
                 Consignes de l&apos;exercice
               </p>
-              <p className="text-sm text-stone-700 whitespace-pre-line leading-relaxed">
-                {selectedExo.consignes}
-              </p>
+              <ScientificText
+                text={selectedExo.consignes}
+                as="div"
+                className="text-sm text-stone-700 whitespace-pre-line leading-relaxed"
+              />
               {selectedExo.fichier_joint_url && (
                 isPdfFile(selectedExo.fichier_joint_url) ? (
                   <button
@@ -848,9 +857,11 @@ export default function MonSuiviExercicesPage() {
                     </span>
                   )}
                 </div>
-                <p className="text-sm text-emerald-950 leading-relaxed whitespace-pre-line">
-                  {selectedExo.soumission.feedback_texte || 'Aucun commentaire supplémentaire.'}
-                </p>
+                <ScientificText
+                  text={selectedExo.soumission.feedback_texte || 'Aucun commentaire supplémentaire.'}
+                  as="div"
+                  className="text-sm text-emerald-950 leading-relaxed whitespace-pre-line"
+                />
               </div>
             )}
 
@@ -865,9 +876,11 @@ export default function MonSuiviExercicesPage() {
                     </span>
                   </div>
                   {selectedExo.correction_texte && (
-                    <p className="text-sm text-stone-800 leading-relaxed whitespace-pre-line">
-                      {selectedExo.correction_texte}
-                    </p>
+                    <ScientificText
+                      text={selectedExo.correction_texte}
+                      as="div"
+                      className="text-sm text-stone-800 leading-relaxed whitespace-pre-line"
+                    />
                   )}
                   {selectedExo.correction_fichier_url && (
                     <button

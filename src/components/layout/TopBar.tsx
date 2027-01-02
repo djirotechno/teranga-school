@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Menu, Search, X } from 'lucide-react';
 import GlobalSearch from './GlobalSearch';
 import NotificationBell from './NotificationBell';
+import ScienceToolboxButton from '../sciences/ScienceToolboxButton';
 import PwaInstallButton from '../pwa/PwaInstallButton';
 import Logo from '../ui/Logo';
 import ProfileDropdown from './ProfileDropdown';
@@ -17,6 +18,7 @@ interface TopBarProps {
   userRole?: string;
   userEmail?: string;
   compact?: boolean;
+  showScienceTools?: boolean;
 }
 
 export function TopBar({
@@ -26,6 +28,7 @@ export function TopBar({
   userRole = 'Élève',
   userEmail = '',
   compact = false,
+  showScienceTools = true,
 }: TopBarProps) {
   const { profile, initials, roleLabel } = useCurrentProfile();
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -73,6 +76,8 @@ export function TopBar({
           </button>
 
           <PwaInstallButton variant="topbar" />
+
+          {showScienceTools && <ScienceToolboxButton />}
 
           <NotificationBell />
 
