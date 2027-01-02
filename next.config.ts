@@ -6,6 +6,7 @@ const nextConfig: NextConfig = {
   experimental: {
     optimizePackageImports: ["lucide-react"],
   },
+  turbopack: {},
   webpack: (config, { isServer }) => {
     if (isServer) {
       config.resolve = config.resolve || {};
