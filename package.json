@@ -19,8 +19,11 @@
     "better-auth": "^1.7.29",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.4",
+    "katex": "^0.19.6",
     "libphonenumber-js": "^1.13.19",
     "lucide-react": "^0.468.0",
+    "mathjs": "^15.3.0",
+    "mathlive": "^0.112.1",
     "next": "^15.1.0",
     "nodemailer": "^10.6.2",
     "pdfjs-dist": "^6.5.438",
@@ -31,6 +34,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/katex": "^0.16.8",
     "@types/node": "^20.17.10",
     "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",

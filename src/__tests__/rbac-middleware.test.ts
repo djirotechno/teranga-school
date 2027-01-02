@@ -83,6 +83,9 @@ describe("RBAC middleware & role routing", () => {
     const resAllowed = await middleware(makeRequest("/mon-suivi", "better-auth=ok"));
     expect(resAllowed.status).toBe(200);
 
+    const resLabo = await middleware(makeRequest("/labo", "better-auth=ok"));
+    expect(resLabo.status).toBe(200);
+
     // Un élève du pôle École est redirigé hors de /religion (séparation stricte)
     const resReligion = await middleware(makeRequest("/religion", "better-auth=ok"));
     expect(resReligion.status).toBe(307);
@@ -109,6 +112,10 @@ describe("RBAC middleware & role routing", () => {
     const resMatieres = await middleware(makeRequest("/matieres", "better-auth=ok"));
     expect(resMatieres.status).toBe(307);
     expect(resMatieres.headers.get("location")).toBe("http://localhost:3000/religion");
+
+    const resLaboReligion = await middleware(makeRequest("/labo", "better-auth=ok"));
+    expect(resLaboReligion.status).toBe(307);
+    expect(resLaboReligion.headers.get("location")).toBe("http://localhost:3000/religion");
 
     const resReligion = await middleware(makeRequest("/religion", "better-auth=ok"));
     expect(resReligion.status).toBe(200);

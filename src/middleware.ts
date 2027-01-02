@@ -22,6 +22,7 @@ const ELEVE_ECOLE_ROUTES = [
   "/bibliotheque",
   "/messages",
   "/mon-suivi",
+  "/labo",
   "/compte",
 ];
 

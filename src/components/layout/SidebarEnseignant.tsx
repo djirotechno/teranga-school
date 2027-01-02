@@ -11,6 +11,7 @@ import {
   Mic,
   MessageSquare,
   User,
+  FlaskConical,
   X,
 } from 'lucide-react';
 import { useCurrentProfile } from '@/hooks/useCurrentProfile';
@@ -50,6 +51,11 @@ export function SidebarEnseignant({ isOpen = false, onClose }: SidebarEnseignant
       label: 'Mes élèves',
       href: '/enseignant/eleves',
       icon: User,
+    },
+    {
+      label: 'Labo Sciences',
+      href: '/enseignant/labo',
+      icon: FlaskConical,
     },
   ];
 

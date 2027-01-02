@@ -10,6 +10,7 @@ import {
   Moon,
   MessageCircle,
   BarChart2,
+  FlaskConical,
   MessageSquareHeart,
   X
 } from 'lucide-react';
@@ -76,6 +77,11 @@ export function SidebarEleve({ isOpen = false, onClose }: SidebarEleveProps) {
           label: 'Exercices et suivi',
           href: '/mon-suivi',
           icon: BarChart2,
+        },
+        {
+          label: 'Labo Sciences',
+          href: '/labo',
+          icon: FlaskConical,
         },
       ];
 

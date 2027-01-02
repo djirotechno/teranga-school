@@ -3,6 +3,9 @@
 import React, { useEffect, useState } from 'react';
 import { Sparkles, Plus, Trash2, CheckCircle2, Loader2, HelpCircle } from 'lucide-react';
 import type { QuizQuestion } from '@/types/pedagogie';
+import FormulaButton from '@/components/sciences/FormulaButton';
+import ScientificText from '@/components/sciences/ScientificText';
+import { hasScientificMarkup } from '@/lib/sciences/scientific-parser';
 
 interface QuizBuilderProps {
   matiereName: string;
@@ -270,13 +273,27 @@ export function QuizBuilder({
                     </button>
                   </div>
 
-                  <input
-                    type="text"
-                    value={q.question}
-                    onChange={(e) => updateQuestion(q.id, { question: e.target.value })}
-                    placeholder="Intitulé de la question..."
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-stone-200 text-sm text-stone-900 focus:outline-none focus:border-[#0F3833]"
-                  />
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={q.question}
+                        onChange={(e) => updateQuestion(q.id, { question: e.target.value })}
+                        placeholder="Intitulé de la question..."
+                        className="flex-1 px-3.5 py-2.5 rounded-xl bg-white border border-stone-200 text-sm text-stone-900 focus:outline-none focus:border-[#0F3833]"
+                      />
+                      <FormulaButton
+                        onInsert={(latex) =>
+                          updateQuestion(q.id, { question: `${q.question}${q.question ? ' ' : ''}${latex}` })
+                        }
+                      />
+                    </div>
+                    {hasScientificMarkup(q.question) && (
+                      <div className="px-3 py-1.5 rounded-xl bg-white/80 border border-stone-200/70 text-xs text-stone-800">
+                        <ScientificText text={q.question} />
+                      </div>
+                    )}
+                  </div>
 
                   <div className="space-y-2">
                     <p className="text-[11px] font-semibold text-stone-500">
@@ -285,42 +302,72 @@ export function QuizBuilder({
                     {q.options.map((opt, optIdx) => {
                       const isCorrect = q.correctIndex === optIdx;
                       return (
-                        <div key={optIdx} className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => updateQuestion(q.id, { correctIndex: optIdx })}
-                            className={`w-7 h-7 rounded-full flex items-center justify-center border shrink-0 transition-colors cursor-pointer ${
-                              isCorrect
-                                ? 'bg-emerald-600 border-emerald-600 text-white'
-                                : 'bg-white border-stone-300 text-stone-400 hover:border-[#0F3833]'
-                            }`}
-                            title="Marquer comme bonne réponse"
-                          >
-                            <CheckCircle2 className="w-4 h-4" />
-                          </button>
-                          <input
-                            type="text"
-                            value={opt}
-                            onChange={(e) => updateOption(q.id, optIdx, e.target.value)}
-                            placeholder={`Choix ${String.fromCharCode(65 + optIdx)}`}
-                            className={`flex-1 px-3 py-2 rounded-xl border text-xs sm:text-sm focus:outline-none ${
-                              isCorrect
-                                ? 'bg-emerald-50/70 border-emerald-300 text-stone-900 font-medium'
-                                : 'bg-white border-stone-200 text-stone-800 focus:border-[#0F3833]'
-                            }`}
-                          />
+                        <div key={optIdx} className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => updateQuestion(q.id, { correctIndex: optIdx })}
+                              className={`w-7 h-7 rounded-full flex items-center justify-center border shrink-0 transition-colors cursor-pointer ${
+                                isCorrect
+                                  ? 'bg-emerald-600 border-emerald-600 text-white'
+                                  : 'bg-white border-stone-300 text-stone-400 hover:border-[#0F3833]'
+                              }`}
+                              title="Marquer comme bonne réponse"
+                            >
+                              <CheckCircle2 className="w-4 h-4" />
+                            </button>
+                            <input
+                              type="text"
+                              value={opt}
+                              onChange={(e) => updateOption(q.id, optIdx, e.target.value)}
+                              placeholder={`Choix ${String.fromCharCode(65 + optIdx)}`}
+                              className={`flex-1 px-3 py-2 rounded-xl border text-xs sm:text-sm focus:outline-none ${
+                                isCorrect
+                                  ? 'bg-emerald-50/70 border-emerald-300 text-stone-900 font-medium'
+                                  : 'bg-white border-stone-200 text-stone-800 focus:border-[#0F3833]'
+                              }`}
+                            />
+                            <FormulaButton
+                              label="fx"
+                              onInsert={(latex) =>
+                                updateOption(q.id, optIdx, `${opt}${opt ? ' ' : ''}${latex}`)
+                              }
+                            />
+                          </div>
+                          {hasScientificMarkup(opt) && (
+                            <div className="ml-9 px-2.5 py-1 rounded-lg bg-white/80 border border-stone-200/70 text-xs text-stone-800">
+                              <ScientificText text={opt} />
+                            </div>
+                          )}
                         </div>
                       );
                     })}
                   </div>
 
-                  <input
-                    type="text"
-                    value={q.explanation ?? ''}
-                    onChange={(e) => updateQuestion(q.id, { explanation: e.target.value })}
-                    placeholder="Explication pédagogique affichée après correction (facultatif)..."
-                    className="w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-xs text-stone-700 focus:outline-none focus:border-[#0F3833]"
-                  />
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={q.explanation ?? ''}
+                        onChange={(e) => updateQuestion(q.id, { explanation: e.target.value })}
+                        placeholder="Explication pédagogique affichée après correction (facultatif)..."
+                        className="flex-1 px-3 py-2 rounded-xl bg-white border border-stone-200 text-xs text-stone-700 focus:outline-none focus:border-[#0F3833]"
+                      />
+                      <FormulaButton
+                        label="fx"
+                        onInsert={(latex) =>
+                          updateQuestion(q.id, {
+                            explanation: `${q.explanation ?? ''}${q.explanation ? ' ' : ''}${latex}`,
+                          })
+                        }
+                      />
+                    </div>
+                    {hasScientificMarkup(q.explanation ?? '') && (
+                      <div className="px-2.5 py-1 rounded-lg bg-white/80 border border-stone-200/70 text-xs text-stone-700">
+                        <ScientificText text={q.explanation} />
+                      </div>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
