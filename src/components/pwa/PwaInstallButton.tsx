@@ -18,10 +18,12 @@ import { usePwaInstall } from '@/hooks/usePwaInstall';
 import type { PwaPlatform } from '@/lib/pwa-install';
 
 interface PwaInstallButtonProps {
-  variant?: 'home' | 'home-compact' | 'home-menu' | 'topbar';
+  variant?: 'home' | 'home-compact' | 'home-menu' | 'topbar' | 'floating';
   onAction?: () => void;
   className?: string;
 }
+
+const FLOATING_DISMISS_KEY = 'teranga_pwa_floating_dismissed';
 
 export function PwaInstallButton({
   variant = 'topbar',
@@ -43,6 +45,18 @@ export function PwaInstallButton({
   const [activeGuideTab, setActiveGuideTab] = useState<'ios' | 'android'>('android');
   const [copiedLink, setCopiedLink] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [floatingDismissed, setFloatingDismissed] = useState(false);
+
+  useEffect(() => {
+    if (variant !== 'floating') return;
+    try {
+      if (window.sessionStorage.getItem(FLOATING_DISMISS_KEY) === '1') {
+        setFloatingDismissed(true);
+      }
+    } catch {
+      // sessionStorage indisponible
+    }
+  }, [variant]);
 
   useEffect(() => {
     setActiveGuideTab(platform === 'ios' ? 'ios' : 'android');
@@ -69,6 +83,19 @@ export function PwaInstallButton({
   if (!mounted || isInstalled) {
     return null;
   }
+
+  if (variant === 'floating' && floatingDismissed) {
+    return null;
+  }
+
+  const handleDismissFloating = () => {
+    setFloatingDismissed(true);
+    try {
+      window.sessionStorage.setItem(FLOATING_DISMISS_KEY, '1');
+    } catch {
+      // sessionStorage indisponible
+    }
+  };
 
   const handleClick = async () => {
     if (canPromptNatively) {
@@ -121,7 +148,7 @@ export function PwaInstallButton({
           disabled={installing}
           aria-label="Installer l'application Téranga S'cool"
           title="Installer l'application"
-          className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border border-[#0B2358]/20 bg-[#F8F5EE] hover:bg-[#FEF0C3]/80 text-[#0B1E47] text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 ${className}`}
+          className={`hidden md:inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border border-[#0B2358]/20 bg-[#F8F5EE] hover:bg-[#FEF0C3]/80 text-[#0B1E47] text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 ${className}`}
         >
           <Download className="w-4 h-4 text-[#E75A24] shrink-0" />
           <span className="hidden sm:inline">Installer</span>
@@ -143,6 +170,36 @@ export function PwaInstallButton({
       );
     }
 
+    if (variant === 'floating') {
+      return (
+        <div
+          className={`fixed right-3.5 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 md:hidden flex items-center rounded-full bg-[#0F3833] text-white shadow-[0_10px_28px_rgba(15,56,51,0.38)] border border-white/15 overflow-hidden ${className}`}
+        >
+          <button
+            type="button"
+            onClick={handleClick}
+            disabled={installing}
+            aria-label="Installer l'application Téranga S'cool"
+            className="inline-flex items-center gap-2 pl-4 pr-3 py-2.5 text-xs font-bold hover:bg-[#0B2B27] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-60"
+          >
+            <span className="w-6 h-6 rounded-full bg-[#E75A24] flex items-center justify-center shrink-0 shadow-xs">
+              <Download className="w-3.5 h-3.5 text-white" />
+            </span>
+            <span>Installer l&apos;app</span>
+          </button>
+          <span className="h-5 w-px bg-white/15 shrink-0" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={handleDismissFloating}
+            aria-label="Masquer le bouton d'installation"
+            className="p-2.5 pr-3 text-white/75 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      );
+    }
+
     // variant === 'topbar'
     return (
       <button
@@ -151,7 +208,7 @@ export function PwaInstallButton({
         disabled={installing}
         title="Installer l'application Téranga S'cool sur Android ou iPhone"
         aria-label="Installer l'application Téranga S'cool"
-        className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-full bg-[#FBECE2] hover:bg-[#F7DFCE] text-[#0F3833] border border-[#F0CEB6] text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 ${className}`}
+        className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-2 rounded-full bg-[#FBECE2] hover:bg-[#F7DFCE] text-[#0F3833] border border-[#F0CEB6] text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 ${className}`}
       >
         <Download className="w-4 h-4 text-[#E75A24] shrink-0" />
         <span className="hidden sm:inline">Installer l&apos;app</span>

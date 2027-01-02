@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import ServiceWorkerRegister from '@/components/pwa/ServiceWorkerRegister';
+import PwaInstallButton from '@/components/pwa/PwaInstallButton';
 import SiteConstructionBanner from '@/components/layout/SiteConstructionBanner';
 import './globals.css';
 
@@ -41,6 +42,7 @@ export default function RootLayout({
         <ServiceWorkerRegister />
         <SiteConstructionBanner />
         {children}
+        <PwaInstallButton variant="floating" />
       </body>
     </html>
   );
