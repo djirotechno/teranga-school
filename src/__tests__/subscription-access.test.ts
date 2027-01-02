@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   evaluateVideoLockState,
   isFreeTrialPeriodActive,
+  pickFirstFreeReligionVideoId,
 } from "@/lib/subscription-access";
 
 describe("subscription access (1 vidéo gratuite par matière)", () => {
@@ -95,5 +96,34 @@ describe("isFreeTrialPeriodActive (période d'essai globale)", () => {
     };
     expect(isFreeTrialPeriodActive(new Date("2027-01-10T10:00:00Z"), env)).toBe(true);
     expect(isFreeTrialPeriodActive(new Date("2027-01-16T00:00:01Z"), env)).toBe(false);
+  });
+});
+
+describe("pickFirstFreeReligionVideoId (1re vidéo gratuite fixe du Pôle Religion)", () => {
+  it("choisit toujours la 1re vidéo publiée (plus ancienne) même si la liste est triée par date décroissante", () => {
+    const items = [
+      { id: "vid-3", type: "video", createdAt: "2026-12-20T10:00:00Z" },
+      { id: "doc-1", type: "document", createdAt: "2026-12-01T10:00:00Z" },
+      { id: "vid-2", type: "video", createdAt: "2026-12-10T10:00:00Z" },
+      { id: "vid-1", type: "video", createdAt: "2026-12-05T10:00:00Z" },
+    ];
+    expect(pickFirstFreeReligionVideoId(items)).toBe("vid-1");
+  });
+
+  it("retourne null s'il n'y a aucune vidéo publiée", () => {
+    expect(
+      pickFirstFreeReligionVideoId([
+        { id: "doc-1", type: "document", createdAt: "2026-12-01T10:00:00Z" },
+      ])
+    ).toBeNull();
+    expect(pickFirstFreeReligionVideoId([])).toBeNull();
+  });
+
+  it("départage deux vidéos créées au même instant par leur id", () => {
+    const items = [
+      { id: "vid-b", type: "video", createdAt: "2026-12-05T10:00:00Z" },
+      { id: "vid-a", type: "video", createdAt: "2026-12-05T10:00:00Z" },
+    ];
+    expect(pickFirstFreeReligionVideoId(items)).toBe("vid-a");
   });
 });

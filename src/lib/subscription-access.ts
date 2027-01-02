@@ -1,10 +1,17 @@
 import { and, asc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { abonnements, chapitres, cours, freeVideoUnlocks } from "@/db/schema";
+import {
+  abonnements,
+  chapitres,
+  cours,
+  freeVideoUnlocks,
+  religionDocuments,
+} from "@/db/schema";
 import {
   ensureCoursPublishedAtColumn,
   isCoursVisibleToStudent,
 } from "@/lib/cours-visibility";
+import { ensureReligionSchema } from "@/lib/religion-schema";
 import type { UserRole } from "@/types/user";
 
 const globalForFreeUnlocks = globalThis as unknown as {
@@ -171,23 +178,80 @@ export async function getFirstFreeVideoIdForMatiere(
 }
 
 /**
+ * Sélectionne de manière déterministe la 1re vidéo publiée du Pôle Religion
+ * (la plus ancienne par `createdAt`, puis par `id` en cas d'égalité),
+ * afin qu'elle reste fixe même lorsque de nouvelles vidéos sont publiées.
+ */
+export function pickFirstFreeReligionVideoId(
+  items: ReadonlyArray<{ id: string; type: string; createdAt: Date | string }>
+): string | null {
+  const videos = items.filter((item) => item.type === "video");
+  if (videos.length === 0) return null;
+
+  let earliest = videos[0];
+  let earliestTime = new Date(earliest.createdAt).getTime();
+
+  for (let i = 1; i < videos.length; i += 1) {
+    const candidate = videos[i];
+    const candidateTime = new Date(candidate.createdAt).getTime();
+    if (
+      candidateTime < earliestTime ||
+      (candidateTime === earliestTime && candidate.id < earliest.id)
+    ) {
+      earliest = candidate;
+      earliestTime = candidateTime;
+    }
+  }
+
+  return earliest.id;
+}
+
+/**
+ * Retourne l'ID de la 1re vidéo publiée du Pôle Religion (fixe : la plus ancienne publiée).
+ */
+export async function getFirstFreeReligionVideoId(): Promise<string | null> {
+  await ensureReligionSchema();
+
+  const [firstVideo] = await db
+    .select({ id: religionDocuments.id })
+    .from(religionDocuments)
+    .where(
+      and(
+        eq(religionDocuments.type, "video"),
+        eq(religionDocuments.statut, "publie")
+      )
+    )
+    .orderBy(asc(religionDocuments.createdAt), asc(religionDocuments.id))
+    .limit(1);
+
+  return firstVideo?.id ?? null;
+}
+
+/**
  * Retourne l'ID de la vidéo gratuite autorisée pour cet élève dans cette matière :
- * - Si une entrée existe déjà dans `free_video_unlocks`, la conserve.
- * - Sinon, retourne la 1re vidéo publiée de la matière (Option A).
+ * - Si une entrée existe déjà dans `free_video_unlocks` ET que ce cours est toujours
+ *   une vidéo visible/publiée, la conserve.
+ * - Sinon, retourne la 1re vidéo publiée de la matière (Règle 1 : 1 vidéo gratuite / matière).
  */
 export async function getAllowedFreeVideoIdForStudent(
   eleveId: string,
   matiereId: string
 ): Promise<string | null> {
-  await ensureFreeVideoUnlocksTable();
+  await Promise.all([
+    ensureFreeVideoUnlocksTable(),
+    ensureCoursPublishedAtColumn(),
+  ]);
 
   const [unlocked] = await db
     .select({ coursId: freeVideoUnlocks.coursId })
     .from(freeVideoUnlocks)
+    .innerJoin(cours, eq(freeVideoUnlocks.coursId, cours.id))
     .where(
       and(
         eq(freeVideoUnlocks.eleveId, eleveId),
-        eq(freeVideoUnlocks.matiereId, matiereId)
+        eq(freeVideoUnlocks.matiereId, matiereId),
+        eq(cours.type, "video"),
+        isCoursVisibleToStudent()
       )
     )
     .limit(1);
@@ -235,6 +299,7 @@ export async function getAccessibleVideoIdsForMatiere(
 
 /**
  * Enregistre la consommation de la vidéo gratuite pour `(eleve_id, matiere_id)`.
+ * Met à jour l'entrée si la précédente vidéo n'était plus publiée et a été remplacée.
  */
 export async function recordFreeVideoUnlock(
   eleveId: string,
@@ -246,8 +311,12 @@ export async function recordFreeVideoUnlock(
   await db
     .insert(freeVideoUnlocks)
     .values({ eleveId, matiereId, coursId })
-    .onConflictDoNothing({
+    .onConflictDoUpdate({
       target: [freeVideoUnlocks.eleveId, freeVideoUnlocks.matiereId],
+      set: {
+        coursId,
+        unlockedAt: new Date(),
+      },
     });
 }
 
@@ -295,6 +364,7 @@ export async function canAccessCours(
 
 /**
  * Vérifie si un élève peut streamer un fichier vidéo par son chemin `/api/uploads/cours-videos/...`.
+ * Couvre à la fois les vidéos du Pôle École (`cours`) et celles du Pôle Religion (`religion_documents`).
  */
 export async function canAccessVideoByMediaPath(
   userId: string,
@@ -306,7 +376,7 @@ export async function canAccessVideoByMediaPath(
     return true;
   }
 
-  const [row] = await db
+  const [coursRow] = await db
     .select({
       id: cours.id,
       type: cours.type,
@@ -317,16 +387,42 @@ export async function canAccessVideoByMediaPath(
     .where(eq(cours.mediaUrl, mediaPath))
     .limit(1);
 
-  // Si aucun cours n'est rattaché à ce chemin, ne pas bloquer à tort
-  if (!row || row.type !== "video") {
-    return true;
+  if (coursRow) {
+    if (coursRow.type !== "video") {
+      return true;
+    }
+
+    const allowedFreeId = await getAllowedFreeVideoIdForStudent(userId, coursRow.matiereId);
+    if (allowedFreeId && allowedFreeId === coursRow.id) {
+      await recordFreeVideoUnlock(userId, coursRow.matiereId, coursRow.id);
+      return true;
+    }
+
+    return false;
   }
 
-  const allowedFreeId = await getAllowedFreeVideoIdForStudent(userId, row.matiereId);
-  if (allowedFreeId && allowedFreeId === row.id) {
-    await recordFreeVideoUnlock(userId, row.matiereId, row.id);
-    return true;
+  // Vérification pour les vidéos du Pôle Religion (stockées dans `religion_documents`)
+  await ensureReligionSchema();
+  const [religionRow] = await db
+    .select({
+      id: religionDocuments.id,
+      type: religionDocuments.type,
+      statut: religionDocuments.statut,
+    })
+    .from(religionDocuments)
+    .where(eq(religionDocuments.fichierUrl, mediaPath))
+    .limit(1);
+
+  if (religionRow && religionRow.type === "video") {
+    if (religionRow.statut !== "publie") {
+      return false;
+    }
+    const firstFreeReligionVideoId = await getFirstFreeReligionVideoId();
+    return Boolean(
+      firstFreeReligionVideoId && firstFreeReligionVideoId === religionRow.id
+    );
   }
 
-  return false;
+  // Si aucun cours ni contenu Religion n'est rattaché à ce chemin, ne pas bloquer à tort
+  return true;
 }

@@ -10,6 +10,7 @@ import {
 } from "@/lib/religion-schema";
 import {
   evaluateVideoLockState,
+  getFirstFreeReligionVideoId,
   hasActiveSubscription,
 } from "@/lib/subscription-access";
 
@@ -45,8 +46,9 @@ export async function GET() {
 
   const contentIds = rows.map((r) => r.id);
   const commentCountMap = new Map<string, number>();
-  const [isSubscribed] = await Promise.all([
+  const [isSubscribed, firstFreeVideoId] = await Promise.all([
     hasActiveSubscription(profile.id, profile.role),
+    getFirstFreeReligionVideoId(),
     contentIds.length > 0
       ? db
           .select({
@@ -63,10 +65,6 @@ export async function GET() {
           })
       : Promise.resolve(),
   ]);
-
-  // 1re vidéo publiée gratuite en découverte pour les élèves non abonnés (hors essai global)
-  const firstFreeVideoId =
-    rows.find((r) => r.type === "video")?.id ?? null;
 
   return NextResponse.json({
     has_active_subscription: isSubscribed,

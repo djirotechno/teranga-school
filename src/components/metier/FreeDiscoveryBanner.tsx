@@ -28,7 +28,7 @@ export function FreeDiscoveryBanner({ className = '' }: { className?: string }) 
         </div>
         <p className="text-xs sm:text-sm text-emerald-50/90 leading-snug">
           <strong className="font-bold text-white">Découverte gratuite :</strong> la première vidéo
-          de chaque chapitre est accessible gratuitement. Active ton abonnement (1 500 FCFA) pour
+          de chaque matière est accessible gratuitement. Active ton abonnement (1 500 FCFA) pour
           débloquer tous les cours et corrections.
         </p>
       </div>
